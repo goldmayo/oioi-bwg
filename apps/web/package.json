@@ -13,6 +13,7 @@
     "test": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
+    "@oioi-bwg/ui": "workspace:*",
     "@casl/ability": "^7.0.1",
     "@gsap/react": "^2.1.2",
     "@hookform/resolvers": "^5.2.2",

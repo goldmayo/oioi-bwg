@@ -2399,8 +2399,9 @@ Revision은 immutable
 
 # 36. 홈 이미지 캐러셀 (2026-11-24)
 
-사용자 요청의 [CMS 계획 #457](https://github.com/goldmayo/oioi-bwg/pull/457)에 따른 운영 콘텐츠다.
-공지·약관·응원법 Revision과 독립적이며 이번 계약 추가는 API·화면·운영 반영 완료를 뜻하지 않는다.
+사용자 요청의 [CMS 계획](implementation/HOME-CAROUSEL-CMS-PLAN.md)에 따른 운영 콘텐츠다.
+공지·약관·응원법 Revision과 독립적이다. 2026-11-29 사용자가 8단계를 [통합 PR #460](https://github.com/goldmayo/oioi-bwg/pull/460) 하나로 진행하도록 변경했다.
+계약·구현과 운영 반영 완료는 구분하며 실행·검증 근거는 해당 PR이 소유한다.
 
 ## CAROUSEL-001. 구성과 접근
 
@@ -2408,6 +2409,7 @@ Revision은 immutable
 - 초안·공개본은 각각 최대 10개의 순서 있는 배열이며 배열 위치가 표시 순서다. 항목 ID는 서버 UUIDv7이며 교체·이동에도 유지한다. 임의 ID나 중복 ID를 새 항목으로 접수하지 않는다.
 - 항목은 관리용 이름(1~100자), 대체 텍스트(1~500자), 이미지 canonical URL·양의 정수 치수(각 16,384 이하), 선택적 이동 링크와 공개 포함 여부를 가진다. 공백만인 이름·대체 텍스트는 거절한다. 새 항목의 공개 포함 여부는 UI에서 꺼진 상태로 시작한다.
 - 이미지는 기존 서버 R2 경계의 `images/home-carousel/`에 새 UUID 키로 업로드한다. AVIF/JPEG/PNG/WebP·빈 파일 제외·5MiB 이하와 실제 포맷·치수를 검사하며 credential은 Console 서버에만 둔다. URL은 현재 canonical base와 전용 경로를 서버에서 재검사한다.
+- 2026-11-29 업로드 구현의 입력 자원 제한을 구체화했다. 단일 프레임·디코딩 4천만 픽셀 이하를 허용하고 실제 디코딩 후 방향을 적용한 WebP로 다시 저장한다. 원본 metadata는 제거하며 결과도 5MiB 이하로 제한한다. 기존 앨범 업로드 정책은 변경하지 않는다.
 - 이미지 URL은 사용자정보·query·fragment 없는 HTTPS다. 이동 링크는 서비스 내부 경로 또는 사용자정보 없는 HTTPS URL이다. 외부 origin으로 바뀌는 경로·역슬래시·제어 문자·실행 스킴은 거절한다. 임의 HTML을 저장하거나 실행하지 않는다.
 - 초안 조회·저장·업로드·공개·전체 숨김은 기존 ACTIVE ADMIN·MFA와 service 인가가 필요하고 mutation은 Origin도 검사한다. Guest·USER·REVIEWER는 공개 projection만 읽는다.
 

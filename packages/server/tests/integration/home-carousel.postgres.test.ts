@@ -9,6 +9,8 @@ import {
   getAdminHomeCarousel,
   getPublicHomeCarousel,
   saveAdminHomeCarouselDraft,
+  publishAdminHomeCarousel,
+  unpublishAdminHomeCarousel,
 } from "../../src/services/home-carousel-service";
 
 vi.mock("../../src/db", () => ({ getDatabase: () => db }));
@@ -43,6 +45,78 @@ afterEach(async () => {
   await db.delete(carousel);
   vi.unstubAllEnvs();
 });
+test("저장한 포함 항목만 순서대로 공개하고 초안 수정·제거는 재공개 전까지 공개본을 유지한다", async () => {
+  const saved = await saveAdminHomeCarouselDraft(admin(), {
+    expectedLockVersion: 0,
+    items: [
+      { ...item, name: "관리자 전용 이름", isEnabled: true },
+      { ...item, name: "제외한 항목", isEnabled: false },
+      {
+        ...item,
+        name: "마지막 이미지",
+        alt: "둘째 공개 이미지",
+        isEnabled: true,
+        href: "/albums/example",
+      },
+    ],
+  });
+  const published = await publishAdminHomeCarousel(admin(), {
+    expectedLockVersion: saved.lockVersion,
+  });
+  expect(published.publishedSlides.map(({ alt }) => alt)).toEqual([item.alt, "둘째 공개 이미지"]);
+  expect(published.draftSlides).toEqual(saved.draftSlides);
+  const snapshot = await getPublicHomeCarousel();
+  expect(JSON.stringify(snapshot)).not.toContain("관리자 전용 이름");
+  expect(JSON.stringify(snapshot)).not.toContain("isEnabled");
+  const edited = await saveAdminHomeCarouselDraft(admin(), {
+    expectedLockVersion: published.lockVersion,
+    items: [],
+  });
+  expect(await getPublicHomeCarousel()).toEqual(snapshot);
+  const empty = await publishAdminHomeCarousel(admin(), {
+    expectedLockVersion: edited.lockVersion,
+  });
+  expect(empty.publishedSlides).toEqual([]);
+  expect(await getPublicHomeCarousel()).toEqual({ items: [] });
+});
+
+test("공개·초안 저장·전체 숨김이 같은 버전을 경쟁하면 한 요청만 반영하고 숨김은 초안을 보존한다", async () => {
+  const saved = await saveAdminHomeCarouselDraft(admin(), {
+    expectedLockVersion: 0,
+    items: [{ ...item, isEnabled: true }],
+  });
+  const published = await publishAdminHomeCarousel(admin(), {
+    expectedLockVersion: saved.lockVersion,
+  });
+  const results = await Promise.allSettled([
+    publishAdminHomeCarousel(admin(), { expectedLockVersion: published.lockVersion }),
+    unpublishAdminHomeCarousel(admin(), { expectedLockVersion: published.lockVersion }),
+    saveAdminHomeCarouselDraft(admin(), {
+      expectedLockVersion: published.lockVersion,
+      items: published.draftSlides,
+    }),
+  ]);
+  expect(results.filter(({ status }) => status === "fulfilled")).toHaveLength(1);
+  expect(results.filter(({ status }) => status === "rejected")).toEqual([
+    expect.objectContaining({
+      reason: expect.objectContaining({ code: "HOME_CAROUSEL_CONFLICT" }),
+    }),
+    expect.objectContaining({
+      reason: expect.objectContaining({ code: "HOME_CAROUSEL_CONFLICT" }),
+    }),
+  ]);
+  const current = await getAdminHomeCarousel(admin());
+  const hidden = await unpublishAdminHomeCarousel(admin(), {
+    expectedLockVersion: current.lockVersion,
+  });
+  expect(hidden.draftSlides).toEqual(saved.draftSlides);
+  expect(hidden.publishedSlides).toEqual([]);
+  expect(hidden.publishedAt).not.toBeNull();
+  await expect(
+    publishAdminHomeCarousel(admin(), { expectedLockVersion: current.lockVersion }),
+  ).rejects.toMatchObject({ code: "HOME_CAROUSEL_CONFLICT" });
+});
+
 afterAll(async () => {
   await sql.end();
 });

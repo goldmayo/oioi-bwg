@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { HomeCarouselDraftSlide } from "@oioi-bwg/contracts/home-carousel";
+import type { HomeCarouselDraftSlide, HomeCarouselSlide } from "@oioi-bwg/contracts/home-carousel";
 import { and, eq, sql } from "drizzle-orm";
 
 import type { DbExecutor } from "../db";
@@ -46,5 +46,26 @@ export async function saveHomeCarouselDraft(
             ),
           )
           .returning();
+  return row;
+}
+
+/** 초안과 같은 version을 사용해 저장된 공개 snapshot만 교체한다. */
+export async function setHomeCarouselPublication(
+  db: DbExecutor,
+  expectedLockVersion: number,
+  publishedSlides: HomeCarouselSlide[],
+) {
+  const [row] = await db
+    .update(homeCarousel)
+    .set({
+      publishedSlides,
+      lockVersion: sql`${homeCarousel.lockVersion} + 1`,
+      updatedAt: sql`now()`,
+      publishedAt: sql`now()`,
+    })
+    .where(
+      and(eq(homeCarousel.placement, "home"), eq(homeCarousel.lockVersion, expectedLockVersion)),
+    )
+    .returning();
   return row;
 }

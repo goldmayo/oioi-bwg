@@ -5,6 +5,8 @@ import {
   publicHomeCarouselSchema,
   type AdminHomeCarousel,
   type SaveHomeCarouselDraft,
+  type HomeCarouselVersionInput,
+  type HomeCarouselImage,
 } from "@oioi-bwg/contracts/home-carousel";
 
 import { requireUser, type RequestContext } from "../auth/request-context";
@@ -15,12 +17,26 @@ import {
   findHomeCarousel,
   findPublishedHomeCarousel,
   saveHomeCarouselDraft,
+  setHomeCarouselPublication,
 } from "../repositories/home-carousel-repository";
 import { getPublicAssetBaseUrl } from "../storage/upload-public-asset";
 
 function requireAdmin(ctx: RequestContext) {
   requireUser(ctx);
   if (ctx.ability.cannot("manage", "all")) throw new AppError("FORBIDDEN");
+}
+
+function validateImages(items: { image: HomeCarouselImage }[]) {
+  if (!items.length) return;
+  const prefix = `${getPublicAssetBaseUrl()}/images/home-carousel/`;
+  const objectName = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.(?:avif|jpg|png|webp)$/;
+  if (
+    items.some(
+      ({ image }) =>
+        !image.url.startsWith(prefix) || !objectName.test(image.url.slice(prefix.length)),
+    )
+  )
+    throw new AppError("HOME_CAROUSEL_IMAGE_INVALID");
 }
 
 function mapAdmin(row: Awaited<ReturnType<typeof findHomeCarousel>>): AdminHomeCarousel {
@@ -63,19 +79,40 @@ export async function saveAdminHomeCarouselDraft(
   const knownIds = new Set(current.draftSlides.map(({ id }) => id));
   if (input.items.some(({ id }) => id !== undefined && !knownIds.has(id)))
     throw new AppError("HOME_CAROUSEL_ITEM_INVALID");
-  if (input.items.length) {
-    const prefix = `${getPublicAssetBaseUrl()}/images/home-carousel/`;
-    const objectName = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.(?:avif|jpg|png|webp)$/;
-    if (
-      input.items.some(
-        ({ image }) =>
-          !image.url.startsWith(prefix) || !objectName.test(image.url.slice(prefix.length)),
-      )
-    )
-      throw new AppError("HOME_CAROUSEL_IMAGE_INVALID");
-  }
+  validateImages(input.items);
   const slides = input.items.map((item) => ({ ...item, id: item.id ?? createEntityId() }));
   const saved = await saveHomeCarouselDraft(db, input.expectedLockVersion, slides);
+  if (!saved) throw new AppError("HOME_CAROUSEL_CONFLICT");
+  return mapAdmin(saved);
+}
+
+export async function publishAdminHomeCarousel(
+  ctx: RequestContext,
+  input: HomeCarouselVersionInput,
+) {
+  requireAdmin(ctx);
+  const db = getDatabase();
+  const current = mapAdmin(await findHomeCarousel(db));
+  if (current.lockVersion !== input.expectedLockVersion)
+    throw new AppError("HOME_CAROUSEL_CONFLICT");
+  const included = current.draftSlides.filter((slide) => slide.isEnabled);
+  validateImages(included);
+  const slides = included.map(({ id, image, alt, href }) => ({ id, image, alt, href }));
+  const saved = await setHomeCarouselPublication(db, input.expectedLockVersion, slides);
+  if (!saved) throw new AppError("HOME_CAROUSEL_CONFLICT");
+  return mapAdmin(saved);
+}
+
+export async function unpublishAdminHomeCarousel(
+  ctx: RequestContext,
+  input: HomeCarouselVersionInput,
+) {
+  requireAdmin(ctx);
+  const db = getDatabase();
+  const current = mapAdmin(await findHomeCarousel(db));
+  if (current.lockVersion !== input.expectedLockVersion)
+    throw new AppError("HOME_CAROUSEL_CONFLICT");
+  const saved = await setHomeCarouselPublication(db, input.expectedLockVersion, []);
   if (!saved) throw new AppError("HOME_CAROUSEL_CONFLICT");
   return mapAdmin(saved);
 }

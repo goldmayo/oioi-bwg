@@ -139,6 +139,11 @@ Cloudflare R2 + assets.oioibawige.com custom domain
 - R2 custom domain은 public asset delivery와 cache를 담당한다.
 - DB에는 provider-specific temporary URL 대신 stable asset identifier 또는 canonical URL 저장을 우선한다.
 
+2026-11-29 홈 이미지 CMS의 구현 계약도 같은 서버 R2 업로드 경계를 사용한다. Console multipart Route Handler에서
+인증·MFA·Origin과 본문 상한을 확인하고 전용 image service가 실제 디코딩·정규화 후 새 object를 저장한다.
+공개 웹 RSC에는 공개 DTO만 전달하며 형식·공개·수명 계약은 [Domain §36](../DOMAIN_SPECIFICATION.md#36-홈-이미지-캐러셀-2026-11-24)이 소유한다.
+이 계약 추가는 운영 적용 완료를 뜻하지 않으며 적용 근거는 별도 Promotion에서 관리한다.
+
 OCI Object Storage는 Cloudflare를 완전히 제거하는 별도 제품·운영 결정이 있을 때의 후보다. 이 전환은
 R2 object migration, `assets` canonical URL 유지 전략, public delivery/cache 비용을 함께 결정한 뒤에만 수행한다.
 

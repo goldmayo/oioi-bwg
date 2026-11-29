@@ -7,6 +7,7 @@ const repository = vi.hoisted(() => ({
   findHomeCarousel: vi.fn(),
   findPublishedHomeCarousel: vi.fn(),
   saveHomeCarouselDraft: vi.fn(),
+  setHomeCarouselPublication: vi.fn(),
 }));
 const database = vi.hoisted(() => vi.fn());
 vi.mock("../db", () => ({ getDatabase: database }));
@@ -15,6 +16,8 @@ import {
   getAdminHomeCarousel,
   getPublicHomeCarousel,
   saveAdminHomeCarouselDraft,
+  publishAdminHomeCarousel,
+  unpublishAdminHomeCarousel,
 } from "./home-carousel-service";
 
 beforeEach(() => vi.resetAllMocks());
@@ -32,6 +35,13 @@ it.each([
   await expect(getAdminHomeCarousel(context)).rejects.toMatchObject({ code });
   await expect(
     saveAdminHomeCarouselDraft(context, { expectedLockVersion: 0, items: [] }),
+  ).rejects.toMatchObject({ code });
+  expect(database).not.toHaveBeenCalled();
+  await expect(publishAdminHomeCarousel(context, { expectedLockVersion: 1 })).rejects.toMatchObject(
+    { code },
+  );
+  await expect(
+    unpublishAdminHomeCarousel(context, { expectedLockVersion: 1 }),
   ).rejects.toMatchObject({ code });
   expect(database).not.toHaveBeenCalled();
 });
