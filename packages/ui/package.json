@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./image-carousel": "./src/image-carousel.tsx",
     "./data-table": "./src/data-table.tsx"
   },
   "scripts": {
