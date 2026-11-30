@@ -2,10 +2,11 @@ import { Suspense } from "react";
 import { listVisibleAlbumsWithSongs } from "@oioi-bwg/server/services/album-service";
 import type { Metadata } from "next";
 
-import { AlbumListSkeleton, toAlbumViewModel } from "@/entities/album";
+import { toAlbumViewModel } from "@/entities/album";
 
 import { SITE_CONFIG } from "@/shared/config/site";
 
+import { AlbumListSkeleton } from "./_ui/album-list-skeleton";
 import { HomeCarousel } from "./_ui/home-carousel";
 import { ResponsiveAlbumList } from "./_ui/responsive-album-list";
 
@@ -59,31 +60,18 @@ async function VisibleAlbumList() {
 // ----------------------------------------------------------------------
 export default function HomePage() {
   return (
-    <div className="container mx-auto min-h-screen px-4 py-12 lg:py-20">
-      <header className="mb-8 text-center md:mb-12">
-        <h1 className="text-foreground text-4xl font-black tracking-tighter lg:text-6xl">
-          <span className="text-qwer-q">어</span>
-          <span className="text-qwer-w">이</span>
-          <span className="text-qwer-e">어</span>
-          <span className="text-qwer-r">이</span>
-          <span className="text-white">바위게</span>
-        </h1>
-        <p className="text-muted-foreground mt-4 text-xs font-bold tracking-[0.3em] uppercase md:text-base">
-          바위게야 오늘은 응원을 하자
-        </p>
-        <div className="mt-8 flex justify-center">
-          <div className="max-w-xl">
-            <p className="text-muted-foreground/80 text-center text-sm leading-relaxed break-keep md:text-base">
-              같이 응원하면 더 즐거운 응원법을 공유합니다.
-            </p>
-            <p className="text-muted-foreground/80 text-center text-sm leading-relaxed break-keep md:text-base">
-              공식 응원법과는 다를 수 있습니다.
-            </p>
+    <div className="public-home">
+      <Suspense
+        fallback={
+          <div className="home-hero">
+            <h1 className="home-slogan">
+              응원은 자유롭게
+              <br />
+              같이 하면 더 즐겁게
+            </h1>
           </div>
-        </div>
-      </header>
-
-      <Suspense fallback={null}>
+        }
+      >
         <HomeCarousel />
       </Suspense>
       <Suspense fallback={<AlbumListSkeleton />}>

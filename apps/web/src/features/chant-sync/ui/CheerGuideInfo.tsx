@@ -8,7 +8,7 @@ const modeCopy = {
   FESTIVAL: { label: "페스티벌", description: "쉽게 따라 할 수 있는 네임콜과 떼창 위주로 즐겨요." },
 };
 const iconClass =
-  "text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:outline-ring inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50";
+  "text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:outline-ring relative inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50";
 
 export function CheerGuideInfo({
   guides,
@@ -47,6 +47,7 @@ export function CheerGuideInfo({
         </h1>
         <button
           type="button"
+          data-ripple
           className={iconClass}
           aria-label="곡과 응원법 정보"
           aria-expanded={expanded}
@@ -97,6 +98,7 @@ export function CheerGuideInfo({
         )}
         <button
           type="button"
+          data-ripple
           className={`${iconClass} -ml-2`}
           onClick={onShare}
           aria-label="공유하기"

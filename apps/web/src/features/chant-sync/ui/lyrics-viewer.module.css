@@ -1,10 +1,10 @@
 .viewer {
-  height: calc(100svh - 124px);
+  height: calc(100svh - 124px - env(safe-area-inset-bottom));
 }
 
 .lyrics {
   --lyrics-bottom-space: 68px;
-  scrollbar-color: var(--muted-foreground) transparent;
+  scrollbar-color: var(--public-scrollbar-thumb, transparent) transparent;
   scrollbar-width: thin;
 }
 

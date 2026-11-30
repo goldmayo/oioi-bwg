@@ -17,6 +17,8 @@ export interface AlbumSong {
 
 export interface Album {
   name: string;
+  displayTitle?: string;
+  format?: string;
   songs: AlbumSong[];
   imageSlug: string; // 정적 에셋 풀업 시 사용하는 레거시/혹은 대체 식별자
   imgUrl: string; // DB에서 동적으로 관리하게 된 외부 저장소 이미지 주소
@@ -26,8 +28,17 @@ export interface Album {
 
 /** 공개 Album DTO를 현재 UI가 소비하는 최소 view model로 변환한다. */
 export function toAlbumViewModel(album: AlbumDetail): Album {
+  const separator = album.name.indexOf(":");
+  const prefix = album.name.match(
+    /^((?:Japan\s+)?(?:\d+(?:st|nd|rd|th)\s+)?(?:Mini Album|Single Album|Digital Single|Special LP|EP))\s+(.+)$/i,
+  );
+  const format = separator >= 0 ? album.name.slice(0, separator).trim() : prefix?.[1];
+  const title =
+    separator >= 0 ? album.name.slice(separator + 1).trim() : (prefix?.[2] ?? album.name);
   return {
     name: album.name,
+    displayTitle: title.replace(/^['"]|['"]$/g, ""),
+    format,
     imageSlug: album.slug,
     imgUrl: album.imgUrl,
     color: album.color,

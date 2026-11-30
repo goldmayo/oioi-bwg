@@ -173,10 +173,12 @@
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    @apply bg-muted-foreground/20 rounded-full transition-colors;
+    background: var(--public-scrollbar-thumb, transparent);
+    border-radius: 999px;
+    transition: background-color 0.16s;
   }
   ::-webkit-scrollbar-thumb:hover {
-    @apply bg-muted-foreground/40;
+    background: var(--public-scrollbar-thumb, transparent);
   }
 
   /* 2. html 태그에 전역 설정 적용 (ios-touch 내용 포함) */
@@ -198,10 +200,12 @@
     background: transparent;
   }
   .custom-scrollbar::-webkit-scrollbar-thumb {
-    @apply bg-muted-foreground/20 rounded-full transition-colors;
+    background: var(--public-scrollbar-thumb, transparent);
+    border-radius: 999px;
+    transition: background-color 0.16s;
   }
   .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-    @apply bg-muted-foreground/40;
+    background: var(--public-scrollbar-thumb, transparent);
   }
 
   /* iOS 특유의 관성 스크롤 및 스크롤바 숨기기 옵션 */
@@ -214,4 +218,16 @@
     font-size: 0.625rem;
     line-height: 1rem;
   }
+}
+
+html {
+  --public-scrollbar-thumb: transparent;
+  scrollbar-color: var(--public-scrollbar-thumb) transparent;
+  scrollbar-width: thin;
+}
+html[data-scrolling] {
+  --public-scrollbar-thumb: color-mix(in srgb, var(--muted-foreground) 40%, transparent);
+}
+* {
+  scrollbar-color: var(--public-scrollbar-thumb, transparent) transparent;
 }
