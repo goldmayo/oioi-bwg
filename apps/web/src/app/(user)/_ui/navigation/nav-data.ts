@@ -17,3 +17,9 @@ export const NAV_ITEMS = [
     icon: MoreHorizontal,
   },
 ];
+
+export function isNavigationActive(pathname: string, href: string) {
+  if (href === "/") return pathname === "/" || pathname.startsWith("/albums/");
+  if (href === "/chants" && pathname.startsWith("/songs/")) return true;
+  return pathname === href || pathname.startsWith(href + "/");
+}

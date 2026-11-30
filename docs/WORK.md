@@ -38,6 +38,8 @@ P09 QA 확정안도 [구현 #372](https://github.com/goldmayo/oioi-bwg/pull/372)
 | 작업 | 상태 | 다음 행동 | 완료 조건 | 근거 |
 | --- | --- | --- | --- | --- |
 | 사용자 웹 홈 이미지 캐러셀 CMS | 2026-11-29 8단계 구현·로컬 통합 검증 완료, 단일 PR 검토 대기 | [통합 PR #460](https://github.com/goldmayo/oioi-bwg/pull/460) 검토·병합. 운영 반영은 별도 Promotion 범위 | PR 검토·CI 통과 후 최종 근거에 연결하고 현재 목록에서 제거 | [최초 계획·단일 PR 변경 요청](migration/implementation/HOME-CAROUSEL-CMS-PLAN.md), [Domain §36](migration/DOMAIN_SPECIFICATION.md#36-홈-이미지-캐러셀-2026-11-24). 타입·증분 검증·두 앱 build·격리 PostgreSQL·CMS 브라우저 흐름은 #460 본문 참조. 운영 DB·실제 R2 쓰기·배포 미수행 |
+| 공개 웹 확정 시안 수용 | 2026-11-30 구현·증분 검증·Web build·320/390/768/1440px 확인 완료, Draft 검토 대기 | #460 선행 병합 후 UI 커밋을 최신 main 위로 옮겨 대상 전환. Console 공개 사진의 크롭·자동 넘김과 실제 재생 수용 확인 | 선행 CMS 통합·실제 공개본 수용·최종 PR 검증 후 근거에 연결하고 현재 목록에서 제거 | [디자인 적용 #462](https://github.com/goldmayo/oioi-bwg/pull/462). 실행·화면·미확인 범위는 PR 본문 소유 |
+| 홈 최근 많이 본 응원법 | 공개 집계 계약이 없어 보류 | 집계 기간·정렬·공개 데이터 전달 계약을 확정하고 실제 집계 결과로 연결 | 예시 곡 없이 실제 순위와 갱신 시점을 검증한 뒤 영역 노출 | [디자인 적용 #462](https://github.com/goldmayo/oioi-bwg/pull/462). Console GA4 조회를 공개 웹에 직접 재사용하지 않음 |
 
 UUIDv7 전환은 2026-10-26 사용자 요청으로 착수했다. 아래 항목은 운영 READ ONLY 재실측과
 `migration_main@e447c87b12008f3c94df63b70d30ef969df6a6fb`를 기준으로 하며 위의 과거 기준을 대체하지 않는다.

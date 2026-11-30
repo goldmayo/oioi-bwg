@@ -6,7 +6,7 @@ import { toAlbumViewModel } from "@/entities/album";
 
 import { constructMetadata } from "@/shared/lib/metadata";
 
-import { AlbumDetailModal } from "./_ui/album-detail-modal";
+import { AlbumDetail } from "./_ui/album-detail";
 
 export const dynamic = "force-dynamic";
 
@@ -49,9 +49,5 @@ export default async function AlbumDetailPage({ params }: AlbumPageProps) {
     return notFound();
   }
 
-  return (
-    <main className="bg-background flex flex-col px-4 pt-10 md:px-10">
-      <AlbumDetailModal album={toAlbumViewModel(album)} />
-    </main>
-  );
+  return <AlbumDetail album={toAlbumViewModel(album)} />;
 }
