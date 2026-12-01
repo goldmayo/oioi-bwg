@@ -75,7 +75,7 @@ async function HomeContent() {
         <section aria-labelledby="picks-title">
           <div className="mb-3 flex items-center justify-between gap-4">
             <h2 id="picks-title" className="text-xl font-semibold tracking-tight">
-              함께 외쳐볼까요?
+              함께 응원해요
             </h2>
             <Link
               href="/chants"
@@ -113,18 +113,18 @@ async function HomeContent() {
         </section>
         <aside className="bg-primary/8 rounded-xl p-6 md:p-7">
           <h2 className="text-xl leading-snug font-semibold tracking-tight">
-            처음이어도,
+            좋아하는 마음을,
             <br />
-            같이 즐길 수 있어요.
+            각자의 목소리로.
           </h2>
           <p className="text-muted-foreground mt-4 max-w-72 text-sm leading-6">
-            함께 외치는 부분을 참고해, 편한 방식으로 즐겨 주세요.
+            함께 외칠 순간을 찾아보고, 응원은 편한 방식으로 즐겨요.
           </p>
           <Link
-            href="/more"
+            href="/chants"
             className="text-primary mt-4 inline-flex min-h-10 items-center gap-2 text-sm font-medium"
           >
-            어이어이바위게 알아보기 <ArrowRight className="size-4" />
+            응원법 살펴보기 <ArrowRight className="size-4" />
           </Link>
           <div aria-label="QWER 멤버 색상" className="mt-6 flex gap-2">
             <span className="bg-qwer-w size-6 rounded-full" />

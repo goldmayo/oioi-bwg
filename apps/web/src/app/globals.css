@@ -38,6 +38,11 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  --color-title-badge: var(--title-badge);
+  --color-title-badge-foreground: var(--title-badge-foreground);
+  --color-guide-official: var(--guide-official);
+  --color-guide-official-icon: var(--guide-official-icon);
+  --color-guide-fandom: var(--guide-fandom);
 
   /* 초소형 텍스트 토큰 추가 (10px) */
   --font-size-2xs: 0.625rem;
@@ -91,6 +96,11 @@
   --border: #dde0e3;
   --input: #a5abb2;
   --ring: #676b70;
+  --title-badge: #fdebe6;
+  --title-badge-foreground: #b8341a;
+  --guide-official: #3f3f46;
+  --guide-official-icon: #1d6fd8;
+  --guide-fandom: #71717a;
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
@@ -145,6 +155,11 @@
   --border: #34383c;
   --input: #666d75;
   --ring: #a0a5ab;
+  --title-badge: rgb(255 107 74 / 16%);
+  --title-badge-foreground: #ff8a70;
+  --guide-official: #b4b8bf;
+  --guide-official-icon: #5aa9ff;
+  --guide-fandom: #8a8f98;
   --qwer-w: #ef87b5;
   --qwer-e: #06bded;
   --qwer-r: #c3d773;

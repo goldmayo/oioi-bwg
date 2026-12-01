@@ -1,14 +1,16 @@
 "use client";
 
-import { BadgeCheck, ChevronRight, Users } from "lucide-react";
 import Link from "next/link";
 
 import type { AlbumSong } from "@/entities/album";
+import { SongTitleBadge } from "@/entities/song";
 
 import { analytics } from "@/shared/lib/analytics";
 import { cn } from "@/shared/lib/utils";
 
 import { albumDisplayName } from "../_lib/album-display-name";
+
+import { GuideSourceLabel } from "./guide-source-label";
 
 interface AlbumSongListItemProps {
   song: AlbumSong;
@@ -24,7 +26,7 @@ export function AlbumSongListItem({ song, idx, albumName, className }: AlbumSong
       prefetch={false}
       onClick={() => analytics.trackSongClick(song.title, albumName)}
       className={cn(
-        "hover:bg-accent flex min-h-[82px] items-center gap-5 rounded-lg px-3 py-4",
+        "hover:bg-accent flex min-h-[82px] items-center gap-4 rounded-lg px-2 py-4 md:gap-5",
         className,
       )}
     >
@@ -35,20 +37,14 @@ export function AlbumSongListItem({ song, idx, albumName, className }: AlbumSong
         <strong className="block text-sm font-semibold">
           {song.title}
           {song.isTitle && (
-            <span className="bg-secondary text-muted-foreground ml-2 rounded px-1.5 py-0.5 text-[10px] font-normal">
-              타이틀
-            </span>
+            <SongTitleBadge theme="subtle" size="lg" className="ml-2 align-middle" />
           )}
         </strong>
         <span className="text-muted-foreground mt-1 block truncate text-xs">
           {albumDisplayName(albumName)}
         </span>
       </span>
-      <span className="text-muted-foreground inline-flex items-center gap-1 text-xs">
-        {song.hasOfficial ? <BadgeCheck className="size-3" /> : <Users className="size-3" />}
-        {song.hasOfficial ? "공식" : "팬덤"}
-      </span>
-      <ChevronRight className="text-muted-foreground size-4" />
+      <GuideSourceLabel official={song.hasOfficial} />
     </Link>
   );
 }

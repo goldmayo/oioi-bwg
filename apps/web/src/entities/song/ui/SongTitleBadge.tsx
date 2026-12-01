@@ -12,6 +12,8 @@ const songTitleBadgeVariants = cva(
         default: "bg-linear-to-r from-qwer-bwg to-qwer-e shadow-[0_0_8px_rgba(66,127,151,0.4)]",
         premium: "bg-linear-to-r from-amber-400 to-amber-600 shadow-[0_0_8px_rgba(251,191,36,0.5)]",
         rock: "bg-linear-to-r from-qwer-rockation to-[#ef87b5] shadow-[0_0_8px_rgba(230,125,140,0.4)]",
+        subtle:
+          "bg-title-badge text-title-badge-foreground rounded-md px-2 font-medium tracking-normal shadow-none hover:scale-100",
       },
       size: {
         sm: "h-[14px] text-[8px] ",
@@ -39,7 +41,7 @@ export function SongTitleBadge({ className, theme, size = "md", ...props }: Song
       className={cn(songTitleBadgeVariants({ theme, size: safeSize }), className)}
       {...props}
     >
-      <span>TITLE</span>
+      <span>{theme === "subtle" ? "타이틀" : "TITLE"}</span>
     </Badge>
   );
 }

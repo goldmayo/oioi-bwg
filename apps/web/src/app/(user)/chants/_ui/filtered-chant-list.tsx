@@ -3,17 +3,19 @@
 import { useDeferredValue } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { BadgeCheck, ChevronRight, Search, Users } from "lucide-react";
+import { ChevronRight, Search } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { z } from "zod";
 
 import type { AlbumSong } from "@/entities/album";
+import { SongTitleBadge } from "@/entities/song";
 
 import { Form, FormControl, FormField, FormItem, FormLabel } from "@/shared/ui/form";
 import { Input } from "@/shared/ui/input";
 
 import { albumDisplayName } from "../../_lib/album-display-name";
+import { GuideSourceLabel } from "../../_ui/guide-source-label";
 
 // ----------------------------------------------------------------------
 // 1. 검색 스키마
@@ -113,9 +115,7 @@ export function FilteredChantList({ initialSongs }: FilteredChantListProps) {
                     <h3 className="text-foreground line-clamp-1 text-sm font-semibold">
                       {song.title}{" "}
                       {song.isTitle && (
-                        <span className="text-muted-foreground ml-1 text-[10px] font-normal">
-                          타이틀
-                        </span>
+                        <SongTitleBadge theme="subtle" size="lg" className="ml-1 align-middle" />
                       )}
                     </h3>
                     <p className="text-muted-foreground line-clamp-1 text-xs">
@@ -124,14 +124,7 @@ export function FilteredChantList({ initialSongs }: FilteredChantListProps) {
                   </div>
                 </div>
                 <div className="text-muted-foreground ml-2 flex shrink-0 items-center gap-1 text-xs">
-                  <span className="bg-secondary mr-2 inline-flex items-center gap-1 rounded px-1.5 py-0.5">
-                    {song.hasOfficial ? (
-                      <BadgeCheck className="size-3" />
-                    ) : (
-                      <Users className="size-3" />
-                    )}
-                    {song.hasOfficial ? "공식" : "팬덤"}
-                  </span>
+                  <GuideSourceLabel official={song.hasOfficial} />
                   <ChevronRight className="size-3.5" aria-hidden="true" />
                 </div>
               </Link>

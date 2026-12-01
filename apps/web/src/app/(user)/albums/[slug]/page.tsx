@@ -12,6 +12,8 @@ import { constructMetadata } from "@/shared/lib/metadata";
 import { albumDisplayName } from "../../_lib/album-display-name";
 import { AlbumSongListItem } from "../../_ui/album-song-list-item";
 
+import { albumCtaStyle } from "./_lib/album-cta-style";
+
 export const dynamic = "force-dynamic";
 
 const getAlbumDetail = cache(getAlbumDetailBySlug);
@@ -91,6 +93,7 @@ export default async function AlbumDetailPage({ params }: AlbumPageProps) {
             <Link
               href={`/songs/${(view.songs.find((song) => song.isTitle) ?? view.songs[0]).slug}`}
               className="bg-primary text-primary-foreground mt-6 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold"
+              style={albumCtaStyle(view.color)}
             >
               <Mic2 className="size-4" />
               응원법 보기
@@ -104,7 +107,7 @@ export default async function AlbumDetailPage({ params }: AlbumPageProps) {
             </h2>
             <span className="text-muted-foreground text-xs">{view.songs.length}곡</span>
           </div>
-          <ol className="divide-y">
+          <ol className="bg-card divide-y rounded-xl px-3 md:px-5">
             {view.songs.map((song, index) => (
               <li key={song.slug}>
                 <AlbumSongListItem song={song} idx={index} albumName={view.name} />
