@@ -1,5 +1,5 @@
-// 첨부한 사진의 로컬 디자인 검토용 구성이다. CMS의 운영 공개 상태를 대체하지 않는다.
-export const homePhotoPreview = [
+// 사용자가 선택한 홈 배너 사진 8장. 콘텐츠 공개 상태와 독립적인 정적 브랜드 자산이다.
+export const homePhotos = [
   {
     file: "01-qwer-lights",
     name: "QWER 무대와 응원봉",

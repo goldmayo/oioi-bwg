@@ -11,7 +11,7 @@ export function MoreDocumentFrame({
   children: ReactNode;
 }) {
   return (
-    <div className="mx-auto w-full max-w-5xl px-6 pt-10 pb-20 md:px-10 md:pt-14 md:pb-28">
+    <div className="mx-auto min-h-[75vh] w-full max-w-[1168px] px-5 pt-6 pb-14 md:px-9 md:pt-9 md:pb-20">
       <nav
         aria-label="현재 위치"
         className="text-muted-foreground mb-7 flex flex-wrap items-center gap-3 text-sm"
@@ -32,8 +32,8 @@ export function MoreDocumentFrame({
           {title}
         </Link>
       </nav>
-      <div className="border-border mb-10 border-b pb-7 md:mb-12">
-        <h1 className="text-foreground text-4xl leading-tight font-bold tracking-tight text-balance md:text-5xl">
+      <div className="border-border mb-7 border-b pb-6">
+        <h1 className="text-foreground text-2xl leading-tight font-bold tracking-tight text-balance md:text-3xl">
           {title}
         </h1>
       </div>

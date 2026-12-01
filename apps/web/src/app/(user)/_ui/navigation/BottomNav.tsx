@@ -14,21 +14,22 @@ export function BottomNav() {
       suppressHydrationWarning
     >
       {NAV_ITEMS.map((item) => {
-        const isActive = pathname === item.href;
+        const isActive =
+          pathname === item.href ||
+          (item.href === "/chants" && pathname.startsWith("/songs/")) ||
+          (item.href === "/more" && pathname.startsWith("/more/")) ||
+          (item.href === "/" && pathname.startsWith("/albums/"));
         return (
           <Link
             key={item.href}
             href={item.href}
             prefetch={false}
+            aria-current={isActive ? "page" : undefined}
             className={`flex h-full w-full flex-col items-center justify-center gap-1 transition-colors ${
-              isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground"
+              isActive ? "text-primary" : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            <div
-              className={`flex items-center justify-center rounded-full p-1 transition-all ${
-                isActive ? "bg-foreground/10" : "bg-transparent"
-              }`}
-            >
+            <div className="flex items-center justify-center rounded-full p-1">
               <item.icon size={22} strokeWidth={isActive ? 2.5 : 2} />
             </div>
             <span className={`text-[10px] font-bold ${isActive ? "opacity-100" : "opacity-70"}`}>

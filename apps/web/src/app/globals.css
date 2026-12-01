@@ -79,7 +79,7 @@
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  --primary: #22262a;
+  --primary: #3f6653;
   --primary-foreground: #ffffff;
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
@@ -112,7 +112,7 @@
   --qwer-r: #526820;
 
   /* 바위게 팬클럼 컬러 */
-  --qwer-bwg: #2c657d;
+  --qwer-bwg: #3f6653;
   /* Rockation 컬러 */
   --qwer-rockation: #e67d8c;
 
@@ -133,8 +133,8 @@
   --card-foreground: oklch(0.985 0 0);
   --popover: oklch(0.205 0 0);
   --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
+  --primary: #a6bda5;
+  --primary-foreground: #152319;
   --secondary: oklch(0.269 0 0);
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.269 0 0);
@@ -148,7 +148,7 @@
   --qwer-w: #ef87b5;
   --qwer-e: #06bded;
   --qwer-r: #c3d773;
-  --qwer-bwg: #8dbccf;
+  --qwer-bwg: #a6bda5;
   --chart-1: oklch(0.488 0.243 264.376);
   --chart-2: oklch(0.696 0.17 162.48);
   --chart-3: oklch(0.769 0.188 70.08);
@@ -189,6 +189,33 @@
   }
   body {
     @apply bg-background text-foreground;
+  }
+  a:focus-visible,
+  button:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 4px;
+  }
+}
+
+@keyframes hero-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.hero-slogan {
+  animation: hero-enter 300ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-slogan {
+    animation: none;
+  }
+  html {
+    scroll-behavior: auto;
   }
 }
 

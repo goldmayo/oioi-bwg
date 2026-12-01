@@ -1,7 +1,9 @@
+import { Search } from "lucide-react";
 import Link from "next/link";
 
 import { ThemeToggle } from "@/shared/ui/theme-toggle";
 
+import { BrandLogo } from "./BrandLogo";
 import { NavLinks } from "./NavLinks";
 
 /**
@@ -11,17 +13,24 @@ import { NavLinks } from "./NavLinks";
  */
 export function GlobalNav() {
   return (
-    <header className="bg-background fixed top-0 left-1/2 z-40 container hidden h-[72px] w-full -translate-x-1/2 items-center justify-between border-b px-6 md:flex">
-      {/* 로고 영역 (왼쪽) */}
-      <Link href="/" className="group flex items-center gap-2">
-        <span className="bg-primary size-2 rounded-full" aria-hidden="true" />
-        <span className="text-foreground text-lg font-bold tracking-tight">어이어이바위게</span>
-      </Link>
+    <header className="bg-card fixed inset-x-0 top-0 z-40 hidden border-b md:block">
+      <div className="mx-auto flex h-[72px] max-w-[1168px] items-center gap-9 px-9">
+        {/* 로고 영역 (왼쪽) */}
+        <Link href="/" className="shrink-0">
+          <BrandLogo />
+        </Link>
 
-      {/* 네비게이션 메뉴 (중앙) - 클라이언트 위임 */}
-      <div className="flex items-center gap-4">
+        {/* 네비게이션 메뉴 (중앙) - 클라이언트 위임 */}
         <NavLinks />
-        <ThemeToggle />
+        <div className="ml-auto flex items-center gap-3">
+          <Link
+            href="/chants#song-search"
+            className="bg-secondary text-muted-foreground flex h-10 items-center gap-2 rounded-lg px-3 text-sm"
+          >
+            <Search className="size-4" aria-hidden="true" /> 곡·앨범 검색
+          </Link>
+          <ThemeToggle />
+        </div>
       </div>
     </header>
   );

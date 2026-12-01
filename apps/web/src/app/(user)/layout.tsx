@@ -2,6 +2,7 @@ import { ReactNode } from "react";
 
 import { Footer } from "@/shared/ui/Footer";
 
+import { BottomNav } from "./_ui/navigation/BottomNav";
 import { GlobalNav } from "./_ui/navigation/GlobalNav";
 import { MobileHeader } from "./_ui/navigation/MobileHeader";
 
@@ -19,7 +20,7 @@ export default function UserLayout({
     <div className="bg-background flex min-h-dvh">
       {/* PC 전용 좌측 사이드바 (LNB) */}
       <GlobalNav />
-      <div className="flex w-full flex-col md:pt-[72px]">
+      <div className="flex w-full flex-col pb-[68px] md:pt-[72px] md:pb-0">
         {/* 모바일 전용 상단 로고 헤더 */}
         <MobileHeader />
         <main className="flex-1">
@@ -27,6 +28,7 @@ export default function UserLayout({
           {modal}
         </main>
         <Footer />
+        <BottomNav />
       </div>
     </div>
   );

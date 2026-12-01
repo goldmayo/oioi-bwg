@@ -1,12 +1,16 @@
 import { cache } from "react";
 import { getAlbumDetailBySlug } from "@oioi-bwg/server/services/album-service";
+import { ArrowLeft, Mic2 } from "lucide-react";
+import Image from "next/image";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { toAlbumViewModel } from "@/entities/album";
 
 import { constructMetadata } from "@/shared/lib/metadata";
 
-import { AlbumDetailModal } from "./_ui/album-detail-modal";
+import { albumDisplayName } from "../../_lib/album-display-name";
+import { AlbumSongListItem } from "../../_ui/album-song-list-item";
 
 export const dynamic = "force-dynamic";
 
@@ -49,9 +53,69 @@ export default async function AlbumDetailPage({ params }: AlbumPageProps) {
     return notFound();
   }
 
+  const view = toAlbumViewModel(album);
   return (
-    <main className="bg-background flex flex-col px-4 pt-10 md:px-10">
-      <AlbumDetailModal album={toAlbumViewModel(album)} />
-    </main>
+    <div className="mx-auto min-h-[75vh] max-w-[1168px] px-5 py-6 md:px-9 md:py-10">
+      <Link
+        href="/#albums"
+        className="text-muted-foreground mb-7 inline-flex min-h-10 items-center gap-2 text-sm"
+      >
+        <ArrowLeft className="size-4" />
+        앨범 둘러보기
+      </Link>
+      <div className="grid items-start gap-8 md:grid-cols-[280px_minmax(0,1fr)] md:gap-14">
+        <section className="mx-auto w-full max-w-[320px] md:sticky md:top-28 md:max-w-none">
+          <Image
+            src={view.imgUrl}
+            alt={view.name}
+            width={640}
+            height={640}
+            sizes="(max-width: 767px) 320px, 280px"
+            priority
+            className="aspect-square w-full rounded-xl object-cover"
+          />
+          <h1 className="mt-5 text-2xl leading-tight font-bold tracking-tight">
+            {albumDisplayName(view.name)}
+          </h1>
+          <p className="text-muted-foreground mt-3 text-sm">
+            QWER ·{" "}
+            {view.name.match(
+              /^(?:\d+(?:st|nd|rd|th) (?:Mini|Single) Album|Digital Single)/i,
+            )?.[0] ?? "Album"}
+          </p>
+          <p className="text-muted-foreground mt-2 flex items-center gap-2 text-xs">
+            <span className="h-1 w-3 rounded-full" style={{ backgroundColor: view.color }} />
+            {view.releaseDate?.slice(0, 10).replaceAll("-", ". ")} · {view.songs.length}곡
+          </p>
+          {view.songs[0] && (
+            <Link
+              href={`/songs/${(view.songs.find((song) => song.isTitle) ?? view.songs[0]).slug}`}
+              className="bg-primary text-primary-foreground mt-6 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold"
+            >
+              <Mic2 className="size-4" />
+              응원법 보기
+            </Link>
+          )}
+        </section>
+        <section aria-labelledby="tracks-title">
+          <div className="mb-2 flex items-center justify-between">
+            <h2 id="tracks-title" className="text-xl font-semibold">
+              수록곡
+            </h2>
+            <span className="text-muted-foreground text-xs">{view.songs.length}곡</span>
+          </div>
+          <ol className="divide-y">
+            {view.songs.map((song, index) => (
+              <li key={song.slug}>
+                <AlbumSongListItem song={song} idx={index} albumName={view.name} />
+              </li>
+            ))}
+          </ol>
+          <p className="text-muted-foreground mt-6 text-xs">
+            공식·팬덤 표시는 각 응원법의 출처를 나타내요.
+          </p>
+        </section>
+      </div>
+    </div>
   );
 }

@@ -14,7 +14,7 @@ interface MoreBackButtonProps {
  */
 export function MoreBackButton({
   href = "/more",
-  label = "Back to More",
+  label = "더보기",
   className,
 }: MoreBackButtonProps) {
   return (
@@ -41,17 +41,10 @@ interface MoreHeaderProps {
 /**
  * [RENEWAL] 더보기 하위에 공통으로 사용되는 헤더 (반응형 텍스트 크기 최적화)
  */
-export function MoreHeader({ title, subTitle, className }: MoreHeaderProps) {
+export function MoreHeader({ title, className }: MoreHeaderProps) {
   return (
-    <header className={cn("mb-12 px-2", className)}>
-      {subTitle && (
-        <h1 className="text-muted-foreground sm:text-2xs mb-3 text-[10px] font-black tracking-[0.3rem] uppercase lg:tracking-[0.5rem]">
-          {subTitle}
-        </h1>
-      )}
-      <h2 className="text-foreground text-3xl font-black tracking-tighter sm:text-4xl lg:text-5xl xl:text-6xl">
-        {title}
-      </h2>
+    <header className={cn("mb-7", className)}>
+      <h1 className="text-foreground text-2xl font-bold tracking-tight md:text-3xl">{title}</h1>
     </header>
   );
 }

@@ -17,20 +17,18 @@ export default function ReportPage() {
     "https://docs.google.com/forms/d/e/1FAIpQLSdu_sIk6G7OQOKV_NwkmCbtVCfSqupewtf7qi_kRGFTmIB-gw/viewform?usp=dialog";
 
   return (
-    <div className="container mx-auto min-h-screen px-4 pt-12 pb-32 lg:pt-24 lg:pb-40">
+    <div className="mx-auto min-h-[75vh] w-full max-w-[1168px] px-5 py-6 md:px-9 md:py-9">
       <MoreBackButton />
 
-      <MoreHeader title="오류 제보" subTitle="Feedback" className="mt-12" />
+      <MoreHeader title="오류 제보" subTitle="Feedback" className="mt-7" />
 
       {/* 구글 폼 임베드 영역 */}
-      <div className="border-border bg-card relative min-h-[600px] w-full overflow-hidden rounded-3xl border shadow-2xl backdrop-blur-xl">
+      <div className="border-border bg-card relative min-h-[600px] w-full overflow-hidden rounded-xl border">
         {/* 로딩 상태 표시 */}
         {isLoading && (
           <div className="bg-background/80 absolute inset-0 z-10 flex flex-col items-center justify-center gap-4">
             <RefreshCw className="text-muted-foreground/30 animate-spin" size={32} />
-            <span className="text-muted-foreground/40 animate-pulse text-sm font-black tracking-widest uppercase">
-              Loading Form...
-            </span>
+            <span className="text-muted-foreground text-sm">제보 양식을 불러오고 있어요.</span>
           </div>
         )}
 
@@ -38,7 +36,7 @@ export default function ReportPage() {
         <iframe
           src={GOOGLE_FORM_URL}
           className="h-[800px] w-full border-none lg:h-[900px]"
-          title="Feedback Form"
+          title="오류 제보 양식"
           onLoad={() => setIsLoading(false)}
         />
 

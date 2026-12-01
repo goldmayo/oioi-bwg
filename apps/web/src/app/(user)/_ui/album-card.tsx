@@ -36,7 +36,14 @@ export function AlbumCard({ album }: AlbumCardProps) {
       <h3 className="mt-2.5 line-clamp-2 text-sm leading-5 font-semibold break-keep">
         {albumDisplayName(album.name)}
       </h3>
-      <p className="text-muted-foreground mt-1 text-xs">QWER · {album.songs.length}곡</p>
+      <p className="text-muted-foreground mt-1.5 flex items-center gap-1.5 text-xs">
+        <span
+          aria-hidden="true"
+          className="h-1 w-3 rounded-full"
+          style={{ backgroundColor: album.color }}
+        />
+        {album.releaseDate?.slice(0, 4)} · {album.songs.length}곡
+      </p>
     </Link>
   );
 }

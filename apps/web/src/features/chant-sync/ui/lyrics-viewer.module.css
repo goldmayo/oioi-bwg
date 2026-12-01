@@ -1,10 +1,9 @@
 .viewer {
-  min-height: calc(100svh - 100px);
+  height: calc(100svh - 124px);
 }
 
 .lyrics {
-  --lyrics-bottom-space: 0px;
-  height: clamp(24rem, 60svh, 36rem);
+  --lyrics-bottom-space: 68px;
   scrollbar-color: var(--muted-foreground) transparent;
   scrollbar-width: thin;
 }
@@ -12,12 +11,23 @@
 @media (min-width: 48rem) {
   .viewer {
     height: calc(100svh - 72px);
-    grid-template-rows: auto minmax(0, 1fr);
   }
 
   .lyrics {
+    --lyrics-bottom-space: 0px;
+  }
+}
+
+@media (max-width: 47.999rem) and (max-height: 44rem) {
+  .viewer {
     height: auto;
-    flex: 1;
+    overflow: visible;
+  }
+
+  .lyrics {
+    flex: none;
+    height: 50svh;
+    min-height: 12rem;
   }
 }
 

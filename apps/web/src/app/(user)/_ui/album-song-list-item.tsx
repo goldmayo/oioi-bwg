@@ -1,13 +1,14 @@
 "use client";
 
-import { ChevronRight } from "lucide-react";
+import { BadgeCheck, ChevronRight, Users } from "lucide-react";
 import Link from "next/link";
 
 import type { AlbumSong } from "@/entities/album";
-import { SongTitleBadge } from "@/entities/song";
 
 import { analytics } from "@/shared/lib/analytics";
 import { cn } from "@/shared/lib/utils";
+
+import { albumDisplayName } from "../_lib/album-display-name";
 
 interface AlbumSongListItemProps {
   song: AlbumSong;
@@ -16,41 +17,38 @@ interface AlbumSongListItemProps {
   className?: string;
 }
 
-/**
- * [TOBE] 앨범 내 개별 곡 아이템 컴포넌트
- * 아코디언 내부나 검색 결과 등에서 곡 단위로 표시될 때 재사용 가능합니다.
- */
 export function AlbumSongListItem({ song, idx, albumName, className }: AlbumSongListItemProps) {
   return (
     <Link
       href={`/songs/${song.slug}`}
       prefetch={false}
-      onClick={() => analytics.trackSongClick?.(song.title, albumName)}
+      onClick={() => analytics.trackSongClick(song.title, albumName)}
       className={cn(
-        "flex items-center justify-between px-5 py-4 transition-colors hover:bg-white/5 active:bg-white/10",
+        "hover:bg-accent flex min-h-[82px] items-center gap-5 rounded-lg px-3 py-4",
         className,
       )}
     >
-      <div className="flex items-center gap-4 overflow-hidden">
-        {/* 트랙 번호 (바위게 컬러 연하게 적용) */}
-        <span className="text-qwer-bwg/40 text-2xs font-black tabular-nums">
-          {(idx + 1).toString().padStart(2, "0")}
+      <span className="text-muted-foreground w-6 text-sm tabular-nums">
+        {String(idx + 1).padStart(2, "0")}
+      </span>
+      <span className="min-w-0 flex-1">
+        <strong className="block text-sm font-semibold">
+          {song.title}
+          {song.isTitle && (
+            <span className="bg-secondary text-muted-foreground ml-2 rounded px-1.5 py-0.5 text-[10px] font-normal">
+              타이틀
+            </span>
+          )}
+        </strong>
+        <span className="text-muted-foreground mt-1 block truncate text-xs">
+          {albumDisplayName(albumName)}
         </span>
-
-        <div className="flex flex-col leading-tight">
-          <span className="truncate text-sm font-bold text-white/90">{song.title}</span>
-        </div>
-        {song.isTitle && <SongTitleBadge theme="rock" size="sm" />}
-        {/* {song.hasOfficial && <OfficialBadge type="w" size="sm" />} */}
-      </div>
-
-      {/* 액션문구: 연습하기 */}
-      <div className="flex items-center gap-1.5 transition-opacity group-hover:opacity-100">
-        <span className="text-qwer-q group-hover:text-primary text-2xs font-black tracking-tighter uppercase transition-colors">
-          연습하기
-        </span>
-        <ChevronRight className="text-qwer-e/60 h-3 w-3" />
-      </div>
+      </span>
+      <span className="text-muted-foreground inline-flex items-center gap-1 text-xs">
+        {song.hasOfficial ? <BadgeCheck className="size-3" /> : <Users className="size-3" />}
+        {song.hasOfficial ? "공식" : "팬덤"}
+      </span>
+      <ChevronRight className="text-muted-foreground size-4" />
     </Link>
   );
 }

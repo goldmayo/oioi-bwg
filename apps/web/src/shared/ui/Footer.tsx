@@ -1,44 +1,27 @@
-/**
- * 전역 푸터 컴포넌트
- * 프로젝트의 비영리 성격과 면책 문구를 명시합니다.
- */
+import Link from "next/link";
+
 export function Footer() {
   return (
-    <footer className="border-border border-t px-4 py-6">
-      <div className="mx-auto max-w-3xl space-y-6 text-center">
-        {/* 브랜드 & 링크 섹션 */}
-        <div className="space-y-4">
-          <h2 className="text-muted-foreground text-xs font-bold tracking-[0.4em] uppercase md:text-sm">
-            OIOIBAWIGE <span className="ml-2 font-medium">©2026</span>
-          </h2>
-
-          {/* 깃허브 & 오픈카톡 (아이콘 스타일 추천) */}
-          {/* <div className="text-muted-foreground flex justify-center gap-6">
-            <Link
-              href="https://github.com/goldmayo/oioi-bwg"
-              className="hover:text-primary flex items-center gap-1.5 text-xs transition-colors"
-            >
-              <GithubIcon className="h-4 w-4" />
-              GitHub
-            </Link>
-            <Link
-              href="#"
-              className="hover:text-primary flex items-center gap-1.5 text-xs transition-colors"
-            >
-              <KakaoTalkIcon className="h-4 w-4" />
-              제보하기
-            </Link>
-          </div> */}
+    <footer className="border-border border-t">
+      <div className="mx-auto flex max-w-[1168px] flex-col justify-between gap-5 px-5 py-7 md:flex-row md:items-center md:px-9">
+        <div>
+          <p className="text-sm font-semibold">어이어이바위게</p>
+          <p className="text-muted-foreground mt-2 text-xs">Fan-made Non-profit Project · ©2026</p>
         </div>
-
-        {/* 설명 섹션 */}
-        <div className="text-muted-foreground space-y-2 text-[11px] leading-relaxed md:text-xs">
-          <p className="font-medium tracking-wide uppercase">Fan-made Non-profit Project</p>
-          <p className="mx-auto max-w-sm break-keep">
-            개인적인 응원 경험을 바탕으로 정리하여 공식 응원법과 차이가 있을 수 있습니다. 더 나은
-            응원을 위한 제보와 피드백은 언제나 환영합니다!
-          </p>
-        </div>
+        <nav
+          aria-label="서비스 안내"
+          className="text-muted-foreground flex flex-wrap items-center gap-5 text-xs"
+        >
+          <Link href="/more/policy" className="inline-flex min-h-10 items-center hover:underline">
+            안내 및 약관
+          </Link>
+          <Link href="/more/report" className="inline-flex min-h-10 items-center hover:underline">
+            제보하기
+          </Link>
+          <Link href="/more/updates" className="inline-flex min-h-10 items-center hover:underline">
+            업데이트 내역
+          </Link>
+        </nav>
       </div>
     </footer>
   );

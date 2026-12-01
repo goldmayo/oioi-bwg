@@ -186,9 +186,9 @@ it.each(["AbortError", "NotAllowedError"])("기본 공유 %s 후 자동 복사�
   if (name === "AbortError") expect(life.error).not.toHaveBeenCalled();
   else expect(life.error).toHaveBeenCalledWith("공유하지 못했어요. 다시 시도해 주세요.");
 });
-it("출처는 링크가 아니며 동일한 영상·원본 URL은 곡 정보에서 바로 한 번만 제공한다", () => {
+it("출처는 링크가 아니며 동일한 영상·원본 URL은 펼친 정보에서 한 번만 제공한다", () => {
   view([{ ...guides[1], sourceUrl: guides[1].guideVideoUrl }]);
-  expect(screen.getAllByRole("link", { name: "응원법 영상 보기" })).toHaveLength(1);
+  expect(screen.queryByRole("link", { name: "응원법 영상 보기" })).not.toBeInTheDocument();
   expect(screen.getByText("공식", { exact: true }).closest("a")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "곡과 응원법 정보" }));
   expect(screen.getAllByRole("link", { name: "응원법 영상 보기" })).toHaveLength(1);

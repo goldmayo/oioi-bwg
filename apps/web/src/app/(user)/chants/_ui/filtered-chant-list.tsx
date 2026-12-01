@@ -3,7 +3,7 @@
 import { useDeferredValue } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ChevronRight, Search } from "lucide-react";
+import { BadgeCheck, ChevronRight, Search, Users } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { z } from "zod";
@@ -63,7 +63,9 @@ export function FilteredChantList({ initialSongs }: FilteredChantListProps) {
             name="query"
             render={({ field }) => (
               <FormItem className="relative">
-                <FormLabel className="sr-only">곡명 또는 앨범명</FormLabel>
+                <FormLabel htmlFor="song-search" className="sr-only">
+                  곡명 또는 앨범명
+                </FormLabel>
                 <Search
                   size={20}
                   aria-hidden="true"
@@ -72,7 +74,8 @@ export function FilteredChantList({ initialSongs }: FilteredChantListProps) {
                 <FormControl>
                   <Input
                     {...field}
-                    placeholder="곡명 또는 앨범명으로 찾아보세요"
+                    id="song-search"
+                    placeholder="곡명이나 앨범명으로 검색"
                     autoComplete="off"
                     className="bg-card border-input text-foreground placeholder:text-muted-foreground h-11 rounded-lg py-0 pr-3 pl-10 text-base"
                   />
@@ -87,17 +90,17 @@ export function FilteredChantList({ initialSongs }: FilteredChantListProps) {
       <p role="status" className="text-muted-foreground mb-3 text-xs">
         {filteredSongs.length}곡
       </p>
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="divide-y">
         {filteredSongs.length > 0 ? (
           filteredSongs.map((song) => (
             <div key={`${song.albumName}-${song.slug}`}>
               <Link
                 href={`/songs/${song.slug}`}
                 prefetch={false}
-                className="group border-border bg-card hover:bg-accent focus-visible:outline-ring flex w-full items-center justify-between rounded-lg border p-3 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+                className="group hover:bg-accent focus-visible:outline-ring flex min-h-20 w-full items-center justify-between gap-3 rounded-lg px-1 py-4 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 md:px-3"
               >
                 <div className="flex min-w-0 items-center gap-3">
-                  <div className="bg-muted relative size-11 shrink-0 overflow-hidden rounded-md">
+                  <div className="bg-muted relative size-12 shrink-0 overflow-hidden rounded-md">
                     <Image
                       src={song.albumCover}
                       alt=""
@@ -108,7 +111,12 @@ export function FilteredChantList({ initialSongs }: FilteredChantListProps) {
                   </div>
                   <div className="flex min-w-0 flex-col gap-0.5">
                     <h3 className="text-foreground line-clamp-1 text-sm font-semibold">
-                      {song.title}
+                      {song.title}{" "}
+                      {song.isTitle && (
+                        <span className="text-muted-foreground ml-1 text-[10px] font-normal">
+                          타이틀
+                        </span>
+                      )}
                     </h3>
                     <p className="text-muted-foreground line-clamp-1 text-xs">
                       {albumDisplayName(song.albumName)}
@@ -116,7 +124,14 @@ export function FilteredChantList({ initialSongs }: FilteredChantListProps) {
                   </div>
                 </div>
                 <div className="text-muted-foreground ml-2 flex shrink-0 items-center gap-1 text-xs">
-                  <span>연습하기</span>
+                  <span className="bg-secondary mr-2 inline-flex items-center gap-1 rounded px-1.5 py-0.5">
+                    {song.hasOfficial ? (
+                      <BadgeCheck className="size-3" />
+                    ) : (
+                      <Users className="size-3" />
+                    )}
+                    {song.hasOfficial ? "공식" : "팬덤"}
+                  </span>
                   <ChevronRight className="size-3.5" aria-hidden="true" />
                 </div>
               </Link>
