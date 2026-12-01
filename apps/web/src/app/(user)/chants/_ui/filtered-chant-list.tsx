@@ -13,6 +13,8 @@ import type { AlbumSong } from "@/entities/album";
 import { Form, FormControl, FormField, FormItem, FormLabel } from "@/shared/ui/form";
 import { Input } from "@/shared/ui/input";
 
+import { albumDisplayName } from "../../_lib/album-display-name";
+
 // ----------------------------------------------------------------------
 // 1. 검색 스키마
 // ----------------------------------------------------------------------
@@ -98,7 +100,7 @@ export function FilteredChantList({ initialSongs }: FilteredChantListProps) {
                   <div className="bg-muted relative size-11 shrink-0 overflow-hidden rounded-md">
                     <Image
                       src={song.albumCover}
-                      alt={song.albumName}
+                      alt=""
                       fill
                       className="object-cover"
                       sizes="44px"
@@ -108,7 +110,9 @@ export function FilteredChantList({ initialSongs }: FilteredChantListProps) {
                     <h3 className="text-foreground line-clamp-1 text-sm font-semibold">
                       {song.title}
                     </h3>
-                    <p className="text-muted-foreground line-clamp-1 text-xs">{song.albumName}</p>
+                    <p className="text-muted-foreground line-clamp-1 text-xs">
+                      {albumDisplayName(song.albumName)}
+                    </p>
                   </div>
                 </div>
                 <div className="text-muted-foreground ml-2 flex shrink-0 items-center gap-1 text-xs">

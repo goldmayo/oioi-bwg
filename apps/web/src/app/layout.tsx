@@ -1,6 +1,7 @@
 import { GoogleTagManager } from "@next/third-parties/google";
 import type { Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist_Mono } from "next/font/google";
+import localFont from "next/font/local";
 
 import { AppProviders } from "@/app/app-providers";
 
@@ -11,9 +12,11 @@ import { InAppBrowserGuard } from "./_ui/in-app-browser-guard";
 
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
+const pretendard = localFont({
+  src: "../../public/fonts/PretendardVariable.woff2",
+  variable: "--font-app-sans",
+  display: "swap",
+  weight: "100 900",
 });
 
 const geistMono = Geist_Mono({
@@ -51,7 +54,7 @@ export default function RootLayout({
         <link rel="manifest" href="/manifest.json" />
       </head>
       {gtmId && <GoogleTagManager gtmId={gtmId} />}
-      <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
+      <body className={`${pretendard.variable} ${geistMono.variable} font-sans antialiased`}>
         {/* 인앱 브라우저 탈출을 위한 투명 가드 */}
         <InAppBrowserGuard />
         <AppProviders>{children}</AppProviders>

@@ -26,7 +26,6 @@ export function NavLinks() {
               isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            <item.icon size={18} className={isActive ? "text-foreground" : ""} />
             <span>{item.name}</span>
           </Link>
         );

@@ -9,6 +9,8 @@ import { toAlbumViewModel } from "@/entities/album";
 
 import { constructMetadata } from "@/shared/lib/metadata";
 
+import { albumDisplayName } from "../../_lib/album-display-name";
+
 export const dynamic = "force-dynamic";
 
 const getSongDetail = cache(getSongDetailBySlug);
@@ -63,7 +65,7 @@ export default async function SongDetailPage({ params }: SongPageProps) {
             cheerGuides: song.cheerGuides,
             hasOfficialCheer: song.hasOfficialCheer,
           }}
-          album={toAlbumViewModel(song.album)}
+          album={{ ...toAlbumViewModel(song.album), name: albumDisplayName(song.album.name) }}
         />
       </NuqsAdapter>
     </main>

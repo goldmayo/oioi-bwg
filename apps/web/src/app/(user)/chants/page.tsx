@@ -38,12 +38,12 @@ export const metadata = constructMetadata({
 
 export default function ChantsPage() {
   return (
-    <div className="container mx-auto min-h-screen max-w-6xl px-4 pt-6 pb-12 md:px-6 md:pt-8">
+    <div className="mx-auto min-h-screen w-full max-w-7xl px-5 pt-6 pb-12 md:px-9 md:pt-9">
       {/* 헤더 */}
       <header className="mb-5">
         <h1 className="text-foreground text-2xl font-bold tracking-tight md:text-3xl">응원법</h1>
         <p className="text-muted-foreground mt-2 text-sm">
-          곡을 찾아 함께 외칠 부분을 확인해 보세요.
+          좋아하는 곡을 찾고, 함께 외칠 부분을 만나보세요.
         </p>
       </header>
 
