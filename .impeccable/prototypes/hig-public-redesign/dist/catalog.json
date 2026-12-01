@@ -1,0 +1,485 @@
+{
+  "source": "https://www.oioibawige.com",
+  "capturedAt": "2026-11-30T23:39:23.111Z",
+  "albums": [
+    {
+      "name": "4th Mini Album CEREMONY",
+      "slug": "ceremony",
+      "releaseDate": "2026-04-27 00:00:00",
+      "image": "assets/ceremony.webp",
+      "imageSource": "https://assets.oioibawige.com/images/albums/ceremony.webp",
+      "songs": [
+        {
+          "title": "CEREMONY",
+          "slug": "ceremony",
+          "youtubeId": "uXgk1YLRIN0",
+          "isTitle": true,
+          "hasOfficialCheer": true,
+          "guides": [
+            {
+              "id": "01a17a79-0b63-7c01-8bb9-6b54d49dd4a5",
+              "mode": "CONCERT",
+              "sourceType": "OFFICIAL",
+              "sourceUrl": "https://www.youtube.com/watch?v=vqfSealefyQ",
+              "guideVideoUrl": "https://www.youtube.com/watch?v=vqfSealefyQ",
+              "description": null
+            }
+          ]
+        },
+        {
+          "title": "BAD HABIT",
+          "slug": "bad-habit",
+          "youtubeId": "7S7u4yo-Kfg",
+          "isTitle": false,
+          "hasOfficialCheer": false,
+          "guides": [
+            {
+              "id": "01a17a79-0b63-7903-9888-4f3add669be6",
+              "mode": "CONCERT",
+              "sourceType": "FANDOM",
+              "sourceUrl": null,
+              "guideVideoUrl": null,
+              "description": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Digital Single: 청춘서약 (Youth Promise)",
+      "slug": "youth-promise",
+      "releaseDate": "2025-02-01 00:00:00",
+      "image": "assets/youth-promise.webp",
+      "imageSource": "https://assets.oioibawige.com/images/albums/youth-promise.webp",
+      "songs": [
+        {
+          "title": "청춘서약",
+          "slug": "youth-promise",
+          "youtubeId": "CGvqj7bzCVY",
+          "isTitle": false,
+          "hasOfficialCheer": false,
+          "guides": [
+            {
+              "id": "01a17a79-0b63-7909-ba26-d407470e3d8d",
+              "mode": "CONCERT",
+              "sourceType": "FANDOM",
+              "sourceUrl": null,
+              "guideVideoUrl": null,
+              "description": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3rd Mini Album:'난 네 편이야, 온 세상이 불협일지라도'",
+      "slug": "million-noises",
+      "releaseDate": "2025-01-01 00:00:00",
+      "image": "assets/million-noises.webp",
+      "imageSource": "https://assets.oioibawige.com/images/albums/million-noises.webp",
+      "songs": [
+        {
+          "title": "눈물참기",
+          "slug": "dear",
+          "youtubeId": "SUx0-btw2nQ",
+          "isTitle": true,
+          "hasOfficialCheer": true,
+          "guides": [
+            {
+              "id": "01a17a79-0b63-79f3-8dad-3610d1fda608",
+              "mode": "CONCERT",
+              "sourceType": "OFFICIAL",
+              "sourceUrl": "https://weverse.io/qwer/media/3-201910799",
+              "guideVideoUrl": null,
+              "description": null
+            }
+          ]
+        },
+        {
+          "title": "행복해져라",
+          "slug": "be-happy",
+          "youtubeId": "PRH8JkIe0Ho",
+          "isTitle": false,
+          "hasOfficialCheer": true,
+          "guides": [
+            {
+              "id": "01a17a79-0b63-7083-883d-4aecdf4c5b31",
+              "mode": "CONCERT",
+              "sourceType": "OFFICIAL",
+              "sourceUrl": "https://weverse.io/qwer/notice/33922",
+              "guideVideoUrl": null,
+              "description": null
+            }
+          ]
+        },
+        {
+          "title": "검색어는 QWER",
+          "slug": "qwer-hashtag",
+          "youtubeId": "8-XjAXrS0bs",
+          "isTitle": false,
+          "hasOfficialCheer": false,
+          "guides": [
+            {
+              "id": "01a17a79-0b63-7a2a-acbf-a76f444855c6",
+              "mode": "CONCERT",
+              "sourceType": "FANDOM",
+              "sourceUrl": null,
+              "guideVideoUrl": null,
+              "description": null
+            }
+          ]
+        },
+        {
+          "title": "OVERDRIVE",
+          "slug": "overdrive",
+          "youtubeId": "kdPfMUAzmSo",
+          "isTitle": false,
+          "hasOfficialCheer": false,
+          "guides": [
+            {
+              "id": "01a17a79-0b63-7526-b23e-464e466a8a2b",
+              "mode": "CONCERT",
+              "sourceType": "FANDOM",
+              "sourceUrl": null,
+              "guideVideoUrl": null,
+              "description": null
+            }
+          ]
+        },
+        {
+          "title": "D-Day",
+          "slug": "d-day",
+          "youtubeId": "YCaTtV9zu6A",
+          "isTitle": false,
+          "hasOfficialCheer": false,
+          "guides": [
+            {
+              "id": "01a17a79-0b63-7a0e-882f-6df4979c91fd",
+              "mode": "CONCERT",
+              "sourceType": "FANDOM",
+              "sourceUrl": null,
+              "guideVideoUrl": null,
+              "description": null
+            }
+          ]
+        },
+        {
+          "title": "Yours Sincerely",
+          "slug": "yours-sincerely",
+          "youtubeId": "-Fz2vfp4BdY",
+          "isTitle": false,
+          "hasOfficialCheer": false,
+          "guides": [
+            {
+              "id": "01a17a79-0b63-7eca-8409-45e5b96bfca4",
+              "mode": "CONCERT",
+              "sourceType": "FANDOM",
+              "sourceUrl": null,
+              "guideVideoUrl": null,
+              "description": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2nd Mini Album: Algorithm's Blossom",
+      "slug": "algorithm-blossom",
+      "releaseDate": "2024-09-02 00:00:00",
+      "image": "assets/algorithm-blossom.webp",
+      "imageSource": "https://assets.oioibawige.com/images/albums/algorithm-blossom.webp",
+      "songs": [
+        {
+          "title": "가짜아이돌",
+          "slug": "fake-idol",
+          "youtubeId": "derG9wlkd40",
+          "isTitle": false,
+          "hasOfficialCheer": false,
+          "guides": [
+            {
+              "id": "01a17a79-0b63-75b3-be42-a8e56e86b494",
+              "mode": "CONCERT",
+              "sourceType": "FANDOM",
+              "sourceUrl": null,
+              "guideVideoUrl": null,
+              "description": null
+            }
+          ]
+        },
+        {
+          "title": "내 이름 맑음",
+          "slug": "my-name-is-malguem",
+          "youtubeId": "9yfrVqCcrS0",
+          "isTitle": true,
+          "hasOfficialCheer": true,
+          "guides": [
+            {
+              "id": "01a17a79-0b63-7bed-bb24-8e3930a0a07b",
+              "mode": "CONCERT",
+              "sourceType": "OFFICIAL",
+              "sourceUrl": "https://cafe.naver.com/eggkim/268484?tc=shared_link",
+              "guideVideoUrl": null,
+              "description": null
+            }
+          ]
+        },
+        {
+          "title": "사랑하자",
+          "slug": "lets-love",
+          "youtubeId": "91Mn22CFvCE",
+          "isTitle": false,
+          "hasOfficialCheer": false,
+          "guides": [
+            {
+              "id": "01a17a79-0b63-7a8f-8df8-3abec5cab662",
+              "mode": "CONCERT",
+              "sourceType": "FANDOM",
+              "sourceUrl": null,
+              "guideVideoUrl": null,
+              "description": null
+            }
+          ]
+        },
+        {
+          "title": "달리기",
+          "slug": "run-run-run",
+          "youtubeId": "txAakIbx4lA",
+          "isTitle": false,
+          "hasOfficialCheer": false,
+          "guides": [
+            {
+              "id": "01a17a79-0b63-7f2c-af94-6eeaf987fdee",
+              "mode": "CONCERT",
+              "sourceType": "FANDOM",
+              "sourceUrl": null,
+              "guideVideoUrl": null,
+              "description": null
+            }
+          ]
+        },
+        {
+          "title": "안녕 나의 슬픔",
+          "slug": "goodbye-my-sadness",
+          "youtubeId": "8ShYRkhBD2s",
+          "isTitle": false,
+          "hasOfficialCheer": false,
+          "guides": [
+            {
+              "id": "01a17a79-0b63-7e41-b688-32447ef2e0d7",
+              "mode": "CONCERT",
+              "sourceType": "FANDOM",
+              "sourceUrl": null,
+              "guideVideoUrl": null,
+              "description": null
+            }
+          ]
+        },
+        {
+          "title": "메아리",
+          "slug": "rebound",
+          "youtubeId": "5kf41s91RE8",
+          "isTitle": false,
+          "hasOfficialCheer": false,
+          "guides": [
+            {
+              "id": "01a17a79-0b63-708d-a04a-69daec2b49f3",
+              "mode": "CONCERT",
+              "sourceType": "FANDOM",
+              "sourceUrl": null,
+              "guideVideoUrl": null,
+              "description": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "1st Mini Album: MANITO",
+      "slug": "manito",
+      "releaseDate": "2024-04-01 00:00:00",
+      "image": "assets/manito.webp",
+      "imageSource": "https://assets.oioibawige.com/images/albums/manito.webp",
+      "songs": [
+        {
+          "title": "고민중독",
+          "slug": "t-b-h",
+          "youtubeId": "pbELDkeLdho",
+          "isTitle": true,
+          "hasOfficialCheer": true,
+          "guides": [
+            {
+              "id": "01a17a79-0b63-7e27-a345-a1d926265a42",
+              "mode": "CONCERT",
+              "sourceType": "OFFICIAL",
+              "sourceUrl": "https://cafe.naver.com/eggkim/268484?tc=shared_link",
+              "guideVideoUrl": null,
+              "description": null
+            }
+          ]
+        },
+        {
+          "title": "SODA",
+          "slug": "soda",
+          "youtubeId": "SKztjYndS_s",
+          "isTitle": false,
+          "hasOfficialCheer": false,
+          "guides": [
+            {
+              "id": "01a17a79-0b63-7d6c-98aa-6efc388ffc09",
+              "mode": "CONCERT",
+              "sourceType": "FANDOM",
+              "sourceUrl": null,
+              "guideVideoUrl": null,
+              "description": null
+            }
+          ]
+        },
+        {
+          "title": "자유선언",
+          "slug": "free-dumb",
+          "youtubeId": "Tor2ElSVEAk",
+          "isTitle": false,
+          "hasOfficialCheer": false,
+          "guides": [
+            {
+              "id": "01a17a79-0b63-710b-840f-a7cb6fe497a2",
+              "mode": "CONCERT",
+              "sourceType": "FANDOM",
+              "sourceUrl": null,
+              "guideVideoUrl": null,
+              "description": null
+            }
+          ]
+        },
+        {
+          "title": "지구정복",
+          "slug": "g9jb",
+          "youtubeId": "a0OkChjJWl8",
+          "isTitle": false,
+          "hasOfficialCheer": false,
+          "guides": [
+            {
+              "id": "01a17a79-0b63-7394-a695-9a1079306448",
+              "mode": "CONCERT",
+              "sourceType": "FANDOM",
+              "sourceUrl": null,
+              "guideVideoUrl": null,
+              "description": null
+            }
+          ]
+        },
+        {
+          "title": "대관람차",
+          "slug": "ferris-wheel",
+          "youtubeId": "cmnJZFlKXUU",
+          "isTitle": false,
+          "hasOfficialCheer": false,
+          "guides": [
+            {
+              "id": "01a17a79-0b63-7b9e-b2b5-02ef391b9e90",
+              "mode": "CONCERT",
+              "sourceType": "FANDOM",
+              "sourceUrl": null,
+              "guideVideoUrl": null,
+              "description": null
+            }
+          ]
+        },
+        {
+          "title": "불꽃놀이",
+          "slug": "make-our-highlight",
+          "youtubeId": "HBsU1GpsGKw",
+          "isTitle": false,
+          "hasOfficialCheer": false,
+          "guides": [
+            {
+              "id": "01a17a79-0b63-7a06-983f-966c871978d5",
+              "mode": "CONCERT",
+              "sourceType": "FANDOM",
+              "sourceUrl": null,
+              "guideVideoUrl": null,
+              "description": null
+            }
+          ]
+        },
+        {
+          "title": "마니또",
+          "slug": "manito",
+          "youtubeId": "bjq3GHO_Cc0",
+          "isTitle": false,
+          "hasOfficialCheer": false,
+          "guides": [
+            {
+              "id": "01a17a79-0b63-7ee6-89e9-92717ea4ecca",
+              "mode": "CONCERT",
+              "sourceType": "FANDOM",
+              "sourceUrl": null,
+              "guideVideoUrl": null,
+              "description": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "1st Single Album: Harmony from Discord",
+      "slug": "harmony-from-discord",
+      "releaseDate": "2023-10-18 00:00:00",
+      "image": "assets/harmony-from-discord.webp",
+      "imageSource": "https://assets.oioibawige.com/images/albums/harmony-from-discord.webp",
+      "songs": [
+        {
+          "title": "별의 하모니",
+          "slug": "harmony-of-stars",
+          "youtubeId": "1BTTbopyDWw",
+          "isTitle": false,
+          "hasOfficialCheer": false,
+          "guides": [
+            {
+              "id": "01a17a79-0b63-710b-96cd-362a651961c2",
+              "mode": "CONCERT",
+              "sourceType": "FANDOM",
+              "sourceUrl": null,
+              "guideVideoUrl": null,
+              "description": null
+            }
+          ]
+        },
+        {
+          "title": "Discord",
+          "slug": "discord",
+          "youtubeId": "-kcZNuFYnns",
+          "isTitle": true,
+          "hasOfficialCheer": false,
+          "guides": [
+            {
+              "id": "01a17a79-0b63-7455-85bb-1db5fd75cb39",
+              "mode": "CONCERT",
+              "sourceType": "FANDOM",
+              "sourceUrl": null,
+              "guideVideoUrl": null,
+              "description": null
+            }
+          ]
+        },
+        {
+          "title": "수수께끼 다이어리",
+          "slug": "secret-diary",
+          "youtubeId": "H6alWf2odU8",
+          "isTitle": false,
+          "hasOfficialCheer": false,
+          "guides": [
+            {
+              "id": "01a17a79-0b63-704d-94a9-cecf88829045",
+              "mode": "CONCERT",
+              "sourceType": "FANDOM",
+              "sourceUrl": null,
+              "guideVideoUrl": null,
+              "description": null
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
