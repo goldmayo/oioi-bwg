@@ -6,6 +6,7 @@ import { AlbumListSkeleton, toAlbumViewModel } from "@/entities/album";
 
 import { SITE_CONFIG } from "@/shared/config/site";
 
+import { HomeCarousel } from "./_ui/home-carousel";
 import { ResponsiveAlbumList } from "./_ui/responsive-album-list";
 
 const HOME_TITLE = "QWER 응원법 가이드";
@@ -82,6 +83,9 @@ export default function HomePage() {
         </div>
       </header>
 
+      <Suspense fallback={null}>
+        <HomeCarousel />
+      </Suspense>
       <Suspense fallback={<AlbumListSkeleton />}>
         <VisibleAlbumList />
       </Suspense>

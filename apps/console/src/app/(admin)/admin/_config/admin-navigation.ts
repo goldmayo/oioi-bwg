@@ -1,8 +1,9 @@
-import { Bell, Disc3, Headphones, LayoutDashboard, Megaphone } from "lucide-react";
+import { Bell, Disc3, Headphones, Image, LayoutDashboard, Megaphone } from "lucide-react";
 
 import { type AdminPageId, adminPaths } from "@/shared/config/admin-routes";
 
 const sections = {
+  homeCarousel: { href: adminPaths.homeCarousel, label: "홈 이미지 관리", icon: Image },
   dashboard: { href: adminPaths.dashboard, label: "대시보드", icon: LayoutDashboard },
   albums: { href: adminPaths.albumList, label: "앨범 관리", icon: Disc3 },
   songs: { href: adminPaths.songList, label: "곡 관리", icon: Headphones },
@@ -10,10 +11,18 @@ const sections = {
   notifications: { href: adminPaths.notificationList, label: "알림 내역", icon: Bell },
 };
 type SectionId = keyof typeof sections;
-const menuOrder: readonly SectionId[] = ["dashboard", "albums", "songs", "guides", "notifications"];
+const menuOrder: readonly SectionId[] = [
+  "dashboard",
+  "homeCarousel",
+  "albums",
+  "songs",
+  "guides",
+  "notifications",
+];
 export const ADMIN_NAV = menuOrder.map((id) => sections[id]);
 
 const pages: Record<AdminPageId, { section: SectionId; title?: string }> = {
+  homeCarousel: { section: "homeCarousel" },
   dashboard: { section: "dashboard" },
   dashboardSettings: { section: "dashboard", title: "대시보드 관리" },
   albumList: { section: "albums" },

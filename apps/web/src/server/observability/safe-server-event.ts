@@ -23,6 +23,7 @@ export const SERVER_ERROR_EVENTS = [
 ] as const;
 
 export const SERVER_ERROR_SOURCES = [
+  "home-carousel-rsc",
   "api-route-handler",
   "auth-js",
   "next-instrumentation",

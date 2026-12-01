@@ -18,17 +18,23 @@ function parseArguments() {
 
   if (
     arguments_.some(
-      (argument) => !["--local", "--admin-smoke", "--operator-smoke"].includes(argument),
+      (argument) =>
+        !["--local", "--admin-smoke", "--operator-smoke", "--carousel-smoke"].includes(argument),
     )
   ) {
     throw new Error(
-      "Usage: run-postgres-integration-tests.ts [--local] [--admin-smoke | --operator-smoke]",
+      "Usage: run-postgres-integration-tests.ts [--local] [--admin-smoke | --operator-smoke | --carousel-smoke]",
     );
   }
-  if (arguments_.includes("--admin-smoke") && arguments_.includes("--operator-smoke")) {
+  if (
+    arguments_.filter((arg) =>
+      ["--admin-smoke", "--operator-smoke", "--carousel-smoke"].includes(arg),
+    ).length > 1
+  ) {
     throw new Error("Choose one browser smoke workflow");
   }
   return {
+    carouselSmoke: arguments_.includes("--carousel-smoke"),
     operatorSmoke: arguments_.includes("--operator-smoke"),
     local: arguments_.includes("--local"),
     adminSmoke: arguments_.includes("--admin-smoke"),
@@ -101,7 +107,7 @@ function quoteIdentifier(identifier: string) {
 }
 
 async function main() {
-  const { local, adminSmoke, operatorSmoke } = parseArguments();
+  const { local, adminSmoke, operatorSmoke, carouselSmoke } = parseArguments();
   const adminUrl = resolveAdminUrl(local);
   assertSafeAdminUrl(adminUrl);
 
@@ -209,16 +215,18 @@ async function main() {
       packageManager,
       operatorSmoke
         ? ["exec", "node", "tests/ops/operator-integration-smoke.mjs"]
-        : adminSmoke
-          ? ["exec", "node", "tests/ops/admin-migration-smoke.mjs"]
-          : [
-              "exec",
-              "vitest",
-              "run",
-              "--config",
-              "tests/integration/vitest.config.ts",
-              "--reporter=verbose",
-            ],
+        : carouselSmoke
+          ? ["exec", "node", "tests/ops/carousel-integration-smoke.mjs"]
+          : adminSmoke
+            ? ["exec", "node", "tests/ops/admin-migration-smoke.mjs"]
+            : [
+                "exec",
+                "vitest",
+                "run",
+                "--config",
+                "tests/integration/vitest.config.ts",
+                "--reporter=verbose",
+              ],
       childEnvironment,
     );
   } catch (error) {

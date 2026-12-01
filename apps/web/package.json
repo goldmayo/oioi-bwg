@@ -13,6 +13,7 @@
     "test": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
+    "@oioi-bwg/ui": "workspace:*",
     "@casl/ability": "^7.0.1",
     "@gsap/react": "^2.1.2",
     "@hookform/resolvers": "^5.2.2",
@@ -57,6 +58,7 @@
     "@testing-library/react": "^16.3.2",
     "jiti": "2.6.1",
     "jsdom": "^29.0.1",
+    "msw": "2.12.10",
     "steiger": "0.6.0",
     "tsx": "^4.21.0",
     "@testing-library/jest-dom": "^6.9.1",

@@ -1,5 +1,6 @@
 /** Console 화면 URL의 정의다. API 주소·메뉴·권한 정책은 각 소유 경계에 둔다. */
 export const adminPaths = {
+  homeCarousel: "/admin/home-carousel",
   dashboard: "/admin",
   dashboardSettings: "/admin/dashboard/settings",
   albumList: "/admin/albums",
