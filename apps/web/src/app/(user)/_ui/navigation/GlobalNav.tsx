@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import { ThemeToggle } from "@/shared/ui/theme-toggle";
+
 import { NavLinks } from "./NavLinks";
 
 /**
@@ -9,21 +11,24 @@ import { NavLinks } from "./NavLinks";
  */
 export function GlobalNav() {
   return (
-    <header className="bg-background/80 fixed top-0 left-1/2 z-40 container hidden h-[72px] w-full -translate-x-1/2 items-center justify-between border-b px-8 backdrop-blur-xl transition-all md:flex">
+    <header className="bg-background fixed top-0 left-1/2 z-40 container hidden h-[72px] w-full -translate-x-1/2 items-center justify-between border-b px-6 md:flex">
       {/* 로고 영역 (왼쪽) */}
       <Link href="/" className="group flex items-center gap-2">
         <div className="bg-qwer-rockation h-2 w-2 rounded-full transition-transform group-hover:scale-150" />
         <span className="text-foreground text-lg font-black tracking-tighter uppercase">
-          <span className="text-qwer-q">O</span>
+          <span>O</span>
           <span className="text-qwer-w">I</span>
           <span className="text-qwer-e">O</span>
           <span className="text-qwer-r">I</span>
-          <span className="text-white">BWG</span>
+          <span>BWG</span>
         </span>
       </Link>
 
       {/* 네비게이션 메뉴 (중앙) - 클라이언트 위임 */}
-      <NavLinks />
+      <div className="flex items-center gap-4">
+        <NavLinks />
+        <ThemeToggle />
+      </div>
     </header>
   );
 }

@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { listVisibleAlbumsWithSongs } from "@oioi-bwg/server/services/album-service";
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import { AlbumListSkeleton, toAlbumViewModel } from "@/entities/album";
 
@@ -58,28 +59,18 @@ async function VisibleAlbumList() {
 // ----------------------------------------------------------------------
 export default function HomePage() {
   return (
-    <div className="container mx-auto min-h-screen px-4 py-12 lg:py-20">
-      <header className="mb-8 text-center md:mb-12">
-        <h1 className="text-foreground text-4xl font-black tracking-tighter lg:text-6xl">
-          <span className="text-qwer-q">어</span>
-          <span className="text-qwer-w">이</span>
-          <span className="text-qwer-e">어</span>
-          <span className="text-qwer-r">이</span>
-          <span className="text-white">바위게</span>
+    <div className="container mx-auto min-h-screen max-w-6xl px-4 py-6 md:px-6 md:py-8">
+      <header className="mb-6">
+        <h1 className="text-foreground text-2xl font-bold tracking-tight md:text-3xl">
+          어이어이바위게
         </h1>
-        <p className="text-muted-foreground mt-4 text-xs font-bold tracking-[0.3em] uppercase md:text-base">
-          바위게야 오늘은 응원을 하자
-        </p>
-        <div className="mt-8 flex justify-center">
-          <div className="max-w-xl">
-            <p className="text-muted-foreground/80 text-center text-sm leading-relaxed break-keep md:text-base">
-              같이 응원하면 더 즐거운 응원법을 공유합니다.
-            </p>
-            <p className="text-muted-foreground/80 text-center text-sm leading-relaxed break-keep md:text-base">
-              공식 응원법과는 다를 수 있습니다.
-            </p>
-          </div>
-        </div>
+        <p className="text-muted-foreground mt-2 text-sm">응원은 자유롭게, 조금 알면 더 재밌게.</p>
+        <Link
+          href="/chants"
+          className="bg-primary text-primary-foreground focus-visible:outline-ring mt-4 inline-flex min-h-10 items-center rounded-md px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
+        >
+          응원법 찾아보기
+        </Link>
       </header>
 
       <Suspense fallback={<AlbumListSkeleton />}>

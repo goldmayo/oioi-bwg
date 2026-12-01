@@ -27,18 +27,18 @@ export function AlbumSongListItem({ song, idx, albumName, className }: AlbumSong
       prefetch={false}
       onClick={() => analytics.trackSongClick?.(song.title, albumName)}
       className={cn(
-        "flex items-center justify-between px-5 py-4 transition-colors hover:bg-white/5 active:bg-white/10",
+        "hover:bg-accent focus-visible:outline-ring flex min-h-11 items-center justify-between gap-3 px-4 py-2 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2",
         className,
       )}
     >
       <div className="flex items-center gap-4 overflow-hidden">
         {/* 트랙 번호 (바위게 컬러 연하게 적용) */}
-        <span className="text-qwer-bwg/40 text-2xs font-black tabular-nums">
+        <span className="text-muted-foreground text-xs tabular-nums">
           {(idx + 1).toString().padStart(2, "0")}
         </span>
 
         <div className="flex flex-col leading-tight">
-          <span className="truncate text-sm font-bold text-white/90">{song.title}</span>
+          <span className="text-foreground truncate text-sm font-medium">{song.title}</span>
         </div>
         {song.isTitle && <SongTitleBadge theme="rock" size="sm" />}
         {/* {song.hasOfficial && <OfficialBadge type="w" size="sm" />} */}
@@ -46,10 +46,8 @@ export function AlbumSongListItem({ song, idx, albumName, className }: AlbumSong
 
       {/* 액션문구: 연습하기 */}
       <div className="flex items-center gap-1.5 transition-opacity group-hover:opacity-100">
-        <span className="text-qwer-q group-hover:text-primary text-2xs font-black tracking-tighter uppercase transition-colors">
-          연습하기
-        </span>
-        <ChevronRight className="text-qwer-e/60 h-3 w-3" />
+        <span className="text-muted-foreground text-xs">연습하기</span>
+        <ChevronRight className="text-muted-foreground size-3.5" aria-hidden="true" />
       </div>
     </Link>
   );

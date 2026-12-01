@@ -178,7 +178,7 @@ export function LyricsViewerClient({ song, album }: LyricsViewerClientProps) {
   return (
     <div
       className={cn(
-        "dark bg-background text-foreground flex flex-col overflow-x-hidden overflow-y-auto md:flex-row md:overflow-hidden",
+        "bg-background text-foreground flex flex-col overflow-x-hidden overflow-y-auto md:flex-row md:overflow-hidden",
         styles.viewer,
       )}
     >
@@ -323,7 +323,7 @@ function LyricLineItem({
       onClick={onClick}
       aria-current={isActive ? "true" : undefined}
       className={cn(
-        "focus-visible:outline-qwer-w block min-h-9 w-full cursor-pointer rounded-sm py-1.5 text-left transition-colors hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-offset-2 md:py-1 md:text-center",
+        "focus-visible:outline-ring hover:bg-accent/50 block min-h-9 w-full cursor-pointer rounded-sm py-1.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 md:py-1 md:text-center",
         styles.line,
       )}
     >

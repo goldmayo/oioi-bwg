@@ -41,22 +41,24 @@ export function AlbumListItem({ album, className }: AlbumListItemProps) {
     <div
       className={cn(
         "group bg-card/40 border-border/50 overflow-hidden rounded-2xl border transition-all duration-500",
-        isExpanded ? "border-white/20 bg-white/5 ring-1 ring-white/10" : "hover:bg-white/5",
+        isExpanded ? "border-border bg-accent/50" : "hover:bg-accent/50",
         className,
       )}
     >
       {/* 1. 상단 앨범 정보 요약 (클릭 시 아코디언 토글) */}
       <button
+        type="button"
         onClick={toggleExpand}
-        className="flex h-24 w-full cursor-pointer items-center gap-4 px-3 text-left transition-transform active:scale-[0.98]"
+        aria-expanded={isExpanded}
+        className="focus-visible:outline-ring flex min-h-20 w-full cursor-pointer items-center gap-3 px-3 py-3 text-left focus-visible:outline-2 focus-visible:-outline-offset-2"
       >
         {/* 썸네일 */}
-        <div className="relative ml-2 h-18 w-18 shrink-0 overflow-hidden rounded-xl border border-white/5 shadow-lg">
+        <div className="relative size-14 shrink-0 overflow-hidden rounded-md">
           <Image
             src={album.imgUrl}
             alt={album.name}
             fill
-            sizes="72px"
+            sizes="56px"
             loading="eager"
             className="object-cover transition-transform duration-700 group-hover:scale-105"
           />
@@ -65,12 +67,8 @@ export function AlbumListItem({ album, className }: AlbumListItemProps) {
         {/* 텍스트 정보 */}
         <div className="flex flex-1 flex-col justify-center overflow-hidden leading-tight">
           <h3 className="flex flex-col truncate tracking-tighter">
-            {subTitle && (
-              <span className="mb-0.5 text-sm font-bold text-white/30">{mainTitle}</span>
-            )}
-            <span
-              className={cn("truncate font-black text-white", subTitle ? "text-lg" : "text-xl")}
-            >
+            {subTitle && <span className="text-muted-foreground mb-0.5 text-xs">{mainTitle}</span>}
+            <span className="text-foreground truncate text-sm font-semibold">
               {subTitle || mainTitle}
             </span>
           </h3>
@@ -79,9 +77,7 @@ export function AlbumListItem({ album, className }: AlbumListItemProps) {
               className="h-1 w-3 rounded-full opacity-80"
               style={{ backgroundColor: album.color }}
             />
-            <p className="text-2xs font-bold tracking-widest text-white/30 uppercase">
-              {album.songs.length} Tracks
-            </p>
+            <p className="text-muted-foreground text-xs">{album.songs.length}곡</p>
           </div>
         </div>
 
@@ -90,7 +86,7 @@ export function AlbumListItem({ album, className }: AlbumListItemProps) {
           <ChevronRight
             className={cn(
               "h-5 w-5 transition-transform duration-300",
-              isExpanded && "rotate-90 text-white opacity-100",
+              isExpanded && "text-foreground rotate-90 opacity-100",
             )}
           />
         </div>
@@ -101,11 +97,11 @@ export function AlbumListItem({ album, className }: AlbumListItemProps) {
         className={cn(
           "grid transition-all duration-500 ease-in-out",
           isExpanded
-            ? "grid-rows-[1fr] border-t border-white/5 opacity-100"
+            ? "border-border grid-rows-[1fr] border-t opacity-100"
             : "grid-rows-[0fr] opacity-0",
         )}
       >
-        <div className="ios-touch custom-scrollbar overflow-hidden bg-black/20">
+        <div className="ios-touch custom-scrollbar bg-background overflow-hidden">
           <div className="space-y-px py-2">
             {album.songs.map((song, idx) => (
               <AlbumSongListItem key={song.slug} song={song} idx={idx} albumName={album.name} />
@@ -115,7 +111,7 @@ export function AlbumListItem({ album, className }: AlbumListItemProps) {
             <Link
               prefetch={false}
               href={`/albums/${album.imageSlug}`}
-              className="mt-2 flex w-full items-center justify-center py-4 text-xs font-black tracking-widest text-white/50 transition-colors hover:text-white/60"
+              className="text-muted-foreground hover:text-foreground flex min-h-10 w-full items-center justify-center px-3 py-2 text-xs transition-colors"
             >
               앨범 상세 정보 및 전체 보기
             </Link>
