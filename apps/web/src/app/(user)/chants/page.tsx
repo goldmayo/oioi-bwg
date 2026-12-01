@@ -38,17 +38,13 @@ export const metadata = constructMetadata({
 
 export default function ChantsPage() {
   return (
-    <div className="container mx-auto min-h-screen px-4 pt-12 pb-32 lg:pt-24 lg:pb-40">
+    <div className="mx-auto min-h-screen w-full max-w-7xl px-5 pt-6 pb-12 md:px-9 md:pt-9">
       {/* 헤더 */}
-      <header className="mb-12 px-2">
-        <div className="mb-3 flex items-center gap-3">
-          <h1 className="text-2xs text-muted-foreground font-black tracking-[0.4rem] uppercase">
-            Chants & Cheer
-          </h1>
-        </div>
-        <h2 className="text-foreground text-4xl font-black tracking-tighter lg:text-5xl">
-          응원법 리스트
-        </h2>
+      <header className="mb-5">
+        <h1 className="text-foreground text-2xl font-bold tracking-tight md:text-3xl">응원법</h1>
+        <p className="text-muted-foreground mt-2 text-sm">
+          좋아하는 곡을 찾고, 함께 외칠 부분을 만나보세요.
+        </p>
       </header>
 
       <Suspense fallback={<AlbumListSkeleton />}>

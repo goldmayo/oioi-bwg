@@ -8,7 +8,7 @@ const modeCopy = {
   FESTIVAL: { label: "페스티벌", description: "쉽게 따라 할 수 있는 네임콜과 떼창 위주로 즐겨요." },
 };
 const iconClass =
-  "text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:outline-ring inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50";
+  "text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:outline-ring inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50";
 
 export function CheerGuideInfo({
   guides,
@@ -40,9 +40,9 @@ export function CheerGuideInfo({
       : []),
   ];
   return (
-    <div className="px-4 pt-2 pb-2.5 md:px-6 md:pt-3.5 md:pb-4.5">
-      <div className="flex min-h-11 items-center gap-1">
-        <h1 className="min-w-0 flex-1 text-xl leading-tight font-bold tracking-tight text-balance wrap-anywhere md:text-2xl">
+    <div className="pt-4 pb-2">
+      <div className="flex min-h-10 items-center gap-1">
+        <h1 className="min-w-0 flex-1 text-2xl leading-tight font-bold tracking-tight text-balance wrap-anywhere">
           {title}
         </h1>
         <button
@@ -56,7 +56,15 @@ export function CheerGuideInfo({
           <ChevronDown className={expanded ? "size-5 rotate-180" : "size-5"} />
         </button>
       </div>
-      <div className="-mt-1 -mb-1.5 flex min-h-11 items-center gap-3 text-[13px]">
+      {album && (
+        <Link
+          href={`/albums/${album.imageSlug}`}
+          className="text-muted-foreground focus-visible:outline-ring mt-1 block text-[13px] leading-6 hover:underline focus-visible:outline-2"
+        >
+          QWER · {album.name}
+        </Link>
+      )}
+      <div className="mt-3 flex min-h-10 flex-wrap items-center gap-3 text-[13px]">
         {guides.length > 1 ? (
           <fieldset className="flex min-w-0 flex-wrap gap-3">
             <legend className="sr-only">응원법 종류</legend>
@@ -74,14 +82,19 @@ export function CheerGuideInfo({
                   checked={guide.id === selected?.id}
                   onChange={() => onSelect(guide.id)}
                 />
-                <span className="text-muted-foreground peer-checked:text-foreground peer-focus-visible:outline-ring inline-flex min-h-11 items-center underline-offset-4 peer-checked:underline peer-focus-visible:outline-2">
+                <span className="bg-secondary text-muted-foreground peer-checked:bg-accent peer-checked:text-foreground peer-focus-visible:outline-ring inline-flex min-h-9 items-center rounded-md px-3 peer-checked:font-semibold peer-focus-visible:outline-2">
                   {modeCopy[guide.mode].label}
                 </span>
               </label>
             ))}
           </fieldset>
         ) : selected ? (
-          <span title={modeCopy[selected.mode].description}>{modeCopy[selected.mode].label}</span>
+          <span
+            className="bg-accent inline-flex min-h-9 items-center rounded-md px-3 font-semibold"
+            title={modeCopy[selected.mode].description}
+          >
+            {modeCopy[selected.mode].label}
+          </span>
         ) : null}
         {selected && (
           <span
@@ -106,19 +119,7 @@ export function CheerGuideInfo({
           <Share2 className="size-3.5" />
         </button>
       </div>
-      <div
-        id={informationId}
-        hidden={!expanded}
-        className="max-h-42 overflow-y-auto pt-2 text-[13px] leading-relaxed"
-      >
-        {album && (
-          <Link
-            href={`/albums/${album.imageSlug}`}
-            className="text-muted-foreground focus-visible:outline-ring flex min-h-9 items-center hover:underline focus-visible:outline-2"
-          >
-            QWER · {album.name}
-          </Link>
-        )}
+      <div className="mt-2 flex flex-wrap gap-x-4 text-[13px]">
         {links.map(({ url, label }) => (
           <a
             key={url}
@@ -131,11 +132,13 @@ export function CheerGuideInfo({
             <ExternalLink className="size-3.5" />
           </a>
         ))}
-        {selected?.description && (
-          <p className="text-muted-foreground pt-2 break-words whitespace-pre-wrap">
-            {selected.description}
-          </p>
-        )}
+      </div>
+      <div
+        id={informationId}
+        hidden={!expanded}
+        className="text-muted-foreground max-h-42 overflow-y-auto pt-2 text-[13px] leading-relaxed whitespace-pre-wrap"
+      >
+        {selected?.description ?? (selected ? modeCopy[selected.mode].description : null)}
       </div>
     </div>
   );

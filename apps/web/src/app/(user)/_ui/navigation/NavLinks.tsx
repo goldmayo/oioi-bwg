@@ -12,19 +12,21 @@ export function NavLinks() {
   const pathname = usePathname();
 
   return (
-    <nav className="flex items-center gap-2" suppressHydrationWarning>
+    <nav aria-label="주요 메뉴" className="flex items-center gap-2" suppressHydrationWarning>
       {NAV_ITEMS.map((item) => {
-        const isActive = pathname === item.href;
+        const isActive =
+          pathname === item.href || (item.href === "/chants" && pathname.startsWith("/songs/"));
         return (
           <Link
             key={item.href}
             href={item.href}
             prefetch={false}
-            className={`flex items-center gap-2 px-3 py-1 text-sm font-bold transition-all ${
+            aria-current={isActive ? "page" : undefined}
+            className={`focus-visible:outline-ring flex min-h-10 items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium transition-colors focus-visible:outline-2 ${
               isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            <item.icon size={18} className={isActive ? "text-foreground" : ""} />
+            <span>{item.name}</span>
           </Link>
         );
       })}
