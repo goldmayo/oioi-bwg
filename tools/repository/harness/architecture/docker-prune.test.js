@@ -115,7 +115,7 @@ test("Docker pruning preserves target inputs and excludes unrelated sources and 
         "packages/config",
         "packages/contracts",
         "packages/server",
-        ...(scopes.includes("console") ? ["packages/ui"] : []),
+        "packages/ui",
       ].sort(),
     );
     assert.ok(!fs.existsSync(path.join(full, "tools")));
@@ -159,6 +159,7 @@ test("Docker pruning preserves target inputs and excludes unrelated sources and 
     for (const file of [
       `apps/${app}/src/instrumentation.ts`,
       "packages/server/src/services/song-service.ts",
+      "packages/ui/src/image-carousel.tsx",
     ]) {
       const filename = path.join(source, file);
       const original = fs.readFileSync(filename);

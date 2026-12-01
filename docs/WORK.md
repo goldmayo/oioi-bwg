@@ -35,6 +35,10 @@ P09 QA 확정안도 [구현 #372](https://github.com/goldmayo/oioi-bwg/pull/372)
 
 ## 진행할 작업과 보류
 
+| 작업 | 상태 | 다음 행동 | 완료 조건 | 근거 |
+| --- | --- | --- | --- | --- |
+| 사용자 웹 홈 이미지 캐러셀 CMS | 2026-11-29 8단계 구현·로컬 통합 검증 완료, 단일 PR 검토 대기 | [통합 PR #460](https://github.com/goldmayo/oioi-bwg/pull/460) 검토·병합. 운영 반영은 별도 Promotion 범위 | PR 검토·CI 통과 후 최종 근거에 연결하고 현재 목록에서 제거 | [최초 계획·단일 PR 변경 요청](migration/implementation/HOME-CAROUSEL-CMS-PLAN.md), [Domain §36](migration/DOMAIN_SPECIFICATION.md#36-홈-이미지-캐러셀-2026-11-24). 타입·증분 검증·두 앱 build·격리 PostgreSQL·CMS 브라우저 흐름은 #460 본문 참조. 운영 DB·실제 R2 쓰기·배포 미수행 |
+
 UUIDv7 전환은 2026-10-26 사용자 요청으로 착수했다. 아래 항목은 운영 READ ONLY 재실측과
 `migration_main@e447c87b12008f3c94df63b70d30ef969df6a6fb`를 기준으로 하며 위의 과거 기준을 대체하지 않는다.
 

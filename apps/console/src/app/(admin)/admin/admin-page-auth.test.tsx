@@ -3,6 +3,7 @@ import { AppError } from "@oioi-bwg/server/errors/app-error";
 import { listAdminAlbums } from "@oioi-bwg/server/services/album-service";
 import { getAdminCheerGuideEditor } from "@oioi-bwg/server/services/cheer-guide-draft-service";
 import { listAdminCheerGuides } from "@oioi-bwg/server/services/cheer-guide-service";
+import { getAdminHomeCarousel } from "@oioi-bwg/server/services/home-carousel-service";
 import {
   getAdminSongEditorBySlug,
   getAdminSongInformation,
@@ -17,6 +18,7 @@ import AdminAlbumsPage from "./albums/page";
 import GuideEditPage from "./cheer-guides/[id]/edit/page";
 import AdminCheerGuidesPage from "./cheer-guides/page";
 import AdminLyricsEditPage from "./edit/[slug]/page";
+import HomeCarouselPage from "./home-carousel/page";
 import AdminPage from "./page";
 import AdminSongsPage from "./songs/page";
 
@@ -47,6 +49,10 @@ vi.mock("@oioi-bwg/server/services/song-service", () => ({
   getAdminSongInformation: vi.fn(),
 }));
 vi.mock("./albums/_ui/AdminAlbumManager", () => ({ AdminAlbumManager: () => null }));
+vi.mock("@oioi-bwg/server/services/home-carousel-service", () => ({
+  getAdminHomeCarousel: vi.fn(),
+}));
+vi.mock("./home-carousel/_ui/home-carousel-editor", () => ({ HomeCarouselEditor: () => null }));
 vi.mock("./songs/_ui/AdminSongManager", () => ({ AdminSongManager: () => null }));
 vi.mock("./edit/[slug]/_ui/AdminLyricsEditor", () => ({ AdminLyricsEditor: () => null }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn(), forbidden: vi.fn(), notFound: vi.fn() }));
@@ -55,6 +61,7 @@ const login = new Error("login requested");
 const denied = new Error("access denied");
 const missing = new Error("not found");
 const pages = [
+  ["home carousel", () => HomeCarouselPage(), getAdminHomeCarousel],
   [
     "guide edit",
     () =>

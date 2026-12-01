@@ -25,6 +25,7 @@ import {
   assertConsoleLogsSafe,
 } from "./console-mfa-smoke.mjs";
 import { assertWebAdminRetired } from "./web-admin-retired-smoke.mjs";
+import { assertHomeCarousel } from "./home-carousel-smoke.mjs";
 
 // 운영/복원 DB에서 fixture를 만들지 않는다. 기존 runner가 생성한 격리 DB만 허용한다.
 for (const name of ["DATABASE_URL", "M7_TEST_POSTGRES_VERIFICATION_URL"]) {
@@ -65,6 +66,7 @@ async function start(app, port, append = false, enrollmentEnabled = false) {
       PORT: String(port),
       DATABASE_URL: process.env.DATABASE_URL,
       NEXT_PUBLIC_APP_ENV: "local",
+      ASSETS_PUBLIC_BASE_URL: "https://assets.carousel.example.test",
       ...(app === "web"
         ? {}
         : {
@@ -480,6 +482,7 @@ try {
   await assertConsoleRscAuth(browser, origins.console, sql, artifacts);
   const web = await assertWebAdminRetired(browser, origins.web, sql, artifacts);
   const consoleApp = await journey(origins.console, "console");
+  await assertHomeCarousel(browser, origins, consoleApp.context, sql, artifacts);
   await assertConsoleSessionBoundary(browser, origins.console, sql);
   for (const [from, to, target] of [
     [web, origins.console, "oioi-console.session-token"],

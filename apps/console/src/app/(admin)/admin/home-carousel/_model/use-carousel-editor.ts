@@ -1,0 +1,146 @@
+"use client";
+
+import { useState } from "react";
+import { useFieldArray, useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import {
+  type AdminHomeCarousel,
+  type SaveHomeCarouselDraft,
+  saveHomeCarouselDraftSchema,
+} from "@oioi-bwg/contracts/home-carousel";
+import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+
+import { homeCarouselQueryKeys } from "@/entities/home-carousel";
+import { homeCarouselMutations, homeCarouselQueries } from "@/entities/home-carousel/api";
+
+import { ApiError, ClientTransportError } from "@/shared/api/http-errors";
+
+function values(data: AdminHomeCarousel): SaveHomeCarouselDraft {
+  return {
+    expectedLockVersion: data.lockVersion,
+    items: data.draftSlides.map((slide) => ({ ...slide, href: slide.href ?? "" })),
+  };
+}
+
+export function useCarouselEditor() {
+  const { data, isFetching } = useSuspenseQuery(homeCarouselQueries.admin());
+  const client = useQueryClient();
+  const [base, setBase] = useState(data);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const [conflict, setConflict] = useState(false);
+  // 폼 입력의 빈 링크는 HTTP 계약의 null로 변환한 뒤 resolver에서 검증한다.
+  const form = useForm<SaveHomeCarouselDraft>({
+    defaultValues: values(base),
+    resolver: async (input, context, options) =>
+      zodResolver(saveHomeCarouselDraftSchema)(
+        {
+          ...input,
+          items: input.items.map((item) => ({ ...item, href: item.href?.trim() || null })),
+        },
+        context,
+        options,
+      ),
+  });
+  const fields = useFieldArray({ control: form.control, name: "items", keyName: "formKey" });
+  const save = useMutation(homeCarouselMutations.save());
+  const publish = useMutation(homeCarouselMutations.publish());
+  const unpublish = useMutation(homeCarouselMutations.unpublish());
+  const upload = useMutation(homeCarouselMutations.upload());
+  const busy = save.isPending || publish.isPending || unpublish.isPending || upload.isPending;
+  const fail = (reason: unknown) => {
+    setNotice("");
+    setError(
+      reason instanceof ApiError || reason instanceof ClientTransportError
+        ? reason.message
+        : "요청을 처리하지 못했습니다. 다시 시도해 주세요.",
+    );
+    if (reason instanceof ApiError && reason.code === "HOME_CAROUSEL_CONFLICT") {
+      setConflict(true);
+      void client.invalidateQueries({ queryKey: homeCarouselQueryKeys.admin() });
+    }
+  };
+  const accept = (next: AdminHomeCarousel, message: string) => {
+    setBase(next);
+    form.reset(values(next));
+    client.setQueryData(homeCarouselQueryKeys.admin(), next);
+    void client.invalidateQueries({ queryKey: homeCarouselQueryKeys.admin() });
+    setConflict(false);
+    setError("");
+    setNotice(message);
+  };
+  const saveDraft = form.handleSubmit(
+    async (input) => {
+      try {
+        accept(
+          await save.mutateAsync(input),
+          "초안을 저장했습니다. 공개본에 반영하려면 저장된 초안 공개를 눌러 주세요.",
+        );
+      } catch (reason) {
+        fail(reason);
+      }
+    },
+    () => {
+      setNotice("");
+      setError("입력한 내용을 확인해 주세요. 이름, 이미지 설명과 링크 형식을 확인할 수 있습니다.");
+    },
+  );
+  const changePublication = async (show: boolean) => {
+    if (form.formState.isDirty || busy || conflict || data.lockVersion !== base.lockVersion) return;
+    try {
+      const input = { expectedLockVersion: base.lockVersion };
+      accept(
+        await (show ? publish : unpublish).mutateAsync(input),
+        show
+          ? "저장된 초안을 공개했습니다. 사용자 웹을 새로 열면 반영됩니다."
+          : "홈 이미지를 모두 숨겼습니다. 초안은 보존됩니다.",
+      );
+    } catch (reason) {
+      fail(reason);
+    }
+  };
+  const uploadImage = async (file: File, index?: number) => {
+    if (busy || (index === undefined && fields.fields.length >= 10)) return;
+    if (
+      !["image/avif", "image/jpeg", "image/png", "image/webp"].includes(file.type) ||
+      !file.size ||
+      file.size > 5 * 1024 * 1024
+    ) {
+      setError("AVIF, JPEG, PNG, WebP 이미지를 5MB 이하로 선택해 주세요.");
+      return;
+    }
+    try {
+      const image = await upload.mutateAsync(file);
+      if (index === undefined)
+        fields.append({
+          name: file.name.replace(/\.[^.]+$/, "").slice(0, 100) || "새 이미지",
+          image,
+          alt: "",
+          href: "",
+          isEnabled: false,
+        });
+      else form.setValue(`items.${index}.image`, image, { shouldDirty: true });
+      setError("");
+      setNotice(
+        "이미지를 업로드했습니다. 이미지 설명과 공개 포함 여부를 확인한 뒤 초안을 저장해 주세요.",
+      );
+    } catch (reason) {
+      fail(reason);
+    }
+  };
+  return {
+    form,
+    fields,
+    base,
+    data,
+    busy,
+    isFetching,
+    error,
+    notice,
+    conflict: conflict || data.lockVersion !== base.lockVersion,
+    saveDraft,
+    changePublication,
+    uploadImage,
+    loadLatest: () => accept(data, "최신 초안을 불러왔습니다."),
+  };
+}
