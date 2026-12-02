@@ -62,7 +62,7 @@ export function ResponsiveAlbumList({ albums }: ResponsiveAlbumListProps) {
           <SheetTrigger asChild>
             <button
               type="button"
-              className="text-primary focus-visible:outline-ring inline-flex min-h-11 shrink-0 items-center gap-1 rounded-md text-sm font-medium hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 md:hidden"
+              className="text-muted-foreground focus-visible:outline-ring inline-flex min-h-11 shrink-0 items-center gap-2 rounded-md text-xs hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 md:hidden"
             >
               전체 보기 <ArrowRight aria-hidden="true" className="size-4" />
             </button>
