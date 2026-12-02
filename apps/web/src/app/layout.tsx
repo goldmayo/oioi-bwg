@@ -31,10 +31,8 @@ export const metadata = DEFAULT_METADATA;
  * 뷰포트 설정
  */
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#000000" },
-  ],
+  themeColor: "#121416",
+  colorScheme: "dark",
   width: "device-width",
   initialScale: 1,
 };
@@ -47,7 +45,7 @@ export default function RootLayout({
   const gtmId = process.env.NEXT_PUBLIC_GTM_ID;
 
   return (
-    <html lang="ko" data-scroll-behavior="smooth" suppressHydrationWarning>
+    <html lang="ko" className="dark" data-scroll-behavior="smooth">
       <head>
         <link rel="manifest" href="/manifest.json" />
       </head>

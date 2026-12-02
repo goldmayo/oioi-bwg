@@ -1,8 +1,6 @@
 import { Search } from "lucide-react";
 import Link from "next/link";
 
-import { ThemeToggle } from "@/shared/ui/theme-toggle";
-
 import { BrandLogo } from "./BrandLogo";
 
 export function MobileHeader() {
@@ -20,7 +18,6 @@ export function MobileHeader() {
           >
             <Search className="size-5" />
           </Link>
-          <ThemeToggle />
         </div>
       </div>
     </header>

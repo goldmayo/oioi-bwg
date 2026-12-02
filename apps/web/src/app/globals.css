@@ -43,6 +43,10 @@
   --color-guide-official: var(--guide-official);
   --color-guide-official-icon: var(--guide-official-icon);
   --color-guide-fandom: var(--guide-fandom);
+  --color-intro-surface: var(--intro-surface);
+  --color-intro-foreground: var(--intro-foreground);
+  --color-intro-muted: var(--intro-muted);
+  --color-intro-link: var(--intro-link);
 
   /* 초소형 텍스트 토큰 추가 (10px) */
   --font-size-2xs: 0.625rem;
@@ -77,66 +81,8 @@
 }
 
 :root {
+  color-scheme: dark;
   --radius: 0.625rem;
-  --background: #f7f8f9;
-  --foreground: #22262a;
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: #3f6653;
-  --primary-foreground: #ffffff;
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: #5b6067;
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: #dde0e3;
-  --input: #a5abb2;
-  --ring: #676b70;
-  --title-badge: #fdebe6;
-  --title-badge-foreground: #b8341a;
-  --guide-official: #3f3f46;
-  --guide-official-icon: #1d6fd8;
-  --guide-fandom: #71717a;
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
-
-  /* QWER 로고 멤버 컬러 */
-  --qwer-q: #ffffff;
-  --qwer-w: #ad3c70;
-  --qwer-e: #087e99;
-  --qwer-r: #526820;
-
-  /* 바위게 팬클럼 컬러 */
-  --qwer-bwg: #3f6653;
-  /* Rockation 컬러 */
-  --qwer-rockation: #e67d8c;
-
-  /* 앨범별 컬러 (스포이트로 보정 예정) */
-  --album-single1: #e8a0b5;
-  --album-ep1-primary: #e85a9a;
-  --album-ep1-secondary: #7ec8e3;
-  --album-ep2-primary: #f2d45c;
-  --album-ep2-secondary: #5bc0de;
-  --album-ep3-primary: #d4735e;
-  --album-ep3-secondary: #2a1f3d;
-}
-
-.dark {
   --background: #121416;
   --foreground: #f2f4f5;
   --card: #1b1e21;
@@ -160,10 +106,10 @@
   --guide-official: #b4b8bf;
   --guide-official-icon: #5aa9ff;
   --guide-fandom: #8a8f98;
-  --qwer-w: #ef87b5;
-  --qwer-e: #06bded;
-  --qwer-r: #c3d773;
-  --qwer-bwg: #a6bda5;
+  --intro-surface: #e6f0f4;
+  --intro-foreground: #17252d;
+  --intro-muted: #52636d;
+  --intro-link: #28647e;
   --chart-1: oklch(0.488 0.243 264.376);
   --chart-2: oklch(0.696 0.17 162.48);
   --chart-3: oklch(0.769 0.188 70.08);
@@ -177,6 +123,26 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
+
+  /* QWER 로고 멤버 컬러 */
+  --qwer-q: #ffffff;
+  --qwer-w: #ef87b5;
+  --qwer-e: #06bded;
+  --qwer-r: #c3d773;
+
+  /* 바위게 팬클럼 컬러 */
+  --qwer-bwg: #a6bda5;
+  /* Rockation 컬러 */
+  --qwer-rockation: #e67d8c;
+
+  /* 앨범별 컬러 (스포이트로 보정 예정) */
+  --album-single1: #e8a0b5;
+  --album-ep1-primary: #e85a9a;
+  --album-ep1-secondary: #7ec8e3;
+  --album-ep2-primary: #f2d45c;
+  --album-ep2-secondary: #5bc0de;
+  --album-ep3-primary: #d4735e;
+  --album-ep3-secondary: #2a1f3d;
 }
 
 @layer base {

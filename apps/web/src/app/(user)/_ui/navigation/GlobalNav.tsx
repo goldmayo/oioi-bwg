@@ -1,8 +1,6 @@
 import { Search } from "lucide-react";
 import Link from "next/link";
 
-import { ThemeToggle } from "@/shared/ui/theme-toggle";
-
 import { BrandLogo } from "./BrandLogo";
 import { NavLinks } from "./NavLinks";
 
@@ -29,7 +27,6 @@ export function GlobalNav() {
           >
             <Search className="size-4" aria-hidden="true" /> 곡·앨범 검색
           </Link>
-          <ThemeToggle />
         </div>
       </div>
     </header>
