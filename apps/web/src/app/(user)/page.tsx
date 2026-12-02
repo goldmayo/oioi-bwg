@@ -125,7 +125,8 @@ function HomeLoading() {
   return (
     <div role="status" aria-label="앨범을 불러오는 중" className="motion-safe:animate-pulse">
       <div aria-hidden="true">
-        <div className="bg-muted min-h-[370px] rounded-2xl md:min-h-[430px]" />
+        <div className="bg-muted aspect-[2/1] w-full rounded-2xl md:aspect-auto md:min-h-[430px]" />
+        <div className="bg-muted mt-3 h-10 w-64 rounded-full md:hidden" />
         <div className="bg-muted mt-9 mb-4 h-7 w-40 rounded-md" />
         <div className="grid grid-cols-2 gap-4 min-[561px]:grid-cols-3 min-[821px]:grid-cols-6">
           {Array.from({ length: 6 }, (_, index) => (
