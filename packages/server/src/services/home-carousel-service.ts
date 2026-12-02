@@ -31,10 +31,18 @@ function validateImages(items: { image: HomeCarouselImage }[]) {
   const prefix = `${getPublicAssetBaseUrl()}/images/home-carousel/`;
   const objectName = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.(?:avif|jpg|png|webp)$/;
   if (
-    items.some(
-      ({ image }) =>
-        !image.url.startsWith(prefix) || !objectName.test(image.url.slice(prefix.length)),
-    )
+    items.some(({ image }) => {
+      if (!image.url.startsWith(prefix) || !objectName.test(image.url.slice(prefix.length)))
+        return true;
+      const stem = image.url.slice(0, -5);
+      return (
+        image.variants?.some(
+          (variant) =>
+            !image.url.endsWith(".webp") ||
+            (variant.url !== image.url && variant.url !== `${stem}-w${variant.width}.webp`),
+        ) ?? false
+      );
+    })
   )
     throw new AppError("HOME_CAROUSEL_IMAGE_INVALID");
 }
