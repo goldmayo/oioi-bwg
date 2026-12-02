@@ -2,9 +2,14 @@
 
 import { useRef, useState } from "react";
 
+interface ImageSource {
+  url: string;
+  width: number;
+  height: number;
+}
 interface CarouselImage {
   id: string;
-  image: { url: string; width: number; height: number };
+  image: ImageSource & { variants?: readonly ImageSource[] };
   alt: string;
   href: string | null;
 }
@@ -15,14 +20,17 @@ export function ImageCarousel({
   label,
   preview = false,
   eager = false,
+  sizes = "auto, 100vw",
 }: {
   items: readonly CarouselImage[];
   label: string;
   preview?: boolean;
   eager?: boolean;
+  sizes?: string;
 }) {
   const [activeId, setActiveId] = useState(items[0]?.id);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const [fallbackUrl, setFallbackUrl] = useState<string | null>(null);
   const gesture = useRef<{ x: number; y: number; id: number } | null>(null);
   const swiped = useRef(false);
   if (!items.length) return null;
@@ -31,6 +39,7 @@ export function ImageCarousel({
     items.findIndex((item) => item.id === activeId),
   );
   const item = items[index];
+  const useVariants = item.image.variants && fallbackUrl !== item.image.url;
   const move = (direction: number) =>
     setActiveId(items[(index + direction + items.length) % items.length].id);
   const picture =
@@ -45,15 +54,23 @@ export function ImageCarousel({
     ) : (
       <img
         src={item.image.url}
+        srcSet={
+          useVariants
+            ? item.image.variants?.map(({ url, width }) => `${url} ${width}w`).join(", ")
+            : undefined
+        }
+        sizes={useVariants ? sizes : undefined}
         width={item.image.width}
         height={item.image.height}
         alt={item.alt}
         draggable={false}
-        loading={eager ? "eager" : "lazy"}
-        fetchPriority={eager ? "high" : "auto"}
+        loading={eager && index === 0 ? "eager" : "lazy"}
+        fetchPriority={eager && index === 0 ? "high" : "auto"}
         decoding="async"
         className="h-full w-full object-contain"
-        onError={() => setFailedUrl(item.image.url)}
+        onError={() =>
+          useVariants ? setFallbackUrl(item.image.url) : setFailedUrl(item.image.url)
+        }
       />
     );
   return (

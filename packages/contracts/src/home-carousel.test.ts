@@ -4,6 +4,7 @@ import {
   adminHomeCarouselSchema,
   homeCarouselSlideSchema,
   homeCarouselVersionInputSchema,
+  homeCarouselImageSchema,
   publicHomeCarouselSchema,
   saveHomeCarouselDraftSchema,
 } from "./home-carousel";
@@ -20,6 +21,27 @@ const slide = {
 };
 const draft = { ...slide, name: "홈 안내", isEnabled: false };
 const save = { expectedLockVersion: 0, items: [draft] };
+
+it("단일 URL의 기존 이미지와 정렬된 파생본을 함께 허용한다", () => {
+  expect(homeCarouselImageSchema.parse(slide.image)).toEqual(slide.image);
+  const image = {
+    ...slide.image,
+    variants: [
+      { ...slide.image, url: "https://assets.example.com/small.webp", width: 480, height: 180 },
+      slide.image,
+    ],
+  };
+  expect(homeCarouselImageSchema.parse(image)).toEqual(image);
+  for (const variants of [
+    [],
+    [...image.variants].reverse(),
+    [image.variants[0], image.variants[0], slide.image],
+    [{ ...image.variants[0], width: 2049 }, slide.image],
+    [{ ...image.variants[0], height: 300 }, slide.image],
+    [{ ...slide.image, url: "https://assets.example.com/other.webp" }],
+  ])
+    expect(homeCarouselImageSchema.safeParse({ ...image, variants }).success).toBe(false);
+});
 
 describe("CAROUSEL-001 콘텐츠 경계", () => {
   it.each([null, "/", "/songs/example#guide", "https://example.com/news?a=1#detail"])(

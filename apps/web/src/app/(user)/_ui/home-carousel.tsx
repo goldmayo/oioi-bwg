@@ -27,7 +27,12 @@ export async function HomeCarousel() {
   if (!items.length) return null;
   return (
     <div className="mx-auto mb-10 max-w-5xl">
-      <ImageCarousel items={items} label="홈 소식" eager />
+      <ImageCarousel
+        items={items}
+        label="홈 소식"
+        eager
+        sizes="(min-width: 1280px) 1022px, (min-width: 1024px) 990px, (min-width: 768px) 734px, (min-width: 640px) 606px, calc(100vw - 34px)"
+      />
     </div>
   );
 }

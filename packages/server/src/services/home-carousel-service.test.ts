@@ -22,6 +22,64 @@ import {
 
 beforeEach(() => vi.resetAllMocks());
 
+it("파생본을 초안·공개 snapshot에 보존하고 다른 UUID·origin의 파일은 저장하지 않는다", async () => {
+  vi.stubEnv("ASSETS_PUBLIC_BASE_URL", "https://assets.example.test");
+  try {
+    const id = "019a0170-0000-7000-8000-000000000001";
+    const url = `https://assets.example.test/images/home-carousel/${id}.webp`;
+    const image = {
+      url,
+      width: 768,
+      height: 288,
+      variants: [
+        { url: url.replace(".webp", "-w480.webp"), width: 480, height: 180 },
+        { url, width: 768, height: 288 },
+      ],
+    };
+    const draft = { id, image, name: "안내", alt: "홈 안내", isEnabled: true, href: null };
+    const row = {
+      id,
+      lockVersion: 1,
+      draftSlides: [draft],
+      publishedSlides: [],
+      updatedAt: "2026-12-03T00:00:00Z",
+      publishedAt: null,
+    };
+    const context = { user: { id }, ability: buildAbility({ accountId: id, role: "ADMIN" }) };
+    repository.findHomeCarousel.mockResolvedValue(row);
+    repository.saveHomeCarouselDraft.mockResolvedValue(row);
+    await expect(
+      saveAdminHomeCarouselDraft(context, { expectedLockVersion: 1, items: [draft] }),
+    ).resolves.toMatchObject({ draftSlides: [{ image }] });
+    repository.setHomeCarouselPublication.mockResolvedValue({
+      ...row,
+      publishedSlides: [{ id, image, alt: draft.alt, href: null }],
+    });
+    await expect(
+      publishAdminHomeCarousel(context, { expectedLockVersion: 1 }),
+    ).resolves.toMatchObject({ publishedSlides: [{ image }] });
+    repository.saveHomeCarouselDraft.mockClear();
+    for (const variantUrl of [
+      url.replace(id, "019a0170-0000-7000-8000-000000000002"),
+      url.replace("assets.example.test", "other.example.test"),
+    ]) {
+      const invalid = {
+        ...draft,
+        image: {
+          ...image,
+          variants: [{ ...image.variants[0], url: variantUrl }, image.variants[1]],
+        },
+      };
+      await expect(
+        saveAdminHomeCarouselDraft(context, { expectedLockVersion: 1, items: [invalid] }),
+      ).rejects.toMatchObject({ code: "HOME_CAROUSEL_IMAGE_INVALID" });
+    }
+    expect(repository.saveHomeCarouselDraft).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 it.each([
   [null, "UNAUTHENTICATED"],
   ["USER", "FORBIDDEN"],
