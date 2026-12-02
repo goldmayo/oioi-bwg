@@ -13,6 +13,7 @@ import { homePhotos } from "./_config/home-photos";
 import { albumDisplayName } from "./_lib/album-display-name";
 import { HomePhotoCarousel } from "./_ui/home-photo-carousel";
 import { ResponsiveAlbumList } from "./_ui/responsive-album-list";
+import { ServiceIntroCard } from "./_ui/service-intro-card";
 
 const HOME_TITLE = "QWER 응원법 가이드";
 const HOME_DESCRIPTION = "QWER 노래별 응원법과 싱크 가사를 앨범별로 확인하고 함께 연습해 보세요.";
@@ -111,31 +112,7 @@ async function HomeContent() {
             ))}
           </div>
         </section>
-        <aside
-          aria-label="서비스 소개"
-          className="bg-intro-surface text-intro-foreground rounded-xl p-6 md:p-7"
-        >
-          <h2 className="text-xl leading-snug font-semibold tracking-tight">
-            좋아하는 마음을,
-            <br />
-            각자의 목소리로.
-          </h2>
-          <p className="text-intro-muted mt-4 max-w-72 text-sm leading-6">
-            함께 외칠 순간을 찾아보고, 응원은 편한 방식으로 즐겨요.
-          </p>
-          <Link
-            href="/chants"
-            className="text-intro-link mt-4 inline-flex min-h-10 items-center gap-2 text-sm font-medium"
-          >
-            응원법 살펴보기 <ArrowRight className="size-4" />
-          </Link>
-          <div aria-label="QWER 멤버 색상" className="mt-6 flex gap-2">
-            <span className="bg-qwer-q size-6 rounded-full border border-gray-400" />
-            <span className="bg-qwer-w size-6 rounded-full" />
-            <span className="bg-qwer-e size-6 rounded-full" />
-            <span className="bg-qwer-r size-6 rounded-full" />
-          </div>
-        </aside>
+        <ServiceIntroCard />
       </div>
     </>
   );
