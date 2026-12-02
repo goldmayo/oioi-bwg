@@ -42,7 +42,7 @@ export function HomePhotoCarousel({
   const slogan = slogans[index % 2];
 
   return (
-    <div>
+    <div className="-mx-5 -mt-6 md:mx-0 md:mt-0">
       <section
         aria-label="공연 사진"
         aria-roledescription="캐러셀"
@@ -52,7 +52,7 @@ export function HomePhotoCarousel({
         onBlurCapture={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget)) setInteracting(false);
         }}
-        className="home-hero relative isolate aspect-[2/1] w-full touch-pan-y overflow-hidden rounded-2xl bg-black text-white md:aspect-auto md:min-h-[430px]"
+        className="home-hero relative isolate aspect-[2/1] w-full touch-pan-y overflow-hidden bg-black text-white md:aspect-auto md:min-h-[430px] md:rounded-2xl"
         onPointerDown={(event) => {
           if (event.isPrimary && event.button === 0)
             gesture.current = { x: event.clientX, y: event.clientY, id: event.pointerId };
@@ -78,13 +78,17 @@ export function HomePhotoCarousel({
             sizes="(max-width: 767px) 100vw, 1208px"
             loading={photoIndex === 0 ? "eager" : "lazy"}
             draggable={false}
-            className="object-cover transition-opacity duration-300 motion-reduce:transition-none"
+            className="-z-10 scale-[1.015] object-cover blur-[0.6px] transition-opacity duration-300 motion-reduce:transition-none md:scale-100 md:blur-none"
             style={{ objectPosition: photo.position, opacity: photoIndex === index ? 1 : 0 }}
           />
         ))}
         <div
           aria-hidden="true"
           className="absolute inset-0 bg-linear-to-r from-black/80 via-black/30 to-black/10"
+        />
+        <div
+          aria-hidden="true"
+          className="from-background absolute inset-x-0 bottom-0 h-16 bg-linear-to-t from-10% to-transparent md:hidden"
         />
         <div className="absolute inset-0 flex flex-col justify-center px-6 pt-3 pb-12 md:relative md:min-h-[430px] md:px-12 md:pt-7 md:pb-20">
           <h1
@@ -160,20 +164,6 @@ export function HomePhotoCarousel({
           {index + 1} / {photos.length}, {photos[index].name}
         </span>
       </section>
-      <div className="mt-3 flex flex-wrap items-center gap-2 md:hidden">
-        <Link
-          href="/chants"
-          className="bg-primary text-primary-foreground inline-flex min-h-10 items-center gap-2 rounded-full px-4 text-sm font-semibold transition-transform active:scale-[0.97]"
-        >
-          응원법 찾아보기 <ArrowRight aria-hidden="true" className="size-4" />
-        </Link>
-        <a
-          href="#albums"
-          className="bg-secondary text-secondary-foreground inline-flex min-h-10 items-center rounded-full px-4 text-sm font-medium"
-        >
-          앨범 둘러보기
-        </a>
-      </div>
     </div>
   );
 }
