@@ -64,12 +64,6 @@ async function HomeContent() {
     <>
       <HomePhotoCarousel photos={homePhotos} autoPlay />
       <section id="albums" className="mt-9 scroll-mt-28" aria-labelledby="albums-title">
-        <div className="mb-4 flex items-center justify-between gap-4">
-          <h2 id="albums-title" className="text-xl font-semibold tracking-tight">
-            앨범에서 찾아보기
-          </h2>
-          <span className="text-muted-foreground text-xs">{albumsData.length}개 앨범</span>
-        </div>
         <ResponsiveAlbumList albums={albumsData} />
       </section>
       <div className="mt-10 grid gap-8 md:grid-cols-[1.4fr_1fr] md:gap-12">
@@ -128,12 +122,13 @@ function HomeLoading() {
         <div className="-mx-5 -mt-6 md:mx-0 md:mt-0">
           <div className="bg-muted aspect-[2/1] w-full md:aspect-auto md:min-h-[430px] md:rounded-2xl" />
         </div>
-        <div className="bg-muted mt-9 mb-4 h-7 w-40 rounded-md" />
-        <div className="grid grid-cols-2 gap-4 min-[561px]:grid-cols-3 min-[821px]:grid-cols-6">
+        <div className="bg-muted mt-9 mb-3 h-11 w-40 rounded-md md:mb-4 md:h-7" />
+        <div className="-mx-5 flex gap-3 overflow-hidden px-5 pb-2 min-[768px]:grid-cols-3 min-[821px]:grid-cols-6 md:mx-0 md:grid md:gap-4 md:px-0 md:pb-0">
           {Array.from({ length: 6 }, (_, index) => (
-            <div key={index}>
+            <div key={index} className="w-[40vw] max-w-44 shrink-0 md:w-auto md:max-w-none">
               <div className="bg-muted aspect-square rounded-xl" />
-              <div className="bg-muted mt-3 h-5 w-3/4 rounded-sm" />
+              <div className="bg-muted mt-2.5 h-10 w-3/4 rounded-sm md:h-5" />
+              <div className="bg-muted mt-1.5 h-4 w-1/2 rounded-sm" />
             </div>
           ))}
         </div>
