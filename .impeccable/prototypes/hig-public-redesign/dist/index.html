@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ko" data-theme="light" data-palette="blue">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#F5F7F8">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="description" content="응원은 자유롭게, 조금 알면 더 재밌게. 어이어이바위게의 Apple HIG 기반 디자인 프리뷰.">
+    <title>어이어이바위게 · 디자인 프리뷰</title>
+    <link rel="preload" href="assets/PretendardVariable.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="styles.css">
+    <script>
+      try {
+        const preferences = JSON.parse(localStorage.getItem('bwg-hig-preferences') || '{}');
+        document.documentElement.dataset.theme = preferences.theme === 'dark' || (!preferences.theme || preferences.theme === 'system') && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.dataset.palette = ['blue','pink','lime'].includes(preferences.palette) ? preferences.palette : 'blue';
+        if (preferences.reduced) document.documentElement.dataset.reduced = 'true';
+      } catch {}
+    </script>
+    <script src="assets/lucide.min.js" defer></script>
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">본문으로 바로가기</a>
+    <header class="app-header">
+      <div class="header-inner">
+        <a class="brand" href="#home" aria-label="어이어이바위게 홈">
+          <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+          <span>어이어이바위게</span>
+        </a>
+        <nav class="desktop-nav" aria-label="주요 메뉴">
+          <a href="#home" data-nav="home">둘러보기</a><a href="#guides" data-nav="guides">응원법</a><a href="#more" data-nav="more">더보기</a>
+        </nav>
+        <div class="header-actions">
+          <a class="search-link" href="#guides" data-search aria-label="곡이나 앨범 검색"><i data-lucide="search" aria-hidden="true"></i><span>곡·앨범 검색</span><kbd>⌘ K</kbd></a>
+          <button class="icon-button" type="button" data-action="appearance" aria-label="화면과 색상 설정"><i data-lucide="sliders-horizontal" aria-hidden="true"></i></button>
+        </div>
+      </div>
+    </header>
+    <main id="main" class="app-main" tabindex="-1" aria-busy="true">
+      <div class="initial-loading"><h1>앨범을 불러오고 있어요.</h1><div class="skeleton-shelf" aria-hidden="true"><span></span><span></span><span></span></div></div>
+    </main>
+    <footer class="app-footer">
+      <div><a href="#home" class="footer-brand">어이어이바위게</a><p>함께 외치는 부분을 참고해, 편한 방식으로 즐겨 주세요.</p></div>
+      <div class="footer-links"><span>디자인 프리뷰</span><a href="#design">색상·HIG 기준</a><a href="motion.html">모션 비교</a><a href="https://www.oioibawige.com" target="_blank" rel="noopener noreferrer">현재 서비스 <i data-lucide="arrow-up-right" aria-hidden="true"></i></a></div>
+    </footer>
+    <nav class="bottom-nav" aria-label="모바일 주요 메뉴">
+      <a href="#home" data-nav="home"><i data-lucide="disc-3" aria-hidden="true"></i><span>둘러보기</span></a>
+      <a href="#guides" data-nav="guides"><i data-lucide="mic-vocal" aria-hidden="true"></i><span>응원법</span></a>
+      <a href="#more" data-nav="more"><i data-lucide="ellipsis" aria-hidden="true"></i><span>더보기</span></a>
+    </nav>
+    <dialog id="appearance-dialog" class="sheet" aria-labelledby="appearance-title">
+      <div class="sheet-heading"><h2 id="appearance-title">화면과 색상</h2><button class="icon-button" type="button" data-close aria-label="설정 닫기"><i data-lucide="x" aria-hidden="true"></i></button></div>
+      <p class="sheet-description">같은 화면에서 세 가지 색을 비교해 보세요.</p>
+      <fieldset class="palette-choices"><legend>강조색</legend>
+        <button type="button" class="palette-choice" data-palette-choice="blue" aria-pressed="true"><span class="swatch blue"></span><span><strong>바위게 블루</strong><small>차분하고 선명하게</small></span><i data-lucide="check" aria-hidden="true"></i></button>
+        <button type="button" class="palette-choice" data-palette-choice="pink" aria-pressed="false"><span class="swatch pink"></span><span><strong>팬덤 핑크</strong><small>다정하고 경쾌하게</small></span><i data-lucide="check" aria-hidden="true"></i></button>
+        <button type="button" class="palette-choice" data-palette-choice="lime" aria-pressed="false"><span class="swatch lime"></span><span><strong>공연장 라임</strong><small>또렷하고 생기 있게</small></span><i data-lucide="check" aria-hidden="true"></i></button>
+      </fieldset>
+      <label class="setting-row"><span><strong>화면 모드</strong><small>낮과 공연장에 맞게</small></span><select id="theme-select" aria-label="화면 모드"><option value="system">기기 설정</option><option value="light">라이트</option><option value="dark">다크</option></select></label>
+      <label class="setting-row"><span><strong>모션 줄이기</strong><small>기기의 모션 감소 설정도 함께 반영해요.</small></span><input id="motion-switch" type="checkbox" role="switch"></label>
+      <div class="contrast-sample"><button class="button primary" type="button" data-action="sample-cta">응원법 보기 <i data-lucide="arrow-right" aria-hidden="true"></i></button><span id="contrast-note"></span></div>
+    </dialog>
+    <dialog id="filter-dialog" class="sheet" aria-labelledby="filter-title">
+      <div class="sheet-heading"><h2 id="filter-title">응원법 필터</h2><button class="icon-button" type="button" data-close aria-label="필터 취소"><i data-lucide="x" aria-hidden="true"></i></button></div>
+      <form id="filter-form"><label class="field-label" for="sheet-album">앨범</label><select name="album" id="sheet-album"></select><label class="field-label" for="sheet-source">출처</label><select id="sheet-source" name="source"><option value="">전체 출처</option><option value="OFFICIAL">공식</option><option value="FANDOM">팬덤</option></select><div class="sheet-actions"><button class="button secondary" type="button" data-close>취소</button><button class="button primary" type="submit">적용</button></div></form>
+    </dialog>
+    <div id="toast" role="status" aria-live="polite" hidden></div>
+    <noscript><p class="noscript-message">이 디자인 프리뷰는 JavaScript를 사용해요. <a href="https://www.oioibawige.com">현재 서비스에서 응원법 보기</a></p></noscript>
+  </body>
+</html>

@@ -5,6 +5,7 @@ P07 운영 DB 적용과 최신 앱 배포를 완료했으며 P08~P10은 미착�
 [WORK](WORK.md) 한 곳에서 관리한다. 설계의 제안과 실제 구현·배포 결과를 구분해 읽는다.
 
 - 서비스 표현: [서비스 철학과 문구·톤 기준](PHILOSOPHY.md), [UI·UX 디자인 원칙](DESIGN.md)
+- 디자인 프리뷰 제안: [HIG 공개 웹 재설계](../.impeccable/prototypes/hig-public-redesign/PRODUCT.md). 운영 앱 적용 전의 독립 시안이며 현행 계약을 대체하지 않는다.
 - 문서 생성·유지·통합·삭제: [AGENTS §9](../AGENTS.md#9-문서-및-변경-원칙)
 - 구현 기준: [헌법과 active architecture](migration/oioi-bwg-architecture-clean-v1/00-document-index.md), [Domain](migration/DOMAIN_SPECIFICATION.md)
 - 개발·운영: [로컬 개발환경](migration/implementation/LOCAL-DEVELOPMENT-ENVIRONMENT.md), [OCI 운영](../ops/oci/README.md), [www 전환·인증서 관리](../ops/oci/web-cutover.md)
