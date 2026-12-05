@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -104,7 +104,7 @@ export function HomePhotoCarousel({
               href="/chants"
               className="bg-primary text-primary-foreground inline-flex min-h-10 items-center gap-2 rounded-full px-4 text-sm font-semibold transition-transform active:scale-[0.97]"
             >
-              응원법 찾아보기 <ArrowRight aria-hidden="true" className="size-4" />
+              응원법 찾아보기
             </Link>
             <a
               href="#albums"

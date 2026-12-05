@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowRight, Pause, Play } from "lucide-react";
+import { Pause, Play } from "lucide-react";
 import Link from "next/link";
 
 import { serviceIntroSlides } from "../_config/service-intro-slides";
@@ -102,7 +102,7 @@ export function ServiceIntroCard() {
         href="/chants"
         className="text-intro-link mt-4 inline-flex min-h-10 items-center gap-2 self-start text-sm font-medium"
       >
-        응원법 살펴보기 <ArrowRight aria-hidden="true" className="size-4" />
+        응원법 살펴보기
       </Link>
       <div className="mt-auto flex items-center justify-between pt-4">
         <div

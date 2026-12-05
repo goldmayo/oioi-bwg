@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef } from "react";
-import { ArrowRight, X } from "lucide-react";
+import { X } from "lucide-react";
 
 import type { Album } from "@/entities/album";
 
@@ -64,7 +64,7 @@ export function ResponsiveAlbumList({ albums }: ResponsiveAlbumListProps) {
               type="button"
               className="text-muted-foreground focus-visible:outline-ring inline-flex min-h-11 shrink-0 items-center gap-2 rounded-md text-xs hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 md:hidden"
             >
-              전체 보기 <ArrowRight aria-hidden="true" className="size-4" />
+              전체 보기
             </button>
           </SheetTrigger>
           <SheetContent

@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { listVisibleAlbumsWithSongs } from "@oioi-bwg/server/services/album-service";
-import { ArrowRight, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -77,7 +77,6 @@ async function HomeContent() {
               className="text-muted-foreground inline-flex min-h-10 items-center gap-2 text-xs hover:underline"
             >
               모든 곡 보기
-              <ArrowRight className="size-4" />
             </Link>
           </div>
           <div className="grid gap-x-7">
