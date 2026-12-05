@@ -23,8 +23,8 @@ export const serviceIntroSlides = [
   {
     member: "R",
     song: "별의 하모니",
-    title: "서툴러도 괜찮아요.\n박자는 영상이 잡아줘요.",
-    body: '곡별 응원법을 차근차근 따라 하며\n"어이!"와 "좋아해"를 익혀요.',
+    title: "서툴러도 괜찮아요\n함께 외칠 준비 됐나요?",
+    body: "응원 타이밍은 영상이 알려줘요.\n따라 하다 보면 금세 익숙해져요.",
     color: "bg-qwer-r",
   },
 ] as const;
