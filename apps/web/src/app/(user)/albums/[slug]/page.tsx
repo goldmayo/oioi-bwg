@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { getAlbumDetailBySlug } from "@oioi-bwg/server/services/album-service";
-import { ArrowLeft, Mic2 } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -92,10 +92,9 @@ export default async function AlbumDetailPage({ params }: AlbumPageProps) {
           {view.songs[0] && (
             <Link
               href={`/songs/${(view.songs.find((song) => song.isTitle) ?? view.songs[0]).slug}`}
-              className="bg-primary mt-6 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-white"
+              className="bg-primary mt-6 inline-flex min-h-10 w-full items-center justify-center rounded-full px-4 text-sm font-semibold text-white"
               style={albumCtaStyle(view.color)}
             >
-              <Mic2 className="size-4" />
               응원법 보기
             </Link>
           )}
