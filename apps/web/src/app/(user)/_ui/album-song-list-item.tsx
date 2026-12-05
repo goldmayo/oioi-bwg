@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 
 import type { AlbumSong } from "@/entities/album";
@@ -45,6 +46,7 @@ export function AlbumSongListItem({ song, idx, albumName, className }: AlbumSong
         </span>
       </span>
       <GuideSourceLabel official={song.hasOfficial} />
+      <ChevronRight aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
     </Link>
   );
 }

@@ -57,10 +57,10 @@ const selected = (name: string) =>
 it("네 멤버 점이 각 문구를 선택하고 응원법 CTA를 유지한다", () => {
   render(<ServiceIntroCard />);
   const cases = [
-    ["Q · 불꽃놀이", "좋아한다는 말이, 함성으로 터지는 순간."],
-    ["W · 대관람차", "다음에 만날 때는, 함께 외칠 수 있게."],
-    ["E · Yours Sincerely", "내게 힘이 됐던 노래에, 이번엔 내가 힘이 될게."],
-    ["R · D-Day", "이어폰으로 듣던 노래를, 너와 내가 외치는 날."],
+    ["Q · 고민중독", "거울 앞에서 연습하던 그 말, 이번엔 크게 외쳐요."],
+    ["W · 가짜 아이돌", "무대 위 피어난 진심을 지금, 소리 높여 응원해요."],
+    ["E · 불꽃놀이", "찰나의 함성이 영원이 될 기억이 될 수 있도록."],
+    ["R · 별의 하모니", "서툴러도 괜찮아요. 박자는 영상이 잡아줘요."],
   ];
   for (const [name, title] of cases) {
     fireEvent.click(screen.getByRole("button", { name }));
@@ -75,48 +75,48 @@ it("보이는 카드만 자동 순환하고 읽는 동안과 숨겨진 페이지
   render(<ServiceIntroCard />);
   act(() => intersect(false));
   advance();
-  selected("Q · 불꽃놀이");
+  selected("Q · 고민중독");
   act(() => intersect(true));
   advance();
-  selected("W · 대관람차");
+  selected("W · 가짜 아이돌");
   const card = screen.getByRole("complementary", { name: "서비스 소개" });
   fireEvent.mouseEnter(card);
   advance();
-  selected("W · 대관람차");
+  selected("W · 가짜 아이돌");
   fireEvent.mouseLeave(card);
   pageVisible = false;
   act(() => {
     document.dispatchEvent(new Event("visibilitychange"));
   });
   advance();
-  selected("W · 대관람차");
+  selected("W · 가짜 아이돌");
   pageVisible = true;
   act(() => {
     document.dispatchEvent(new Event("visibilitychange"));
   });
   advance();
-  selected("E · Yours Sincerely");
+  selected("E · 불꽃놀이");
   const cta = screen.getByRole("link", { name: "응원법 살펴보기" });
   fireEvent.focus(cta);
   advance();
-  selected("E · Yours Sincerely");
+  selected("E · 불꽃놀이");
   fireEvent.blur(cta, { relatedTarget: document.body });
   advance();
-  selected("R · D-Day");
+  selected("R · 별의 하모니");
   fireEvent.click(screen.getByRole("button", { name: "소개 자동 전환 일시 정지" }));
   advance();
-  selected("R · D-Day");
+  selected("R · 별의 하모니");
 });
 
 it("키보드 선택은 초점을 옮기고 자동 전환을 명시적으로 멈춘다", () => {
   render(<ServiceIntroCard />);
-  fireEvent.keyDown(screen.getByRole("button", { name: "Q · 불꽃놀이" }), { key: "End" });
-  selected("R · D-Day");
-  expect(screen.getByRole("button", { name: "R · D-Day" })).toHaveFocus();
+  fireEvent.keyDown(screen.getByRole("button", { name: "Q · 고민중독" }), { key: "End" });
+  selected("R · 별의 하모니");
+  expect(screen.getByRole("button", { name: "R · 별의 하모니" })).toHaveFocus();
   advance();
-  selected("R · D-Day");
+  selected("R · 별의 하모니");
   fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
-  selected("Q · 불꽃놀이");
+  selected("Q · 고민중독");
   expect(screen.getByRole("button", { name: "소개 자동 전환 재생" })).toBeVisible();
 });
 
@@ -127,8 +127,8 @@ it("모션 감소 설정에서는 자동 순환하지 않고 점 선택을 사�
     screen.getByRole("button", { name: "모션 감소 설정으로 소개 자동 전환 꺼짐" }),
   ).toBeDisabled();
   advance();
-  selected("Q · 불꽃놀이");
-  fireEvent.click(screen.getByRole("button", { name: "E · Yours Sincerely" }));
+  selected("Q · 고민중독");
+  fireEvent.click(screen.getByRole("button", { name: "E · 불꽃놀이" }));
   advance();
-  selected("E · Yours Sincerely");
+  selected("E · 불꽃놀이");
 });

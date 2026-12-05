@@ -76,7 +76,7 @@ export default async function AlbumDetailPage({ params }: AlbumPageProps) {
             priority
             className="aspect-square w-full rounded-xl object-cover"
           />
-          <h1 className="mt-5 text-2xl leading-tight font-bold tracking-tight">
+          <h1 className="mt-5 text-2xl leading-tight font-bold tracking-tight break-keep">
             {albumDisplayName(view.name)}
           </h1>
           <p className="text-muted-foreground mt-3 text-sm">
@@ -92,7 +92,7 @@ export default async function AlbumDetailPage({ params }: AlbumPageProps) {
           {view.songs[0] && (
             <Link
               href={`/songs/${(view.songs.find((song) => song.isTitle) ?? view.songs[0]).slug}`}
-              className="bg-primary text-primary-foreground mt-6 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold"
+              className="bg-primary mt-6 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-white"
               style={albumCtaStyle(view.color)}
             >
               <Mic2 className="size-4" />
@@ -114,9 +114,6 @@ export default async function AlbumDetailPage({ params }: AlbumPageProps) {
               </li>
             ))}
           </ol>
-          <p className="text-muted-foreground mt-6 text-xs">
-            공식·팬덤 표시는 각 응원법의 출처를 나타내요.
-          </p>
         </section>
       </div>
     </div>

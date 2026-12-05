@@ -15,15 +15,20 @@ export function NavLinks() {
     <nav aria-label="주요 메뉴" className="flex items-center gap-2" suppressHydrationWarning>
       {NAV_ITEMS.map((item) => {
         const isActive =
-          pathname === item.href || (item.href === "/chants" && pathname.startsWith("/songs/"));
+          pathname === item.href ||
+          (item.href === "/" && pathname.startsWith("/albums/")) ||
+          (item.href === "/chants" && pathname.startsWith("/songs/")) ||
+          (item.href === "/more" && pathname.startsWith("/more/"));
         return (
           <Link
             key={item.href}
             href={item.href}
             prefetch={false}
             aria-current={isActive ? "page" : undefined}
-            className={`focus-visible:outline-ring flex min-h-10 items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium transition-colors focus-visible:outline-2 ${
-              isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground"
+            className={`focus-visible:outline-ring flex min-h-10 items-center gap-1.5 rounded-md px-2 py-1 text-sm transition-colors focus-visible:outline-2 ${
+              isActive
+                ? "text-foreground font-bold"
+                : "text-muted-foreground hover:text-foreground font-medium"
             }`}
           >
             <span>{item.name}</span>
