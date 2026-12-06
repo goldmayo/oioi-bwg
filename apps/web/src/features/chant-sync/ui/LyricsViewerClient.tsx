@@ -14,6 +14,7 @@ import { analytics } from "@/shared/lib/analytics";
 import { cn } from "@/shared/lib/utils";
 import { useAdWatcher } from "@/shared/model/useAdWatcher";
 import type { YouTubePlayerInstance } from "@/shared/model/youtube";
+import { Button } from "@/shared/ui/button";
 import { YouTubePlayer } from "@/shared/ui/YouTubePlayer";
 
 import { getLyricsPosition } from "../lib/lyrics-position";
@@ -52,6 +53,17 @@ export function LyricsViewerClient({ song, album }: LyricsViewerClientProps) {
   const activeSegmentIndex = cursor.lyrics === lyrics ? cursor.segment : -1;
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const lineRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const [following, setFollowing] = useState(true);
+  const touchStartY = useRef<number | null>(null);
+
+  const pauseFollowing = () => {
+    setFollowing(false);
+    if (scrollContainerRef.current) gsap.killTweensOf(scrollContainerRef.current);
+  };
+  const resumeFollowing = () => {
+    if (player && !isAdPlaying) updatePosition(lyrics, player.getCurrentTime());
+    setFollowing(true);
+  };
 
   // 광고 감시 훅 연동
   const isAdPlaying = useAdWatcher(player, song.youtubeId);
@@ -90,6 +102,7 @@ export function LyricsViewerClient({ song, album }: LyricsViewerClientProps) {
   };
 
   const handleLyricClick = (line: LyricLine) => {
+    setFollowing(true);
     player?.seekTo(line.startTime, true);
     if (player && !isAdPlaying) updatePosition(lyrics, line.startTime);
     const fullText = line.segments.map((s) => s.text).join(" ");
@@ -122,33 +135,33 @@ export function LyricsViewerClient({ song, album }: LyricsViewerClientProps) {
    * 현재 줄을 가사 영역의 가운데에 맞춘다.
    */
   useGSAP(() => {
-    if (currentIndex >= 0 && lineRefs.current[currentIndex] && scrollContainerRef.current) {
-      const target = lineRefs.current[currentIndex];
-      const container = scrollContainerRef.current;
+    if (!following || currentIndex < 0) return;
+    const target = lineRefs.current[currentIndex];
+    const container = scrollContainerRef.current;
 
-      if (!target || !container) return;
+    if (!target || !container) return;
 
-      const bounds = container.getBoundingClientRect();
-      const bottomSpace =
-        parseFloat(getComputedStyle(container).getPropertyValue("--lyrics-bottom-space")) || 0;
-      const visibleTop = Math.max(bounds.top, 0);
-      const visibleBottom = Math.min(bounds.bottom, window.innerHeight - bottomSpace);
-      const topOffset = Math.max(
-        0,
-        visibleTop - bounds.top + (visibleBottom - visibleTop - target.offsetHeight) / 2,
-      );
+    const bounds = container.getBoundingClientRect();
+    const bottomSpace =
+      parseFloat(getComputedStyle(container).getPropertyValue("--lyrics-bottom-space")) || 0;
+    const visibleTop = Math.max(bounds.top, 0);
+    const visibleBottom = Math.min(bounds.bottom, window.innerHeight - bottomSpace);
+    const topOffset = Math.max(
+      0,
+      visibleTop - bounds.top + (visibleBottom - visibleTop - target.offsetHeight) / 2,
+    );
 
-      gsap.to(container, {
-        scrollTo: {
-          y: target,
-          offsetY: topOffset,
-          autoKill: false,
-        },
-        duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 0.45,
-        ease: "power2.out",
-      });
-    }
-  }, [currentIndex, lyrics]);
+    gsap.to(container, {
+      scrollTo: {
+        y: target,
+        offsetY: topOffset,
+        autoKill: true,
+        onAutoKill: () => setFollowing(false),
+      },
+      duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 0.45,
+      ease: "power2.out",
+    });
+  }, [currentIndex, lyrics, following]);
 
   /**
    * isExtra 세그먼트 활성화 시 Pop & Glow 애니메이션
@@ -213,42 +226,88 @@ export function LyricsViewerClient({ song, album }: LyricsViewerClientProps) {
       </section>
 
       {/* 가사 스크롤 영역 */}
-      <div
-        ref={scrollContainerRef}
-        role="region"
-        aria-label="응원법 가사"
-        tabIndex={0}
-        className={cn(
-          "focus-visible:outline-qwer-w min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-5 focus-visible:outline-2 focus-visible:outline-offset-[-2px] md:px-6",
-          styles.lyrics,
-        )}
-      >
-        <div className="mx-auto max-w-3xl pt-4 lg:pt-12">
-          {/* 가사 목록 */}
-          <div className="space-y-0.5 text-left text-xl leading-relaxed md:text-2xl lg:space-y-2 lg:text-center lg:text-[26px] xl:text-3xl">
-            {lyrics.map((line, index) => (
-              <LyricLineItem
-                key={index}
-                line={line}
-                index={index}
-                isActive={index === currentIndex}
-                activeSeg={activeSegmentIndex}
-                onLineRef={(el) => {
-                  lineRefs.current[index] = el;
-                }}
-                onClick={() => handleLyricClick(line)}
-              />
-            ))}
-            {lyrics.length === 0 && (
-              <p className="text-muted-foreground text-base leading-relaxed font-medium">
-                아직 공개된 응원법이 없어요.
-              </p>
-            )}
-          </div>
+      <div className="relative min-h-0 flex-1 lg:min-w-0">
+        <div
+          ref={scrollContainerRef}
+          role="region"
+          aria-label="응원법 가사"
+          tabIndex={0}
+          onWheel={(event) => {
+            if (event.deltaY !== 0) pauseFollowing();
+          }}
+          onTouchStart={(event) => {
+            touchStartY.current = event.touches[0]?.clientY ?? null;
+          }}
+          onTouchMove={(event) => {
+            const y = event.touches[0]?.clientY;
+            if (
+              touchStartY.current !== null &&
+              y !== undefined &&
+              Math.abs(y - touchStartY.current) > 8
+            )
+              pauseFollowing();
+          }}
+          onTouchEnd={() => {
+            touchStartY.current = null;
+          }}
+          onTouchCancel={() => {
+            touchStartY.current = null;
+          }}
+          onPointerDown={(event) => {
+            if (event.pointerType === "mouse" && event.target === event.currentTarget)
+              pauseFollowing();
+          }}
+          onKeyDown={(event) => {
+            if (
+              ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)
+            )
+              pauseFollowing();
+          }}
+          onFocusCapture={(event) => {
+            if (event.target !== event.currentTarget) pauseFollowing();
+          }}
+          className={cn(
+            "focus-visible:outline-qwer-w h-full overflow-x-hidden overflow-y-auto px-5 focus-visible:outline-2 focus-visible:outline-offset-[-2px] md:px-6",
+            styles.lyrics,
+          )}
+        >
+          <div className="mx-auto max-w-3xl pt-4 lg:pt-12">
+            {/* 가사 목록 */}
+            <div className="space-y-0.5 text-left text-xl leading-relaxed md:text-2xl lg:space-y-2 lg:text-center lg:text-[26px] xl:text-3xl">
+              {lyrics.map((line, index) => (
+                <LyricLineItem
+                  key={index}
+                  line={line}
+                  index={index}
+                  isActive={index === currentIndex}
+                  activeSeg={activeSegmentIndex}
+                  onLineRef={(el) => {
+                    lineRefs.current[index] = el;
+                  }}
+                  onClick={() => handleLyricClick(line)}
+                />
+              ))}
+              {lyrics.length === 0 && (
+                <p className="text-muted-foreground text-base leading-relaxed font-medium">
+                  아직 공개된 응원법이 없어요.
+                </p>
+              )}
+            </div>
 
-          {/* [Bottom Spacer] 마지막 가사가 중앙에 올 수 있도록 공간 확보 */}
-          <div className="h-[50vh]" />
+            {/* [Bottom Spacer] 마지막 가사가 중앙에 올 수 있도록 공간 확보 */}
+            <div className="h-[50vh]" />
+          </div>
         </div>
+        {!following && lyrics.length > 0 && (
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={resumeFollowing}
+            className="border-border active:bg-accent absolute right-6 bottom-4 z-10 min-h-11 border shadow-md"
+          >
+            현재 가사로
+          </Button>
+        )}
       </div>
     </div>
   );

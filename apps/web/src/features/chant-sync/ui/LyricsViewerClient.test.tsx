@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import type { PublishedCheerGuide } from "@oioi-bwg/contracts/song";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -12,12 +12,22 @@ const life = vi.hoisted(() => ({
   seek: vi.fn(),
   toast: vi.fn(),
   error: vi.fn(),
+  timeUpdate: undefined as ((time: number) => void) | undefined,
 }));
 vi.mock("@gsap/react", () => ({ useGSAP: () => undefined }));
 vi.mock("@/shared/model/useAdWatcher", () => ({ useAdWatcher: () => false }));
 vi.mock("sonner", () => ({ toast: Object.assign(life.toast, { error: life.error }) }));
 vi.mock("@/shared/ui/YouTubePlayer", () => ({
-  YouTubePlayer: ({ onPlayerReady }: { onPlayerReady: (player: unknown) => void }) => {
+  YouTubePlayer: ({
+    onPlayerReady,
+    onTimeUpdate,
+  }: {
+    onPlayerReady: (player: unknown) => void;
+    onTimeUpdate: (time: number) => void;
+  }) => {
+    useEffect(() => {
+      life.timeUpdate = onTimeUpdate;
+    }, [onTimeUpdate]);
     useEffect(() => {
       life.created();
       onPlayerReady({ getCurrentTime: () => 3.2, seekTo: life.seek });
@@ -78,12 +88,43 @@ function view(cheerGuides: PublishedCheerGuide[] | undefined = guides, searchPar
 }
 beforeEach(() => {
   vi.clearAllMocks();
+  life.timeUpdate = undefined;
   writeText.mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
   Object.defineProperty(navigator, "share", { configurable: true, value: undefined });
   window.history.replaceState({}, "", "/songs/preview?keep=1");
 });
 afterEach(() => cleanup());
+
+it("수동 스크롤 뒤에는 현재 줄이 바뀌어도 탐색 모드를 유지하고 명시한 복귀만 추적을 재개한다", () => {
+  view();
+  const region = screen.getByRole("region", { name: "응원법 가사" });
+  fireEvent.wheel(region, { deltaY: 200 });
+  expect(screen.getByRole("button", { name: "현재 가사로" })).toBeInTheDocument();
+  act(() => life.timeUpdate?.(1.2));
+  expect(screen.getByRole("button", { name: "콘서트 응원" })).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+  act(() => life.timeUpdate?.(0));
+  expect(screen.getByRole("button", { name: "현재 가사로" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "현재 가사로" }));
+  expect(screen.queryByRole("button", { name: "현재 가사로" })).not.toBeInTheDocument();
+  expect(life.seek).not.toHaveBeenCalled();
+});
+
+it("터치 이동과 키보드 탐색도 추적을 멈추고 가사 선택으로 재개할 수 있다", () => {
+  view();
+  const region = screen.getByRole("region", { name: "응원법 가사" });
+  fireEvent.touchStart(region, { touches: [{ clientY: 100 }] });
+  fireEvent.touchMove(region, { touches: [{ clientY: 140 }] });
+  expect(screen.getByRole("button", { name: "현재 가사로" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "콘서트 응원" }));
+  expect(screen.queryByRole("button", { name: "현재 가사로" })).not.toBeInTheDocument();
+  expect(life.seek).toHaveBeenCalledWith(1, true);
+  fireEvent.keyDown(region, { key: "PageDown" });
+  expect(screen.getByRole("button", { name: "현재 가사로" })).toBeInTheDocument();
+});
 
 it("모드·출처·URL을 바꾸면서 재생기와 현재 시각을 유지하고 선택한 링크를 복사한다", async () => {
   const onUrlUpdate = view();
