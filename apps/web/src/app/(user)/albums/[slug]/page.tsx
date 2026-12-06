@@ -8,6 +8,7 @@ import { notFound } from "next/navigation";
 import { toAlbumViewModel } from "@/entities/album";
 
 import { constructMetadata } from "@/shared/lib/metadata";
+import { Button } from "@/shared/ui/button";
 
 import { albumDisplayName } from "../../_lib/album-display-name";
 import { AlbumSongListItem } from "../../_ui/album-song-list-item";
@@ -90,13 +91,17 @@ export default async function AlbumDetailPage({ params }: AlbumPageProps) {
             {view.releaseDate?.slice(0, 10).replaceAll("-", ". ")} · {view.songs.length}곡
           </p>
           {view.songs[0] && (
-            <Link
-              href={`/songs/${(view.songs.find((song) => song.isTitle) ?? view.songs[0]).slug}`}
-              className="bg-primary mt-6 inline-flex min-h-10 w-full items-center justify-center rounded-full px-4 text-sm font-semibold text-white"
+            <Button
+              asChild
+              className="focus-visible:ring-offset-background mt-6 h-11 w-full rounded-[var(--radius)] text-white focus-visible:ring-white focus-visible:ring-offset-2 active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 md:h-10"
               style={albumCtaStyle(view.color)}
             >
-              응원법 보기
-            </Link>
+              <Link
+                href={`/songs/${(view.songs.find((song) => song.isTitle) ?? view.songs[0]).slug}`}
+              >
+                응원법 보기
+              </Link>
+            </Button>
           )}
         </section>
         <section aria-labelledby="tracks-title">
