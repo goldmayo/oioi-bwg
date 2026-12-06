@@ -98,7 +98,8 @@ test("동일 입력은 커밋·hook·다른 프로세스에서 재사용하며 �
       success(
         {
           GIT_DIR: "/invalid/hook",
-          PATH: `${f.root}/.husky/_:${f.environment.PATH}:${f.environment.PATH}`,
+          PATH: `${f.root}/.husky/_:${f.git("--exec-path")}:${f.environment.PATH}:${f.environment.PATH}`,
+          WSL_INTEROP: "/run/WSL/another-session_interop",
           npm_lifecycle_event: "verify",
           npm_lifecycle_script: "node scripts/verify-local.mjs",
           CODEX_THREAD_ID: "another-session",

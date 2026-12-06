@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   existsSync,
@@ -13,17 +14,25 @@ import { setTimeout } from "node:timers/promises";
 
 // Hook/pnpm wrappers change these values without changing the commands' inputs.
 const wrapperEnvironment =
-  /^(?:GIT_.*|_|SHLVL|PWD|OLDPWD|INIT_CWD|TERM|COLORTERM|FORCE_COLOR|NO_COLOR|npm_lifecycle_event|npm_lifecycle_script|npm_command|npm_config_argv|CODEX_THREAD_ID|CODEX_SESSION_ID)$/;
+  /^(?:GIT_.*|_|SHLVL|PWD|OLDPWD|INIT_CWD|TERM|COLORTERM|FORCE_COLOR|NO_COLOR|npm_lifecycle_event|npm_lifecycle_script|npm_command|npm_config_argv|CODEX_THREAD_ID|CODEX_SESSION_ID|WSL_INTEROP)$/;
 
 export function verificationEnvironment(environment, root) {
   const result = Object.fromEntries(
     Object.entries(environment).filter(([key]) => !key.startsWith("GIT_")),
   );
-  // Husky prepends the same bin directory that pnpm already adds.
+  // Git adds its helper directory, and Husky adds its own scripts plus a duplicate bin path.
+  const gitHelpers = resolve(
+    root,
+    execFileSync("git", ["--exec-path"], {
+      cwd: root,
+      env: result,
+      encoding: "utf8",
+    }).trim(),
+  );
   result.PATH = [
     ...new Set((result.PATH ?? "").split(delimiter).map((part) => resolve(root, part))),
   ]
-    .filter((part) => part !== resolve(root, ".husky/_"))
+    .filter((part) => part !== resolve(root, ".husky/_") && part !== gitHelpers)
     .join(delimiter);
   return result;
 }
