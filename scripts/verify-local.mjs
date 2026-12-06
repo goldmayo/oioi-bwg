@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { verificationEnvironment, withVerificationCache } from "./local-verification-cache.mjs";
 
 export function isLocalDocumentation(file) {
   return (
@@ -147,19 +148,19 @@ export function localVerificationPlan({ files, existingFiles = files, base, pack
   return commands;
 }
 
-function main() {
+async function main() {
   const args = process.argv.slice(2);
-  if (args.some((arg) => arg !== "--dry-run"))
+  if (args.some((arg) => !["--dry-run", "--reuse", "--force"].includes(arg)))
     throw new Error(
-      "로컬 검증은 --dry-run만 지원합니다. 전체 검증은 pnpm verify:full을 사용합니다.",
+      "로컬 검증은 --dry-run, --reuse, --force를 지원합니다. 전체 검증은 pnpm verify:full을 사용합니다.",
     );
   const root = fileURLToPath(new URL("../", import.meta.url));
-  const environment = { ...process.env };
-  for (const key of Object.keys(environment)) if (key.startsWith("GIT_")) delete environment[key];
+  const environment = verificationEnvironment(process.env, root);
   const git = (...args) =>
     execFileSync("git", args, { cwd: root, env: environment, encoding: "utf8" });
   // 전체 diff와 미커밋·신규 파일을 함께 보며, 기준을 못 읽으면 전체 검증을 몰래 실행하지 않는다.
-  const base = git("merge-base", process.env.VERIFY_BASE ?? "origin/main", "HEAD").trim();
+  const reference = process.env.VERIFY_BASE ?? "origin/main";
+  const base = git("merge-base", reference, "HEAD").trim();
   environment.TURBO_SCM_BASE = base;
   delete environment.TURBO_SCM_HEAD;
   const files = [
@@ -167,7 +168,9 @@ function main() {
       ...git("diff", "--name-only", "-z", base, "--").split("\0"),
       ...git("ls-files", "--others", "--exclude-standard", "-z").split("\0"),
     ]),
-  ].filter(Boolean);
+  ]
+    .filter(Boolean)
+    .sort();
   if (files.every(isLocalDocumentation)) {
     console.log("검증할 코드 변경이 없습니다.");
     return;
@@ -208,16 +211,35 @@ function main() {
     return;
   }
   console.log(`로컬 변경 검증: ${packages.map(({ name }) => name).join(", ") || "저장소 도구"}`);
-  for (const command of plan) {
-    const result = spawnSync(pnpm, command, { cwd: root, env: environment, stdio: "inherit" });
-    if (result.error) throw result.error;
-    if (result.status !== 0) process.exit(result.status ?? 1);
-  }
+  await withVerificationCache(
+    {
+      root,
+      git,
+      environment,
+      plan,
+      base,
+      reference,
+      pnpmVersion: execFileSync(pnpm, ["--version"], {
+        cwd: root,
+        env: environment,
+        encoding: "utf8",
+      }).trim(),
+    },
+    () => {
+      for (const command of plan) {
+        const result = spawnSync(pnpm, command, { cwd: root, env: environment, stdio: "inherit" });
+        if (result.error) throw result.error;
+        if (result.status !== 0)
+          throw new Error(`로컬 검증 실패 (${result.status ?? 1}): pnpm ${command.join(" ")}`);
+      }
+    },
+    { force: args.includes("--force") },
+  );
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   try {
-    main();
+    await main();
   } catch (error) {
     console.error(error instanceof Error ? error.message : "로컬 변경 검증 실패");
     process.exitCode = 1;

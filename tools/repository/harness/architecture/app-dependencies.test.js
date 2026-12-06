@@ -129,8 +129,10 @@ test("task inputs preserve required invalidation and unrelated cache hashes", (c
     ".gitignore",
     "apps/web/package.json",
     "apps/web/oxlint.config.ts",
+    "apps/web/src/app/globals.css",
     "apps/console/package.json",
     "apps/console/oxlint.config.ts",
+    "apps/console/src/app/globals.css",
     "apps/sentry-slack-relay/package.json",
     "apps/sentry-slack-relay/oxlint.config.ts",
   ]) {
@@ -151,6 +153,12 @@ test("task inputs preserve required invalidation and unrelated cache hashes", (c
   });
 
   // Git hooks export repository paths; fixture commands must discover their own repository.
+  for (const app of ["web", "console"]) {
+    const directory = path.join(fixtureRoot, "apps", app, "public/licenses");
+    fs.mkdirSync(directory, { recursive: true });
+    fs.writeFileSync(path.join(directory, "font.txt"), "font license\n");
+    fs.writeFileSync(path.join(directory, "probe.ts"), "export const probe = 1;\n");
+  }
   const fixtureEnvironment = Object.fromEntries(
     Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")),
   );
@@ -278,6 +286,11 @@ test("task inputs preserve required invalidation and unrelated cache hashes", (c
     }
   }
   const cases = [
+    ...apps.flatMap((app) => [
+      [`apps/${app}/src/app/globals.css`, ids([app], ["test", "build"])],
+      [`apps/${app}/public/licenses/font.txt`, ids([app], ["test", "build"])],
+      [`apps/${app}/public/licenses/probe.ts`, ids([app], ["type-check", "lint", "test", "build"])],
+    ]),
     ["package.json", []],
     ["tsconfig.config.json", []],
     ["oxlint.config.ts", []],

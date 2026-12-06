@@ -284,6 +284,10 @@ test("실제 Git의 삭제·신규 파일과 hook 환경을 처리하며 기준 
       join(root, "scripts/verify-local.mjs"),
       readFileSync(new URL("../../scripts/verify-local.mjs", import.meta.url)),
     );
+    writeFileSync(
+      join(root, "scripts/local-verification-cache.mjs"),
+      readFileSync(new URL("../../scripts/local-verification-cache.mjs", import.meta.url)),
+    );
     git("add", ".");
     git(
       "-c",

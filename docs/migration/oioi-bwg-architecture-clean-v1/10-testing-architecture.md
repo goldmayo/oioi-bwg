@@ -1,10 +1,10 @@
 ---
 title: "Testing Architecture"
 document_id: "10"
-version: "1.30"
+version: "1.31"
 status: "active"
 authority: "architecture"
-updated_at: "2026-11-23"
+updated_at: "2026-12-07"
 depends_on:
   - "01"
   - "02"
@@ -24,7 +24,7 @@ tags:
   - "testing"
 ---
 
-# oioi-bwg Testing Architecture v1.30
+# oioi-bwg Testing Architecture v1.31
 
 ## 1. 목적
 
@@ -345,6 +345,17 @@ fixture가 반복될 때 작은 builder를 사용할 수 있다.
 ---
 
 ## 17. CI Gate
+
+2026-12-07 사용자 결정으로 최종 로컬 검증의 소유자는 pre-push의 `pnpm verify --reuse`다.
+개발 중 필요한 검사 외에 수동 검증 묶음 → commit → push마다 동일한 전체 로컬 명령을 반복하지 않는다.
+`pnpm verify`는 worktree Git 디렉터리에 입력 digest와 성공 여부만 저장하고 같은 worktree의 세션과 hook이 공유한다.
+기준 merge-base/ref, 검사 명령, 전체 tracked/미추적 비무시 파일과 로컬 환경 파일, 환경·Node/pnpm·설치 메타데이터가
+같을 때만 성공을 재사용한다. 커밋 ID 자체는 키가 아니며 pre-commit이 내용을 수정하면 재검사한다.
+실패·손상·입력 확인 불가에는 재사용하지 않고, 검사 중 입력이 바뀌면 성공 기록을 남기지 않고 중단한다.
+동시 로컬 실행은 worktree 잠금으로 직렬화한다. `--force`는 영향 범위를 유지한 강제 재현이며 `--dry-run`은 기록을 바꾸지 않는다.
+CI는 로컬 성공 기록을 읽거나 쓰지 않고 기존 필수 검증을 실행한다.
+앱 type-check/lint의 Turbo 입력에서 CSS·public 정적 자산·Markdown만 제외한다. 소스·설정·의존성 입력과
+build/test/transit의 정적 자산 입력은 유지한다. 최종 작업은 최초부터 Ready PR로 생성해 불필요한 Draft→Ready CI를 피한다.
 
 2026-11-02 사용자 결정으로 로컬 반복 검증과 통합 CI를 분리한다.
 
