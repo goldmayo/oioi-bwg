@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -11,6 +11,15 @@ interface Photo {
   alt: string;
   position: string;
 }
+const motionQuery = "(prefers-reduced-motion: reduce)";
+function subscribeToMotion(change: () => void) {
+  const media = window.matchMedia(motionQuery);
+  media.addEventListener("change", change);
+  return () => media.removeEventListener("change", change);
+}
+const prefersReducedMotion = () => window.matchMedia(motionQuery).matches;
+const serverReducedMotion = () => true;
+
 const slogans = [
   ["바위게야,", "오늘은 응원을 하자"],
   ["응원은 자유롭게,", "같이 하면 더 즐겁게"],
@@ -25,20 +34,31 @@ export function HomePhotoCarousel({
 }) {
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(autoPlay);
-  const [interacting, setInteracting] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [resumeRequested, setResumeRequested] = useState(false);
+  const reduced = useSyncExternalStore(
+    subscribeToMotion,
+    prefersReducedMotion,
+    serverReducedMotion,
+  );
+  const rotating = playing && !reduced;
   const gesture = useRef<{ x: number; y: number; id: number } | null>(null);
   useEffect(() => {
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-    if (!playing || interacting || reduced.matches || photos.length < 2) return;
+    if (!rotating || (!resumeRequested && (hovered || focused)) || photos.length < 2) return;
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible")
         setIndex((previous) => (previous + 1) % photos.length);
     }, 6000);
     return () => window.clearInterval(timer);
-  }, [playing, interacting, photos.length]);
+  }, [rotating, resumeRequested, hovered, focused, photos.length]);
   if (!photos.length) return null;
-  const move = (direction: number) =>
-    setIndex((previous) => (previous + direction + photos.length) % photos.length);
+  const select = (next: number) => {
+    setIndex(next);
+    setPlaying(false);
+    setResumeRequested(false);
+  };
+  const move = (direction: number) => select((index + direction + photos.length) % photos.length);
   const slogan = slogans[index % 2];
 
   return (
@@ -46,16 +66,28 @@ export function HomePhotoCarousel({
       <section
         aria-label="공연 사진"
         aria-roledescription="캐러셀"
-        onMouseEnter={() => setInteracting(true)}
-        onMouseLeave={() => setInteracting(false)}
-        onFocusCapture={() => setInteracting(true)}
+        onMouseEnter={() => {
+          setHovered(true);
+          setResumeRequested(false);
+        }}
+        onMouseLeave={() => setHovered(false)}
+        onFocusCapture={() => {
+          setFocused(true);
+          setResumeRequested(false);
+        }}
         onBlurCapture={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) setInteracting(false);
+          if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
         }}
         className="home-hero relative isolate aspect-[2/1] w-full touch-pan-y overflow-hidden bg-black text-white md:aspect-auto md:min-h-[430px] md:rounded-2xl"
         onPointerDown={(event) => {
-          if (event.isPrimary && event.button === 0)
-            gesture.current = { x: event.clientX, y: event.clientY, id: event.pointerId };
+          if (
+            !event.isPrimary ||
+            event.button !== 0 ||
+            (event.target as Element).closest("a, button")
+          )
+            return;
+          gesture.current = { x: event.clientX, y: event.clientY, id: event.pointerId };
+          event.currentTarget.setPointerCapture(event.pointerId);
         }}
         onPointerCancel={() => {
           gesture.current = null;
@@ -122,7 +154,7 @@ export function HomePhotoCarousel({
                 type="button"
                 aria-label={`${photoIndex + 1}번 사진: ${photo.name}`}
                 aria-pressed={index === photoIndex}
-                onClick={() => setIndex(photoIndex)}
+                onClick={() => select(photoIndex)}
                 className="flex size-6 items-center justify-center rounded-full min-[360px]:size-7"
               >
                 <span
@@ -143,11 +175,21 @@ export function HomePhotoCarousel({
             {autoPlay && (
               <button
                 type="button"
-                aria-label={playing ? "사진 자동 전환 일시 정지" : "사진 자동 전환 재생"}
-                onClick={() => setPlaying(!playing)}
-                className="flex size-9 items-center justify-center rounded-full hover:bg-white/15"
+                aria-label={
+                  reduced
+                    ? "모션 감소 설정으로 사진 자동 전환 꺼짐"
+                    : playing
+                      ? "사진 자동 전환 일시 정지"
+                      : "사진 자동 전환 재생"
+                }
+                disabled={reduced}
+                onClick={() => {
+                  setPlaying(!playing);
+                  setResumeRequested(!playing);
+                }}
+                className="flex size-9 items-center justify-center rounded-full hover:bg-white/15 disabled:opacity-50"
               >
-                {playing ? <Pause className="size-4" /> : <Play className="size-4" />}
+                {rotating ? <Pause className="size-4" /> : <Play className="size-4" />}
               </button>
             )}
             <button
@@ -160,7 +202,7 @@ export function HomePhotoCarousel({
             </button>
           </div>
         </div>
-        <span className="sr-only" aria-live={playing ? "off" : "polite"}>
+        <span className="sr-only" aria-live={rotating ? "off" : "polite"}>
           {index + 1} / {photos.length}, {photos[index].name}
         </span>
       </section>

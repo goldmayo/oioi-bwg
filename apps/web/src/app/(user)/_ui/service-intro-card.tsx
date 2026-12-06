@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Pause, Play } from "lucide-react";
 import Link from "next/link";
 
+import { Button } from "@/shared/ui/button";
+
 import { serviceIntroSlides } from "../_config/service-intro-slides";
 
 const motionQuery = "(prefers-reduced-motion: reduce)";
@@ -21,6 +23,8 @@ export function ServiceIntroCard() {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const [inView, setInView] = useState(false);
+  const [resumeRequested, setResumeRequested] = useState(false);
+  const gesture = useRef<{ x: number; y: number; id: number } | null>(null);
   const card = useRef<HTMLElement>(null);
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const reduced = useSyncExternalStore(
@@ -42,7 +46,7 @@ export function ServiceIntroCard() {
   }, []);
 
   useEffect(() => {
-    if (!autoPlay || hovered || focused || !inView) return;
+    if (!autoPlay || (!resumeRequested && (hovered || focused)) || !inView) return;
     let timer: ReturnType<typeof setInterval> | undefined;
     const restart = () => {
       clearInterval(timer);
@@ -59,10 +63,11 @@ export function ServiceIntroCard() {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", restart);
     };
-  }, [autoPlay, hovered, focused, inView]);
+  }, [autoPlay, hovered, focused, inView, resumeRequested]);
 
   const select = (next: number) => {
     setPlaying(false);
+    setResumeRequested(false);
     setIndex(next);
   };
 
@@ -71,10 +76,39 @@ export function ServiceIntroCard() {
       ref={card}
       aria-label="서비스 소개"
       aria-roledescription="캐러셀"
-      className="bg-intro-surface text-intro-foreground flex flex-col rounded-xl p-6 md:p-7"
-      onMouseEnter={() => setHovered(true)}
+      className="bg-intro-surface text-intro-foreground flex touch-pan-y flex-col rounded-xl p-6 md:p-7"
+      onMouseEnter={() => {
+        setHovered(true);
+        setResumeRequested(false);
+      }}
       onMouseLeave={() => setHovered(false)}
-      onFocusCapture={() => setFocused(true)}
+      onFocusCapture={() => {
+        setFocused(true);
+        setResumeRequested(false);
+      }}
+      onPointerDown={(event) => {
+        if (
+          !event.isPrimary ||
+          event.button !== 0 ||
+          (event.target as Element).closest("a, button")
+        )
+          return;
+        gesture.current = { x: event.clientX, y: event.clientY, id: event.pointerId };
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }}
+      onPointerCancel={() => {
+        gesture.current = null;
+      }}
+      onPointerUp={(event) => {
+        const start = gesture.current;
+        gesture.current = null;
+        if (!start || start.id !== event.pointerId) return;
+        const dx = event.clientX - start.x;
+        const dy = event.clientY - start.y;
+        if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+          select((index + (dx < 0 ? 1 : 3)) % serviceIntroSlides.length);
+        }
+      }}
       onBlurCapture={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
       }}
@@ -98,12 +132,13 @@ export function ServiceIntroCard() {
           </div>
         ))}
       </div>
-      <Link
-        href="/chants"
-        className="text-intro-link mt-4 inline-flex min-h-10 items-center gap-2 self-start text-sm font-medium"
+      <Button
+        asChild
+        variant="link"
+        className="text-intro-link focus-visible:ring-intro-link/40 mt-4 min-h-11 self-start px-0 font-semibold underline decoration-1 underline-offset-4 hover:decoration-2 active:opacity-70"
       >
-        응원법 살펴보기
-      </Link>
+        <Link href="/chants">응원법 살펴보기</Link>
+      </Button>
       <div className="mt-auto flex items-center justify-between pt-4">
         <div
           role="group"
@@ -150,7 +185,10 @@ export function ServiceIntroCard() {
                 : "소개 자동 전환 재생"
           }
           disabled={reduced}
-          onClick={() => setPlaying((current) => !current)}
+          onClick={() => {
+            setPlaying(!playing);
+            setResumeRequested(!playing);
+          }}
           className="text-intro-link focus-visible:outline-intro-link flex size-11 items-center justify-center rounded-full disabled:opacity-50 md:size-9"
         >
           {autoPlay ? (

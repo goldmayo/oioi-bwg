@@ -11,10 +11,7 @@ interface AlbumCardProps {
   album: Album;
 }
 
-/**
- * 앨범 그리드 아이템 컴포넌트
- * (향후 리스트 형태 등 디자인 교체 시 이 컴포넌트만 변경하면 됩니다)
- */
+/** 홈 앨범 선반과 전체 보기에서 사용하는 앨범 링크. */
 export function AlbumCard({ album }: AlbumCardProps) {
   return (
     <Link
@@ -29,7 +26,7 @@ export function AlbumCard({ album }: AlbumCardProps) {
           src={album.imgUrl}
           alt={album.name}
           fill
-          sizes="(max-width: 767px) 50vw, (max-width: 1279px) 33vw, 16vw"
+          sizes="(max-width: 767px) 50vw, 208px"
           className="object-cover"
         />
       </div>

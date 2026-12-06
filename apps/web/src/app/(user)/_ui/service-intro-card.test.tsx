@@ -13,6 +13,22 @@ let pageVisible = true;
 let intersect: (visible: boolean) => void;
 beforeEach(() => {
   vi.useFakeTimers();
+  vi.stubGlobal(
+    "PointerEvent",
+    class extends MouseEvent {
+      pointerId: number;
+      pointerType: string;
+      isPrimary: boolean;
+      constructor(type: string, init: PointerEventInit = {}) {
+        super(type, init);
+        this.pointerId = init.pointerId ?? 1;
+        this.pointerType = init.pointerType ?? "touch";
+        this.isPrimary = init.isPrimary ?? true;
+      }
+    },
+  );
+  HTMLElement.prototype.setPointerCapture = vi.fn();
+
   reduced = false;
   pageVisible = true;
   vi.stubGlobal("matchMedia", () => ({
@@ -131,4 +147,31 @@ it("모션 감소 설정에서는 자동 순환하지 않고 점 선택을 사�
   fireEvent.click(screen.getByRole("button", { name: "E · 불꽃놀이" }));
   advance();
   selected("E · 불꽃놀이");
+});
+
+it("재생을 누르면 버튼에 초점과 마우스가 남아 있어도 다시 순환한다", () => {
+  render(<ServiceIntroCard />);
+  const card = screen.getByRole("complementary", { name: "서비스 소개" });
+  fireEvent.mouseEnter(card);
+  fireEvent.click(screen.getByRole("button", { name: "W · 가짜 아이돌" }));
+  const play = screen.getByRole("button", { name: "소개 자동 전환 재생" });
+  fireEvent.focus(play);
+  fireEvent.click(play);
+  advance();
+  selected("E · 불꽃놀이");
+});
+
+it("본문의 가로 스와이프만 문구를 바꾸고 세로 스크롤과 CTA 탭은 유지한다", () => {
+  render(<ServiceIntroCard />);
+  const card = screen.getByRole("complementary", { name: "서비스 소개" });
+  fireEvent.pointerDown(card, { clientX: 250, clientY: 100 });
+  fireEvent.pointerUp(card, { clientX: 245, clientY: 220 });
+  selected("Q · 고민중독");
+  fireEvent.pointerDown(card, { clientX: 250, clientY: 100 });
+  fireEvent.pointerUp(card, { clientX: 100, clientY: 110 });
+  selected("W · 가짜 아이돌");
+  const cta = screen.getByRole("link", { name: "응원법 살펴보기" });
+  fireEvent.pointerDown(cta, { clientX: 250, clientY: 100 });
+  fireEvent.pointerUp(cta, { clientX: 100, clientY: 110 });
+  selected("W · 가짜 아이돌");
 });
