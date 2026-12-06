@@ -50,17 +50,31 @@ it("사진 선택 뒤 재생을 명시하면 호버와 초점 중에도 자동 �
     "true",
   );
 });
-it("모션 감소 상태를 정확히 표시하고 수동 사진 선택은 유지한다", () => {
+it("모션 감소에서는 자동 전환을 멈추고 명시한 재생과 정지는 허용한다", () => {
   reduced = true;
   render(<HomePhotoCarousel photos={photos} autoPlay />);
-  expect(
-    screen.getByRole("button", { name: "모션 감소 설정으로 사진 자동 전환 꺼짐" }),
-  ).toBeDisabled();
+  expect(screen.getByRole("button", { name: "사진 자동 전환 재생" })).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "3번 사진: 셋" }));
   act(() => {
     vi.advanceTimersByTime(12000);
   });
   expect(screen.getByRole("button", { name: "3번 사진: 셋" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "사진 자동 전환 재생" }));
+  act(() => {
+    vi.advanceTimersByTime(6000);
+  });
+  expect(screen.getByRole("button", { name: "1번 사진: 하나" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "사진 자동 전환 일시 정지" }));
+  act(() => {
+    vi.advanceTimersByTime(12000);
+  });
+  expect(screen.getByRole("button", { name: "1번 사진: 하나" })).toHaveAttribute(
     "aria-pressed",
     "true",
   );

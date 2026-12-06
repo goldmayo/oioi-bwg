@@ -12,13 +12,22 @@ export function Footer() {
           aria-label="서비스 안내"
           className="text-muted-foreground flex flex-wrap items-center justify-center gap-x-5 text-xs md:justify-end"
         >
-          <Link href="/more/policy" className="inline-flex min-h-10 items-center hover:underline">
+          <Link
+            href="/more/policy"
+            className="inline-flex min-h-11 items-center hover:underline active:underline md:min-h-10"
+          >
             안내 및 약관
           </Link>
-          <Link href="/more/report" className="inline-flex min-h-10 items-center hover:underline">
+          <Link
+            href="/more/report"
+            className="inline-flex min-h-11 items-center hover:underline active:underline md:min-h-10"
+          >
             제보하기
           </Link>
-          <Link href="/more/updates" className="inline-flex min-h-10 items-center hover:underline">
+          <Link
+            href="/more/updates"
+            className="inline-flex min-h-11 items-center hover:underline active:underline md:min-h-10"
+          >
             업데이트 내역
           </Link>
         </nav>

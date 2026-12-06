@@ -119,7 +119,7 @@ it("보이는 카드만 자동 순환하고 읽는 동안과 숨겨진 페이지
   fireEvent.blur(cta, { relatedTarget: document.body });
   advance();
   selected("R · 별의 하모니");
-  fireEvent.click(screen.getByRole("button", { name: "소개 자동 전환 일시 정지" }));
+  fireEvent.click(screen.getByRole("button", { name: "소개 문구 자동 넘김" }));
   advance();
   selected("R · 별의 하모니");
 });
@@ -133,17 +133,28 @@ it("키보드 선택은 초점을 옮기고 자동 전환을 명시적으로 멈
   selected("R · 별의 하모니");
   fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
   selected("Q · 고민중독");
-  expect(screen.getByRole("button", { name: "소개 자동 전환 재생" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "소개 문구 자동 넘김" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
 });
 
-it("모션 감소 설정에서는 자동 순환하지 않고 점 선택을 사용할 수 있다", () => {
+it("모션 감소에서는 자동 시작하지 않고 직접 누르면 넘김과 정지가 동작한다", () => {
   reduced = true;
   render(<ServiceIntroCard />);
-  expect(
-    screen.getByRole("button", { name: "모션 감소 설정으로 소개 자동 전환 꺼짐" }),
-  ).toBeDisabled();
+  const toggle = screen.getByRole("button", { name: "소개 문구 자동 넘김" });
+  expect(toggle).toBeEnabled();
+  expect(toggle).toHaveAttribute("aria-pressed", "false");
   advance();
   selected("Q · 고민중독");
+  fireEvent.focus(toggle);
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute("aria-pressed", "true");
+  advance();
+  selected("W · 가짜 아이돌");
+  fireEvent.click(toggle);
+  advance();
+  selected("W · 가짜 아이돌");
   fireEvent.click(screen.getByRole("button", { name: "E · 불꽃놀이" }));
   advance();
   selected("E · 불꽃놀이");
@@ -154,7 +165,7 @@ it("재생을 누르면 버튼에 초점과 마우스가 남아 있어도 다시
   const card = screen.getByRole("complementary", { name: "서비스 소개" });
   fireEvent.mouseEnter(card);
   fireEvent.click(screen.getByRole("button", { name: "W · 가짜 아이돌" }));
-  const play = screen.getByRole("button", { name: "소개 자동 전환 재생" });
+  const play = screen.getByRole("button", { name: "소개 문구 자동 넘김" });
   fireEvent.focus(play);
   fireEvent.click(play);
   advance();

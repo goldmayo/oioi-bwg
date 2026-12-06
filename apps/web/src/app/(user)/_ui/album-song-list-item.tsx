@@ -27,7 +27,7 @@ export function AlbumSongListItem({ song, idx, albumName, className }: AlbumSong
       prefetch={false}
       onClick={() => analytics.trackSongClick(song.title, albumName)}
       className={cn(
-        "hover:bg-accent flex min-h-[82px] items-center gap-4 rounded-lg px-2 py-4 md:gap-5",
+        "hover:bg-accent active:bg-accent focus-visible:outline-ring flex min-h-[82px] items-center gap-4 rounded-lg px-2 py-4 focus-visible:outline-2 focus-visible:outline-offset-2 md:gap-5",
         className,
       )}
     >

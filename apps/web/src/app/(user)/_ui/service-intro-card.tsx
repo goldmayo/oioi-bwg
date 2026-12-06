@@ -19,7 +19,7 @@ const serverReducedMotion = () => true;
 
 export function ServiceIntroCard() {
   const [index, setIndex] = useState(0);
-  const [playing, setPlaying] = useState(true);
+  const [playback, setPlayback] = useState<"auto" | "playing" | "paused">("auto");
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const [inView, setInView] = useState(false);
@@ -32,7 +32,7 @@ export function ServiceIntroCard() {
     prefersReducedMotion,
     serverReducedMotion,
   );
-  const autoPlay = playing && !reduced;
+  const autoPlay = playback === "playing" || (playback === "auto" && !reduced);
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -66,7 +66,7 @@ export function ServiceIntroCard() {
   }, [autoPlay, hovered, focused, inView, resumeRequested]);
 
   const select = (next: number) => {
-    setPlaying(false);
+    setPlayback("paused");
     setResumeRequested(false);
     setIndex(next);
   };
@@ -139,7 +139,7 @@ export function ServiceIntroCard() {
       >
         <Link href="/chants">응원법 살펴보기</Link>
       </Button>
-      <div className="mt-auto flex items-center justify-between pt-4">
+      <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-4">
         <div
           role="group"
           aria-label="QWER 소개 문구 선택"
@@ -175,28 +175,26 @@ export function ServiceIntroCard() {
             </button>
           ))}
         </div>
-        <button
+        <Button
           type="button"
-          aria-label={
-            reduced
-              ? "모션 감소 설정으로 소개 자동 전환 꺼짐"
-              : playing
-                ? "소개 자동 전환 일시 정지"
-                : "소개 자동 전환 재생"
-          }
-          disabled={reduced}
+          variant="ghost"
+          size="sm"
+          aria-label="소개 문구 자동 넘김"
+          aria-pressed={autoPlay}
+          title={autoPlay ? "자동 넘김을 멈춰요" : "문구를 8초마다 넘겨요"}
           onClick={() => {
-            setPlaying(!playing);
-            setResumeRequested(!playing);
+            setPlayback(autoPlay ? "paused" : "playing");
+            setResumeRequested(!autoPlay);
           }}
-          className="text-intro-link focus-visible:outline-intro-link flex size-11 items-center justify-center rounded-full disabled:opacity-50 md:size-9"
+          className="text-intro-link hover:bg-intro-link/10 hover:text-intro-link active:bg-intro-link/10 focus-visible:ring-intro-link/40 dark:hover:bg-intro-link/10 dark:hover:text-intro-link aria-pressed:bg-intro-link/10 ml-auto min-h-11 gap-1.5 px-2.5"
         >
           {autoPlay ? (
-            <Pause aria-hidden="true" className="size-4" />
+            <Pause aria-hidden="true" className="size-3.5" />
           ) : (
-            <Play aria-hidden="true" className="size-4" />
+            <Play aria-hidden="true" className="size-3.5" />
           )}
-        </button>
+          자동 넘김
+        </Button>
       </div>
     </aside>
   );

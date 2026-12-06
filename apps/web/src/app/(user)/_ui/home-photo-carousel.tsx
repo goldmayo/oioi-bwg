@@ -5,6 +5,8 @@ import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 
+import { Button } from "@/shared/ui/button";
+
 interface Photo {
   src: string;
   name: string;
@@ -33,7 +35,7 @@ export function HomePhotoCarousel({
   autoPlay?: boolean;
 }) {
   const [index, setIndex] = useState(0);
-  const [playing, setPlaying] = useState(autoPlay);
+  const [playback, setPlayback] = useState<"auto" | "playing" | "paused">("auto");
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const [resumeRequested, setResumeRequested] = useState(false);
@@ -42,7 +44,7 @@ export function HomePhotoCarousel({
     prefersReducedMotion,
     serverReducedMotion,
   );
-  const rotating = playing && !reduced;
+  const rotating = playback === "playing" || (playback === "auto" && autoPlay && !reduced);
   const gesture = useRef<{ x: number; y: number; id: number } | null>(null);
   useEffect(() => {
     if (!rotating || (!resumeRequested && (hovered || focused)) || photos.length < 2) return;
@@ -55,7 +57,7 @@ export function HomePhotoCarousel({
   if (!photos.length) return null;
   const select = (next: number) => {
     setIndex(next);
-    setPlaying(false);
+    setPlayback("paused");
     setResumeRequested(false);
   };
   const move = (direction: number) => select((index + direction + photos.length) % photos.length);
@@ -155,7 +157,7 @@ export function HomePhotoCarousel({
                 aria-label={`${photoIndex + 1}번 사진: ${photo.name}`}
                 aria-pressed={index === photoIndex}
                 onClick={() => select(photoIndex)}
-                className="flex size-6 items-center justify-center rounded-full min-[360px]:size-7"
+                className="flex h-11 w-6 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white active:bg-white/20 min-[360px]:w-7"
               >
                 <span
                   className={`h-1.5 rounded-full transition-all motion-reduce:transition-none ${index === photoIndex ? "w-5 bg-white" : "w-1.5 bg-white/45"}`}
@@ -164,42 +166,42 @@ export function HomePhotoCarousel({
             ))}
           </div>
           <div className="flex items-center">
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon"
               aria-label="이전 사진"
               onClick={() => move(-1)}
-              className="hidden size-9 items-center justify-center rounded-full hover:bg-white/15 md:flex"
+              className="hidden size-11 rounded-full text-white hover:bg-white/15 hover:text-white active:bg-white/20 md:flex dark:hover:bg-white/15 dark:hover:text-white"
             >
               <ChevronLeft className="size-4" />
-            </button>
+            </Button>
             {autoPlay && (
-              <button
+              <Button
                 type="button"
-                aria-label={
-                  reduced
-                    ? "모션 감소 설정으로 사진 자동 전환 꺼짐"
-                    : playing
-                      ? "사진 자동 전환 일시 정지"
-                      : "사진 자동 전환 재생"
-                }
-                disabled={reduced}
+                variant="ghost"
+                size="icon"
+                aria-label={rotating ? "사진 자동 전환 일시 정지" : "사진 자동 전환 재생"}
+                aria-pressed={rotating}
                 onClick={() => {
-                  setPlaying(!playing);
-                  setResumeRequested(!playing);
+                  setPlayback(rotating ? "paused" : "playing");
+                  setResumeRequested(!rotating);
                 }}
-                className="flex size-9 items-center justify-center rounded-full hover:bg-white/15 disabled:opacity-50"
+                className="size-11 rounded-full text-white hover:bg-white/15 hover:text-white active:bg-white/20 dark:hover:bg-white/15 dark:hover:text-white"
               >
                 {rotating ? <Pause className="size-4" /> : <Play className="size-4" />}
-              </button>
+              </Button>
             )}
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon"
               aria-label="다음 사진"
               onClick={() => move(1)}
-              className="hidden size-9 items-center justify-center rounded-full hover:bg-white/15 md:flex"
+              className="hidden size-11 rounded-full text-white hover:bg-white/15 hover:text-white active:bg-white/20 md:flex dark:hover:bg-white/15 dark:hover:text-white"
             >
               <ChevronRight className="size-4" />
-            </button>
+            </Button>
           </div>
         </div>
         <span className="sr-only" aria-live={rotating ? "off" : "polite"}>

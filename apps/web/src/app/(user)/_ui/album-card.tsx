@@ -19,7 +19,7 @@ export function AlbumCard({ album }: AlbumCardProps) {
       scroll={false}
       prefetch={false}
       onClick={() => analytics.trackAlbumClick(album.name, album.imageSlug)}
-      className="focus-visible:outline-ring block min-w-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4"
+      className="focus-visible:outline-ring block min-w-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 active:[&_img]:opacity-80"
     >
       <div className="relative aspect-square w-full overflow-hidden rounded-lg">
         <Image
