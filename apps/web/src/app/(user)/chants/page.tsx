@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { listVisibleAlbumsWithSongs } from "@oioi-bwg/server/services/album-service";
+import { NuqsAdapter } from "nuqs/adapters/next/app";
 
 import { AlbumListSkeleton } from "@/entities/album";
 
@@ -28,7 +29,11 @@ async function ChantsDataWrapper() {
     })),
   );
 
-  return <FilteredChantList initialSongs={allSongs} />;
+  return (
+    <NuqsAdapter>
+      <FilteredChantList initialSongs={allSongs} />
+    </NuqsAdapter>
+  );
 }
 
 export const metadata = constructMetadata({
@@ -43,7 +48,6 @@ export default function ChantsPage() {
       {/* 헤더 */}
       <header className="mb-5">
         <h1 className="text-foreground text-2xl font-bold tracking-tight md:text-3xl">응원법</h1>
-        <p className="text-muted-foreground mt-2 text-sm">함께 외칠 곡을 찾아보세요.</p>
       </header>
 
       <Suspense fallback={<AlbumListSkeleton />}>
