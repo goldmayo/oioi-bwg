@@ -95,6 +95,8 @@
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.269 0 0);
   --muted-foreground: #b2b7bf;
+  --scrollbar-thumb: color-mix(in srgb, var(--muted-foreground) 60%, var(--background));
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--muted-foreground) 80%, var(--background));
   --accent: oklch(0.269 0 0);
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
@@ -148,19 +150,45 @@
 @layer base {
   * {
     @apply border-border outline-ring/50;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+    scrollbar-width: thin;
   }
-  /* 1. 전역 스크롤바 스타일 적용 (custom-scrollbar 내용 이동) */
+  @supports selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-color: auto;
+      scrollbar-width: auto;
+    }
+  }
+
+  /* 스크롤 영역의 트랙은 투명하게, 손잡이는 중립색으로 표시한다. */
   ::-webkit-scrollbar {
-    width: 5px;
+    width: 8px;
+    height: 8px;
   }
   ::-webkit-scrollbar-track {
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    @apply bg-muted-foreground/20 rounded-full transition-colors;
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background-color: var(--scrollbar-thumb);
+    background-clip: padding-box;
   }
   ::-webkit-scrollbar-thumb:hover {
-    @apply bg-muted-foreground/40;
+    background-color: var(--scrollbar-thumb-hover);
+  }
+
+  ::-webkit-scrollbar-button {
+    display: none;
+  }
+
+  @media (forced-colors: active) {
+    * {
+      scrollbar-color: auto;
+    }
+    ::-webkit-scrollbar-thumb {
+      background-color: CanvasText;
+    }
   }
 
   /* 2. html 태그에 전역 설정 적용 (ios-touch 내용 포함) */
@@ -203,16 +231,20 @@
 /* 커스텀 스크롤바 스타일 (iOS 및 최신 브라우저 대응) */
 @layer utilities {
   .custom-scrollbar::-webkit-scrollbar {
-    width: 5px;
+    width: 8px;
+    height: 8px;
   }
   .custom-scrollbar::-webkit-scrollbar-track {
     background: transparent;
   }
   .custom-scrollbar::-webkit-scrollbar-thumb {
-    @apply bg-muted-foreground/20 rounded-full transition-colors;
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background-color: var(--scrollbar-thumb);
+    background-clip: padding-box;
   }
   .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-    @apply bg-muted-foreground/40;
+    background-color: var(--scrollbar-thumb-hover);
   }
 
   /* iOS 특유의 관성 스크롤 및 스크롤바 숨기기 옵션 */

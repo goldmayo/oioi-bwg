@@ -54,7 +54,7 @@ export default async function SongDetailPage({ params }: SongPageProps) {
   }
 
   return (
-    <div className="bg-background mx-auto w-full max-w-[1168px] md:px-9">
+    <div className="bg-background mx-auto w-full max-w-[1360px] md:px-9">
       <NuqsAdapter>
         <LyricsViewerClient
           song={{

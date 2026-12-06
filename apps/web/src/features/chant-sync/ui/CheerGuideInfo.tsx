@@ -42,7 +42,7 @@ export function CheerGuideInfo({
     <div className="px-4 py-2.5 md:px-5 md:py-4">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <h1 className="text-xl leading-tight font-bold tracking-tight text-balance wrap-anywhere md:text-2xl">
+          <h1 className="text-xl leading-tight font-bold tracking-tight text-balance wrap-anywhere md:text-2xl lg:text-[28px]">
             {title}
           </h1>
           <div className="mt-1 flex min-h-5 flex-wrap items-center gap-x-3 text-[13px]">

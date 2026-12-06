@@ -1,18 +1,25 @@
+"use client";
+
 import Link from "next/link";
+import { usePathname } from "next/navigation";
+
+import { cn } from "@/shared/lib/utils";
 
 import { BrandLogo } from "./BrandLogo";
 import { HeaderSearchLink } from "./HeaderSearchLink";
 import { NavLinks } from "./NavLinks";
 
-/**
- * 전역 상단 네비게이션 (서버 컴포넌트)
- * 페이지 렌더링 최적화를 위해 CSS와 레이아웃은 서버에서 그리고,
- * 라우팅 상태(활성화 색상)만 NavLinks 클라이언트 컴포넌트가 담당합니다.
- */
+/** 곡 상세에서는 재생 화면과 같은 넓은 정렬선을 사용한다. */
 export function GlobalNav() {
+  const isSongDetail = usePathname().startsWith("/songs/");
   return (
     <header className="bg-card fixed inset-x-0 top-0 z-40 hidden border-b md:block">
-      <div className="mx-auto flex h-[72px] max-w-[1168px] items-center gap-9 px-9">
+      <div
+        className={cn(
+          "mx-auto flex h-[72px] max-w-[1168px] items-center gap-9 px-9",
+          isSongDetail && "max-w-[1360px]",
+        )}
+      >
         {/* 로고 영역 (왼쪽) */}
         <Link href="/" className="shrink-0">
           <BrandLogo />

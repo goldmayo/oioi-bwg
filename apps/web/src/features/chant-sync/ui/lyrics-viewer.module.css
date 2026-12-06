@@ -4,8 +4,8 @@
 
 .lyrics {
   --lyrics-bottom-space: 68px;
-  scrollbar-color: var(--muted-foreground) transparent;
-  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+  overscroll-behavior-y: contain;
 }
 
 @media (min-width: 48rem) {
@@ -15,6 +15,19 @@
 
   .lyrics {
     --lyrics-bottom-space: 0px;
+  }
+}
+
+@media (min-width: 64rem) {
+  .media {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: min(8svh, 5rem);
+  }
+
+  .mediaContent {
+    flex-shrink: 0;
+    margin-block: auto;
   }
 }
 

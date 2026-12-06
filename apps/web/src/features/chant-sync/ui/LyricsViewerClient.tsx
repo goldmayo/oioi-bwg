@@ -184,27 +184,32 @@ export function LyricsViewerClient({ song, album }: LyricsViewerClientProps) {
     >
       <section
         aria-label="영상과 곡 정보"
-        className="border-border w-full shrink-0 border-b lg:h-full lg:w-2/5 lg:max-w-[560px] lg:overflow-y-auto lg:border-r lg:border-b-0"
+        className={cn(
+          "border-border w-full shrink-0 border-b lg:h-full lg:w-[48%] lg:overflow-y-auto lg:border-b-0",
+          styles.media,
+        )}
       >
-        <div className="aspect-video max-h-[28svh] w-full bg-black lg:max-h-none">
-          <YouTubePlayer
-            key={song.youtubeId}
-            videoId={song.youtubeId}
-            posterUrl={album?.imgUrl}
-            onTimeUpdate={handleTimeUpdate}
-            onPlayerReady={setPlayer}
-            className="aspect-auto h-full border-0"
+        <div className={styles.mediaContent}>
+          <div className="aspect-video max-h-[28svh] w-full bg-black lg:max-h-none">
+            <YouTubePlayer
+              key={song.youtubeId}
+              videoId={song.youtubeId}
+              posterUrl={album?.imgUrl}
+              onTimeUpdate={handleTimeUpdate}
+              onPlayerReady={setPlayer}
+              className="aspect-auto h-full border-0"
+            />
+          </div>
+          <CheerGuideInfo
+            title={song.title}
+            album={album}
+            guides={song.cheerGuides ?? []}
+            selected={selectedGuide ?? undefined}
+            onSelect={handleGuideChange}
+            onShare={handleShare}
+            isSharing={isSharing}
           />
         </div>
-        <CheerGuideInfo
-          title={song.title}
-          album={album}
-          guides={song.cheerGuides ?? []}
-          selected={selectedGuide ?? undefined}
-          onSelect={handleGuideChange}
-          onShare={handleShare}
-          isSharing={isSharing}
-        />
       </section>
 
       {/* 가사 스크롤 영역 */}
@@ -220,7 +225,7 @@ export function LyricsViewerClient({ song, album }: LyricsViewerClientProps) {
       >
         <div className="mx-auto max-w-3xl pt-4 lg:pt-12">
           {/* 가사 목록 */}
-          <div className="space-y-0.5 text-left text-xl leading-relaxed md:text-2xl lg:space-y-2 lg:text-center lg:text-[28px] xl:text-3xl">
+          <div className="space-y-0.5 text-left text-xl leading-relaxed md:text-2xl lg:space-y-2 lg:text-center lg:text-[26px] xl:text-3xl">
             {lyrics.map((line, index) => (
               <LyricLineItem
                 key={index}
