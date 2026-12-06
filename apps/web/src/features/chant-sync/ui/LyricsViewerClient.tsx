@@ -178,15 +178,15 @@ export function LyricsViewerClient({ song, album }: LyricsViewerClientProps) {
   return (
     <div
       className={cn(
-        "dark bg-background text-foreground flex flex-col overflow-x-hidden overflow-y-auto md:flex-row md:overflow-hidden",
+        "dark bg-background text-foreground flex flex-col overflow-hidden lg:flex-row",
         styles.viewer,
       )}
     >
       <section
         aria-label="영상과 곡 정보"
-        className="border-border w-full shrink-0 border-b md:h-full md:w-2/5 md:overflow-y-auto md:border-r md:border-b-0"
+        className="border-border w-full shrink-0 border-b lg:h-full lg:w-2/5 lg:max-w-[560px] lg:overflow-y-auto lg:border-r lg:border-b-0"
       >
-        <div className="aspect-[4/3] max-h-[32svh] w-full bg-black md:aspect-[5/4] md:max-h-none">
+        <div className="aspect-video max-h-[28svh] w-full bg-black lg:max-h-none">
           <YouTubePlayer
             key={song.youtubeId}
             videoId={song.youtubeId}
@@ -214,13 +214,13 @@ export function LyricsViewerClient({ song, album }: LyricsViewerClientProps) {
         aria-label="응원법 가사"
         tabIndex={0}
         className={cn(
-          "focus-visible:outline-qwer-w min-h-48 flex-1 overflow-x-hidden overflow-y-auto px-5 focus-visible:outline-2 focus-visible:outline-offset-[-2px] md:min-h-0 md:px-10",
+          "focus-visible:outline-qwer-w min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-5 focus-visible:outline-2 focus-visible:outline-offset-[-2px] md:px-6",
           styles.lyrics,
         )}
       >
-        <div className="mx-auto max-w-3xl pt-4 md:pt-[12vh]">
+        <div className="mx-auto max-w-3xl pt-4 lg:pt-12">
           {/* 가사 목록 */}
-          <div className="space-y-0.5 text-left text-xl leading-relaxed md:space-y-2 md:text-center md:text-3xl">
+          <div className="space-y-0.5 text-left text-xl leading-relaxed md:text-2xl lg:space-y-2 lg:text-center lg:text-[28px] xl:text-3xl">
             {lyrics.map((line, index) => (
               <LyricLineItem
                 key={index}
@@ -323,7 +323,7 @@ function LyricLineItem({
       onClick={onClick}
       aria-current={isActive ? "true" : undefined}
       className={cn(
-        "focus-visible:outline-qwer-w block min-h-9 w-full cursor-pointer rounded-sm py-1.5 text-left transition-colors hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-offset-2 md:py-1 md:text-center",
+        "focus-visible:outline-qwer-w block min-h-9 w-full cursor-pointer rounded-sm py-1.5 text-left transition-colors hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-offset-2 lg:py-1 lg:text-center",
         styles.line,
       )}
     >

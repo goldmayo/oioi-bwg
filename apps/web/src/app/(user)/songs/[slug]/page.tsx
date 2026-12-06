@@ -54,7 +54,7 @@ export default async function SongDetailPage({ params }: SongPageProps) {
   }
 
   return (
-    <main className="bg-background flex flex-col">
+    <div className="bg-background mx-auto w-full max-w-[1168px] md:px-9">
       <NuqsAdapter>
         <LyricsViewerClient
           song={{
@@ -68,6 +68,6 @@ export default async function SongDetailPage({ params }: SongPageProps) {
           album={{ ...toAlbumViewModel(song.album), name: albumDisplayName(song.album.name) }}
         />
       </NuqsAdapter>
-    </main>
+    </div>
   );
 }

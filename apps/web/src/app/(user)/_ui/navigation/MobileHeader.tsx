@@ -1,7 +1,7 @@
-import { Search } from "lucide-react";
 import Link from "next/link";
 
 import { BrandLogo } from "./BrandLogo";
+import { HeaderSearchLink } from "./HeaderSearchLink";
 
 export function MobileHeader() {
   return (
@@ -11,13 +11,7 @@ export function MobileHeader() {
           <BrandLogo />
         </Link>
         <div className="flex items-center gap-1">
-          <Link
-            href="/chants#song-search"
-            aria-label="곡·앨범 검색"
-            className="inline-flex size-10 items-center justify-center rounded-md"
-          >
-            <Search className="size-5" />
-          </Link>
+          <HeaderSearchLink mobile />
         </div>
       </div>
     </header>

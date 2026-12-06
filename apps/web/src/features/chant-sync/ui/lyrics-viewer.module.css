@@ -1,5 +1,5 @@
 .viewer {
-  height: calc(100svh - 124px);
+  height: calc(100svh - 125px);
 }
 
 .lyrics {
@@ -18,7 +18,7 @@
   }
 }
 
-@media (max-width: 47.999rem) and (max-height: 44rem) {
+@media (max-width: 47.999rem) and (max-height: 32rem) {
   .viewer {
     height: auto;
     overflow: visible;

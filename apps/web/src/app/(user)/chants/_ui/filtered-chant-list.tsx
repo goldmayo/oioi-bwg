@@ -1,6 +1,6 @@
 "use client";
 
-import { useDeferredValue } from "react";
+import { useDeferredValue, useEffect } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ChevronRight, Search } from "lucide-react";
@@ -42,6 +42,16 @@ export function FilteredChantList({ initialSongs }: FilteredChantListProps) {
     defaultValues: { query: "" },
   });
 
+  const { setFocus } = form;
+  useEffect(() => {
+    const focusSearch = () => {
+      if (window.location.hash === "#song-search") setFocus("query");
+    };
+    focusSearch();
+    window.addEventListener("hashchange", focusSearch);
+    return () => window.removeEventListener("hashchange", focusSearch);
+  }, [setFocus]);
+
   const queryValue = useWatch({ control: form.control, name: "query" });
   const deferredQuery = useDeferredValue(queryValue);
 
@@ -79,7 +89,7 @@ export function FilteredChantList({ initialSongs }: FilteredChantListProps) {
                     id="song-search"
                     placeholder="곡명이나 앨범명으로 검색"
                     autoComplete="off"
-                    className="bg-card border-input text-foreground placeholder:text-muted-foreground h-11 rounded-lg py-0 pr-3 pl-10 text-base"
+                    className="bg-card border-input text-foreground placeholder:text-muted-foreground h-11 scroll-mt-28 rounded-lg py-0 pr-3 pl-10 text-base"
                   />
                 </FormControl>
               </FormItem>

@@ -1,7 +1,7 @@
-import { Search } from "lucide-react";
 import Link from "next/link";
 
 import { BrandLogo } from "./BrandLogo";
+import { HeaderSearchLink } from "./HeaderSearchLink";
 import { NavLinks } from "./NavLinks";
 
 /**
@@ -21,12 +21,7 @@ export function GlobalNav() {
         {/* 네비게이션 메뉴 (중앙) - 클라이언트 위임 */}
         <NavLinks />
         <div className="ml-auto flex items-center gap-3">
-          <Link
-            href="/chants#song-search"
-            className="bg-secondary text-muted-foreground flex h-10 items-center gap-2 rounded-lg px-3 text-sm"
-          >
-            <Search className="size-4" aria-hidden="true" /> 곡·앨범 검색
-          </Link>
+          <HeaderSearchLink />
         </div>
       </div>
     </header>
