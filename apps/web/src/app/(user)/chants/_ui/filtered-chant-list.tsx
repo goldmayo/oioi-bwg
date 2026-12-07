@@ -37,12 +37,42 @@ export function FilteredChantList({ initialSongs }: FilteredChantListProps) {
     const focusSearch = () => {
       if (window.location.hash === "#song-search") inputRef.current?.focus({ preventScroll: true });
     };
+    const focusFromShortcut = (event: KeyboardEvent) => {
+      if (
+        event.key !== "/" ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        event.isComposing ||
+        event.defaultPrevented
+      )
+        return;
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable ||
+          target.closest(
+            'input, textarea, select, [role="textbox"], [role="combobox"], [role="dialog"]',
+          ))
+      )
+        return;
+      event.preventDefault();
+      inputRef.current?.focus();
+    };
     focusSearch();
     window.addEventListener("hashchange", focusSearch);
-    return () => window.removeEventListener("hashchange", focusSearch);
+    window.addEventListener("keydown", focusFromShortcut);
+    return () => {
+      window.removeEventListener("hashchange", focusSearch);
+      window.removeEventListener("keydown", focusFromShortcut);
+    };
   }, []);
 
   const deferredQuery = useDeferredValue(query.trim().toLowerCase());
+  const clearSearch = () => {
+    void setQuery("");
+    inputRef.current?.focus({ preventScroll: true });
+  };
 
   // 필터링 로직
   const filteredSongs =
@@ -73,6 +103,13 @@ export function FilteredChantList({ initialSongs }: FilteredChantListProps) {
           onChange={(event) => void setQuery(event.target.value)}
           placeholder="곡명이나 앨범명으로 검색"
           autoComplete="off"
+          aria-keyshortcuts="/"
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && query && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              clearSearch();
+            }
+          }}
           className="bg-card border-input text-foreground placeholder:text-muted-foreground h-11 scroll-mt-28 rounded-lg py-0 pr-12 pl-10 text-base"
         />
         {query && (
@@ -82,13 +119,18 @@ export function FilteredChantList({ initialSongs }: FilteredChantListProps) {
             size="icon"
             aria-label="검색어 지우기"
             className="active:bg-accent absolute top-0 right-0 size-11"
-            onClick={() => {
-              void setQuery("");
-              inputRef.current?.focus({ preventScroll: true });
-            }}
+            onClick={clearSearch}
           >
             <X aria-hidden="true" />
           </Button>
+        )}
+        {!query && (
+          <kbd
+            aria-hidden="true"
+            className="text-muted-foreground pointer-events-none absolute top-1/2 right-3 hidden -translate-y-1/2 rounded border px-1.5 text-xs md:inline-flex"
+          >
+            /
+          </kbd>
         )}
       </form>
 
@@ -138,8 +180,27 @@ export function FilteredChantList({ initialSongs }: FilteredChantListProps) {
           ))
         ) : (
           <div className="col-span-full flex flex-col items-center justify-center px-4 py-10 text-center">
-            <Search size={48} className="text-muted-foreground mb-4" />
-            <p className="text-lg font-bold">검색 결과가 없어요.</p>
+            {deferredQuery && (
+              <Search size={48} aria-hidden="true" className="text-muted-foreground mb-4" />
+            )}
+            <p className="text-lg font-bold">
+              {deferredQuery ? "검색 결과가 없어요." : "아직 공개된 곡이 없어요."}
+            </p>
+            {deferredQuery && (
+              <>
+                <p className="text-muted-foreground mt-2 max-w-full truncate text-sm">
+                  “{query.trim()}”
+                </p>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="mt-5 min-h-11"
+                  onClick={clearSearch}
+                >
+                  전체 곡 보기
+                </Button>
+              </>
+            )}
           </div>
         )}
       </div>

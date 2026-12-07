@@ -49,7 +49,7 @@ it("검색 URL로 돌아오면 검색어와 결과를 복원한다", () => {
   expect(screen.getByRole("link")).toHaveAttribute("href", "/songs/t-b-h");
 });
 
-it("검색과 지우기를 URL에 반영하고 다른 검색 조건은 보존한다", async () => {
+it("빈 검색에서 전체 곡으로 복귀하고 다른 URL 조건과 입력 초점을 보존한다", async () => {
   const onUrlUpdate = vi.fn();
   render(
     <NuqsTestingAdapter hasMemory searchParams="?keep=1" onUrlUpdate={onUrlUpdate}>
@@ -62,10 +62,55 @@ it("검색과 지우기를 URL에 반영하고 다른 검색 조건은 보존한
   await waitFor(() =>
     expect(onUrlUpdate.mock.calls.at(-1)?.[0].searchParams.get("q")).toBe("없는 곡"),
   );
-  fireEvent.click(screen.getByRole("button", { name: "검색어 지우기" }));
+  fireEvent.click(screen.getByRole("button", { name: "전체 곡 보기" }));
   await waitFor(() => expect(onUrlUpdate.mock.calls.at(-1)?.[0].searchParams.get("q")).toBeNull());
   expect(onUrlUpdate.mock.calls.at(-1)?.[0].searchParams.get("keep")).toBe("1");
   expect(input).toHaveValue("");
   expect(input).toHaveFocus();
   expect(screen.getByRole("status")).toHaveTextContent("2곡");
+});
+
+it("검색 단축키는 다른 입력과 조합 중인 키를 가로채지 않는다", () => {
+  render(
+    <NuqsTestingAdapter>
+      <FilteredChantList initialSongs={songs} />
+      <input aria-label="다른 입력" />
+    </NuqsTestingAdapter>,
+  );
+  const search = screen.getByRole("textbox", { name: "곡명 또는 앨범명" });
+  fireEvent.keyDown(document.body, { key: "/" });
+  expect(search).toHaveFocus();
+  const other = screen.getByRole("textbox", { name: "다른 입력" });
+  other.focus();
+  expect(fireEvent.keyDown(other, { key: "/" })).toBe(true);
+  expect(other).toHaveFocus();
+  fireEvent.keyDown(document.body, { key: "/", isComposing: true });
+  expect(other).toHaveFocus();
+});
+
+it("Escape는 조합 중에는 유지하고 완료 후 검색만 지운다", async () => {
+  render(
+    <NuqsTestingAdapter hasMemory searchParams="?q=SODA&keep=1">
+      <FilteredChantList initialSongs={songs} />
+    </NuqsTestingAdapter>,
+  );
+  const input = screen.getByRole("textbox", { name: "곡명 또는 앨범명" });
+  input.focus();
+  fireEvent.keyDown(input, { key: "Escape", isComposing: true });
+  expect(input).toHaveValue("SODA");
+  fireEvent.keyDown(input, { key: "Escape" });
+  await waitFor(() => expect(input).toHaveValue(""));
+  expect(input).toHaveFocus();
+  expect(screen.getByRole("status")).toHaveTextContent("2곡");
+});
+
+it("공개 곡이 없는 상태를 검색 실패와 구분한다", () => {
+  render(
+    <NuqsTestingAdapter>
+      <FilteredChantList initialSongs={[]} />
+    </NuqsTestingAdapter>,
+  );
+  expect(screen.getByText("아직 공개된 곡이 없어요.")).toBeInTheDocument();
+  expect(screen.queryByText("검색 결과가 없어요.")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "전체 곡 보기" })).not.toBeInTheDocument();
 });

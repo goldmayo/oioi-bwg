@@ -41,6 +41,15 @@
 | [Apple 모션](https://developer.apple.com/design/human-interface-guidelines/motion) | 움직임과 상태 전달을 각각 설계 | 모션 감소 설정에서 시트 열림·닫힘·적용을 구분하는지 확인 |
 | [Apple Music 가사](https://support.apple.com/en-lamr/guide/iphone/iphb9bf483aa/27/ios/27) | 재생 시점과 가사 연결 | 현재 줄과 다음 응원 구간을 언제 강조할지 비교 |
 | [Ableton 재생 추적](https://www.ableton.com/en/live-manual/12/arrangement-view/) | 수동 탐색 중 자동 추적을 잠시 양보 | 이전 가사를 본 뒤 현재 재생 위치에 복귀하는 방식 비교 |
+| [Atlas 캐러셀·가로 스크롤 비교](https://ui-pattern-atlas.pages.dev/compare/carousel-horizontal-scroll) | 사진은 한 장씩, 앨범은 여러 장을 훑는 탐색으로 구분 | 점·이전/다음·끝에 걸친 카드가 각 탐색 방식과 일치하는지 확인 |
+| [Atlas 본문 건너뛰기](https://ui-pattern-atlas.pages.dev/patterns/skip-link) | 반복 메뉴 앞의 첫 키보드 경로 | 첫 Tab에서 보이고 Enter 후 본문에 초점이 옮겨지는지 확인 |
+| [Atlas 검색창](https://ui-pattern-atlas.pages.dev/patterns/search-field), [결과 없음](https://ui-pattern-atlas.pages.dev/patterns/no-results) | 검색·입력 지우기·목록 복귀를 한 흐름으로 연결 | 다른 입력과 IME 조합은 유지하고, 복귀 시 검색 URL 조건과 초점을 확인 |
+
+Atlas는 패턴 선택을 돕는 참고 자료다. 2026-12-07 조사 기준 원본은
+[8e896a3f](https://github.com/ydj515/ui-pattern-atlas/tree/8e896a3fbcb85b6a06da80bc71a2d8b86d6b6aa4)이며,
+사용 조건·피할 상황·대안·접근성 설명을 기존 과업·계약과 대조한다. 예제의 색·수치·자체 제작
+컴포넌트를 그대로 표준으로 삼지 않고 현재 Base UI·shadcn/ui·Tailwind 체계를 사용한다.
+법칙의 요약이나 데모를 적합성 인증으로 해석하지 않으며, 규범 수치가 필요하면 원문과 적용 등급을 확인한다.
 
 응원법 목록 시안은 동일 데이터와 기능에서 **Compact · Balanced · Expressive**의 타이포, 행 높이, 여백, 표면만 바꾼다. Balanced를 비교 기준으로 삼고, 첫 행의 위치, 읽히는 행 수, 긴 제목과 상태의 판독성을 다크·라이트에서 확인한다. 모션은 실제로 GA를 갱신하고 모바일 필터를 적용하거나 취소하면서 비교한다.
 
