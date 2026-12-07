@@ -142,8 +142,7 @@ export function LyricsViewerClient({ song, album }: LyricsViewerClientProps) {
     if (!target || !container) return;
 
     const bounds = container.getBoundingClientRect();
-    const bottomSpace =
-      parseFloat(getComputedStyle(container).getPropertyValue("--lyrics-bottom-space")) || 0;
+    const bottomSpace = parseFloat(getComputedStyle(container).scrollPaddingBottom) || 0;
     const visibleTop = Math.max(bounds.top, 0);
     const visibleBottom = Math.min(bounds.bottom, window.innerHeight - bottomSpace);
     const topOffset = Math.max(
@@ -226,7 +225,7 @@ export function LyricsViewerClient({ song, album }: LyricsViewerClientProps) {
       </section>
 
       {/* 가사 스크롤 영역 */}
-      <div className="relative min-h-0 flex-1 lg:min-w-0">
+      <div className="relative min-h-0 min-w-0 flex-1">
         <div
           ref={scrollContainerRef}
           role="region"

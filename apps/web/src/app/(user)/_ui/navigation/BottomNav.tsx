@@ -10,7 +10,7 @@ export function BottomNav() {
 
   return (
     <nav
-      className="bg-background/90 pb-safe fixed bottom-0 left-0 z-50 flex h-[68px] w-full items-center justify-around border-t backdrop-blur-xl md:hidden"
+      className="bg-background/90 fixed inset-x-0 bottom-0 z-50 flex h-[var(--public-bottom-nav-height)] items-center justify-around border-t pb-[env(safe-area-inset-bottom,0px)] backdrop-blur-xl md:hidden"
       suppressHydrationWarning
     >
       {NAV_ITEMS.map((item) => {

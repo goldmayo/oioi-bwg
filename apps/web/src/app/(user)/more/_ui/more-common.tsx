@@ -22,7 +22,7 @@ export function MoreBackButton({
       href={href}
       prefetch={false}
       className={cn(
-        "group text-muted-foreground hover:text-foreground flex items-center gap-2 transition-colors",
+        "group text-muted-foreground hover:text-foreground inline-flex min-h-11 items-center gap-2 transition-colors",
         className,
       )}
     >

@@ -99,7 +99,7 @@ export function ResponsiveAlbumList({ albums }: ResponsiveAlbumListProps) {
               aria-controls="home-album-shelf"
               disabled={edges.start}
               onClick={() => scrollShelf(-1)}
-              className="text-muted-foreground cursor-pointer disabled:opacity-25"
+              className="text-muted-foreground size-11 cursor-pointer disabled:opacity-25"
             >
               <ChevronLeft aria-hidden="true" className="size-4" />
             </Button>
@@ -111,7 +111,7 @@ export function ResponsiveAlbumList({ albums }: ResponsiveAlbumListProps) {
               aria-controls="home-album-shelf"
               disabled={edges.end}
               onClick={() => scrollShelf(1)}
-              className="text-muted-foreground cursor-pointer disabled:opacity-25"
+              className="text-muted-foreground size-11 cursor-pointer disabled:opacity-25"
             >
               <ChevronRight aria-hidden="true" className="size-4" />
             </Button>

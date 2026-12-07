@@ -166,7 +166,7 @@ export function ServiceIntroCard() {
               aria-label={`${slide.member} · ${slide.song}`}
               aria-pressed={index === slideIndex}
               onClick={() => select(slideIndex)}
-              className="focus-visible:outline-intro-link flex size-11 items-center justify-center rounded-full md:size-9"
+              className="focus-visible:outline-intro-link flex size-11 items-center justify-center rounded-full"
             >
               <span
                 aria-hidden="true"

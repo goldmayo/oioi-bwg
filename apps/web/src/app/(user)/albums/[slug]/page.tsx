@@ -61,13 +61,13 @@ export default async function AlbumDetailPage({ params }: AlbumPageProps) {
     <div className="mx-auto min-h-[75vh] max-w-[1168px] px-5 py-6 md:px-9 md:py-10">
       <Link
         href="/#albums"
-        className="text-muted-foreground mb-7 inline-flex min-h-10 items-center gap-2 text-sm"
+        className="text-muted-foreground mb-7 inline-flex min-h-11 items-center gap-2 text-sm"
       >
         <ArrowLeft className="size-4" />
         앨범 둘러보기
       </Link>
-      <div className="grid items-start gap-8 md:grid-cols-[280px_minmax(0,1fr)] md:gap-14">
-        <section className="mx-auto w-full max-w-[320px] md:sticky md:top-28 md:max-w-none">
+      <div className="grid grid-cols-1 items-start gap-8 md:grid-cols-[280px_minmax(0,1fr)] md:gap-14">
+        <section className="mx-auto w-full max-w-[320px] min-w-0 md:sticky md:top-28 md:max-w-none">
           <Image
             src={view.imgUrl}
             alt={view.name}
@@ -77,7 +77,7 @@ export default async function AlbumDetailPage({ params }: AlbumPageProps) {
             priority
             className="aspect-square w-full rounded-xl object-cover"
           />
-          <h1 className="mt-5 text-2xl leading-tight font-bold tracking-tight break-keep">
+          <h1 className="mt-5 text-2xl leading-tight font-bold tracking-tight wrap-anywhere break-keep">
             {albumDisplayName(view.name)}
           </h1>
           <p className="text-muted-foreground mt-3 text-sm">
@@ -93,7 +93,7 @@ export default async function AlbumDetailPage({ params }: AlbumPageProps) {
           {view.songs[0] && (
             <Button
               asChild
-              className="focus-visible:ring-offset-background mt-6 h-11 w-full rounded-[var(--radius)] text-white focus-visible:ring-white focus-visible:ring-offset-2 active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 md:h-10"
+              className="focus-visible:ring-offset-background mt-6 h-11 w-full rounded-[var(--radius)] text-white focus-visible:ring-white focus-visible:ring-offset-2 active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100"
               style={albumCtaStyle(view.color)}
             >
               <Link
@@ -104,7 +104,7 @@ export default async function AlbumDetailPage({ params }: AlbumPageProps) {
             </Button>
           )}
         </section>
-        <section aria-labelledby="tracks-title">
+        <section aria-labelledby="tracks-title" className="min-w-0">
           <div className="mb-2 flex items-center justify-between">
             <h2 id="tracks-title" className="text-xl font-semibold">
               수록곡

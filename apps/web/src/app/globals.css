@@ -82,6 +82,7 @@
 
 :root {
   color-scheme: dark;
+  --public-bottom-nav-height: calc(68px + env(safe-area-inset-bottom, 0px));
   --radius: 0.625rem;
   --background: #121416;
   --foreground: #f2f4f5;
@@ -194,6 +195,7 @@
   /* 2. html 태그에 전역 설정 적용 (ios-touch 내용 포함) */
   html {
     @apply scroll-smooth; /* 페이지 내 이동 시 부드러운 스크롤 */
+    scrollbar-gutter: stable;
     -webkit-overflow-scrolling: touch; /* iOS 관성 스크롤 전역 적용 */
   }
   body {

@@ -136,20 +136,28 @@ export function HomePhotoCarousel({
           <div className="mt-6 hidden flex-wrap items-center gap-2 md:flex">
             <Link
               href="/chants"
-              className="bg-primary text-primary-foreground inline-flex min-h-10 items-center gap-2 rounded-full px-4 text-sm font-semibold transition-transform active:scale-[0.97]"
+              className="bg-primary text-primary-foreground inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold transition-transform active:scale-[0.97]"
             >
               응원법 찾아보기
             </Link>
             <a
               href="#albums"
-              className="inline-flex min-h-10 items-center rounded-full border border-white/30 bg-black/25 px-4 text-sm font-medium text-white backdrop-blur-sm transition-colors hover:bg-black/50"
+              className="inline-flex min-h-11 items-center rounded-full border border-white/30 bg-black/25 px-4 text-sm font-medium text-white backdrop-blur-sm transition-colors hover:bg-black/50"
             >
               앨범 둘러보기
             </a>
           </div>
         </div>
         <div className="absolute inset-x-4 bottom-3 flex items-center justify-between gap-2 md:inset-x-10 md:bottom-4">
-          <div className="flex items-center md:gap-0.5" aria-label="사진 선택">
+          <div className="flex h-11 items-center gap-2 md:hidden" aria-hidden="true">
+            {photos.map((photo, photoIndex) => (
+              <span
+                key={photo.src}
+                className={`h-1.5 rounded-full transition-all motion-reduce:transition-none ${index === photoIndex ? "w-5 bg-white" : "w-1.5 bg-white/45"}`}
+              />
+            ))}
+          </div>
+          <div className="hidden items-center gap-0.5 md:flex" aria-label="사진 선택">
             {photos.map((photo, photoIndex) => (
               <button
                 key={photo.src}
@@ -157,7 +165,7 @@ export function HomePhotoCarousel({
                 aria-label={`${photoIndex + 1}번 사진: ${photo.name}`}
                 aria-pressed={index === photoIndex}
                 onClick={() => select(photoIndex)}
-                className="flex h-11 w-6 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white active:bg-white/20 min-[360px]:w-7"
+                className="flex size-11 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white active:bg-white/20"
               >
                 <span
                   className={`h-1.5 rounded-full transition-all motion-reduce:transition-none ${index === photoIndex ? "w-5 bg-white" : "w-1.5 bg-white/45"}`}
@@ -172,7 +180,7 @@ export function HomePhotoCarousel({
               size="icon"
               aria-label="이전 사진"
               onClick={() => move(-1)}
-              className="hidden size-11 rounded-full text-white hover:bg-white/15 hover:text-white active:bg-white/20 md:flex dark:hover:bg-white/15 dark:hover:text-white"
+              className="size-11 rounded-full text-white hover:bg-white/15 hover:text-white active:bg-white/20 dark:hover:bg-white/15 dark:hover:text-white"
             >
               <ChevronLeft className="size-4" />
             </Button>
@@ -198,7 +206,7 @@ export function HomePhotoCarousel({
               size="icon"
               aria-label="다음 사진"
               onClick={() => move(1)}
-              className="hidden size-11 rounded-full text-white hover:bg-white/15 hover:text-white active:bg-white/20 md:flex dark:hover:bg-white/15 dark:hover:text-white"
+              className="size-11 rounded-full text-white hover:bg-white/15 hover:text-white active:bg-white/20 dark:hover:bg-white/15 dark:hover:text-white"
             >
               <ChevronRight className="size-4" />
             </Button>

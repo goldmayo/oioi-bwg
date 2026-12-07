@@ -21,7 +21,7 @@ export default function NotFound() {
         </div>
       </div>
       <div className="flex gap-2">
-        <Button asChild variant="secondary" size="lg">
+        <Button asChild variant="secondary" size="lg" className="min-h-11">
           <Link href="/">메인으로 돌아가기</Link>
         </Button>
       </div>

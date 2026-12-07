@@ -20,7 +20,7 @@ export default function UserLayout({
     <div className="bg-background flex min-h-dvh">
       {/* PC 전용 좌측 사이드바 (LNB) */}
       <GlobalNav />
-      <div className="flex w-full flex-col pb-[68px] md:pt-[72px] md:pb-0">
+      <div className="flex w-full min-w-0 flex-col pb-[var(--public-bottom-nav-height)] md:pt-[72px] md:pb-0">
         {/* 모바일 전용 상단 로고 헤더 */}
         <MobileHeader />
         <main className="flex-1">

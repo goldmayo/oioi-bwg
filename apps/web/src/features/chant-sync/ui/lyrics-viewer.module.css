@@ -1,9 +1,9 @@
 .viewer {
-  height: calc(100svh - 125px);
+  height: calc(100svh - 57px - var(--public-bottom-nav-height));
 }
 
 .lyrics {
-  --lyrics-bottom-space: 68px;
+  scroll-padding-bottom: var(--public-bottom-nav-height);
   scrollbar-gutter: stable;
   overscroll-behavior-y: contain;
 }
@@ -14,7 +14,7 @@
   }
 
   .lyrics {
-    --lyrics-bottom-space: 0px;
+    scroll-padding-bottom: 0px;
   }
 }
 
@@ -31,16 +31,21 @@
   }
 }
 
-@media (max-width: 47.999rem) and (max-height: 32rem) {
+@media (max-width: 47.999rem) and (max-height: 32rem) and (orientation: landscape) {
   .viewer {
-    height: auto;
-    overflow: visible;
+    flex-direction: row;
+  }
+
+  .media {
+    width: 40%;
+    min-height: 0;
+    overflow-y: auto;
+    border-right: 1px solid var(--border);
+    border-bottom: 0;
   }
 
   .lyrics {
-    flex: none;
-    height: 50svh;
-    min-height: 12rem;
+    scroll-padding-bottom: 0px;
   }
 }
 
