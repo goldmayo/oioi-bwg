@@ -44,6 +44,9 @@
 | [Atlas 캐러셀·가로 스크롤 비교](https://ui-pattern-atlas.pages.dev/compare/carousel-horizontal-scroll) | 사진은 한 장씩, 앨범은 여러 장을 훑는 탐색으로 구분 | 점·이전/다음·끝에 걸친 카드가 각 탐색 방식과 일치하는지 확인 |
 | [Atlas 본문 건너뛰기](https://ui-pattern-atlas.pages.dev/patterns/skip-link) | 반복 메뉴 앞의 첫 키보드 경로 | 첫 Tab에서 보이고 Enter 후 본문에 초점이 옮겨지는지 확인 |
 | [Atlas 검색창](https://ui-pattern-atlas.pages.dev/patterns/search-field), [결과 없음](https://ui-pattern-atlas.pages.dev/patterns/no-results) | 검색·입력 지우기·목록 복귀를 한 흐름으로 연결 | 다른 입력과 IME 조합은 유지하고, 복귀 시 검색 URL 조건과 초점을 확인 |
+| [Atlas 탐색 단서](https://ui-pattern-atlas.pages.dev/concepts/law-of-closure), [시그니파이어](https://ui-pattern-atlas.pages.dev/concepts/signifier) | 모바일 갤러리의 이웃 커버·위치 표시·직접 선택 | 스와이프와 동등한 버튼 경로, 긴 앨범명·모션 감소 상태를 비교 |
+| [Atlas 점진적 공개](https://ui-pattern-atlas.pages.dev/concepts/progressive-disclosure), [근접성](https://ui-pattern-atlas.pages.dev/concepts/law-of-proximity) | 배속과 반복 설정의 역할 분리 | 반복 설정을 펼칠 때 가사 영역·초점·영상 조작이 가려지지 않는지 확인 |
+| [Toss 선택 메뉴 사례](https://toss.tech/article/tds-component-making) | 짧은 배속 선택은 누른 자리 가까이, 다중 조건 편집은 별도 패널 | 모든 선택을 시트로 처리하지 않고 입력·옵션 수·적용 시점을 기준으로 비교 |
 
 Atlas는 패턴 선택을 돕는 참고 자료다. 2026-12-07 조사 기준 원본은
 [8e896a3f](https://github.com/ydj515/ui-pattern-atlas/tree/8e896a3fbcb85b6a06da80bc71a2d8b86d6b6aa4)이며,
@@ -56,6 +59,15 @@ Atlas는 패턴 선택을 돕는 참고 자료다. 2026-12-07 조사 기준 원�
 문자 단독 단축키는 입력창·IME 제외만으로 통과시키지 않는다.
 [WCAG 2.1.4 (A)](https://www.w3.org/WAI/WCAG22/Understanding/character-key-shortcuts.html)의
 해제·재지정·컴포넌트 초점 안에서만 활성화 중 하나를 확인한다. 미해결 구현은 검수 완료로 기록하지 않는다.
+
+2026-12-08 모바일 갤러리·필터·연습 도구의 추가 검토는 Atlas 심리 항목 77개의 목차와 관련 가이드 11개,
+점진적 공개·근접성·폐쇄성·제약 데모를 대상으로 했다. 추가 원본은
+[70e3e2a6](https://github.com/ydj515/ui-pattern-atlas/tree/70e3e2a641419c29a5e9affcb26bd8f356836dc6)이며
+초기 659개 분류의 고정 원본을 대체하지 않는다. [Apple 디자인 원칙](https://developer.apple.com/kr/design/human-interface-guidelines/design-principles)의
+자율성·친숙함·유연성·단순함을 함께 대조한다. 연습 도구는 YouTube iframe 밖에 두고,
+[임베드 표시 기준](https://developers.google.com/youtube/terms/required-minimum-functionality)에 따라 플레이어를 덮거나 가리지 않는다.
+배속과 구간 이동은 [공식 API](https://developers.google.com/youtube/iframe_api_reference)의 지원 범위에서만 제공하며,
+정밀한 무중단 반복·광고 상태 판별·자동 재생을 시안만으로 보장하지 않는다.
 
 응원법 목록 시안은 동일 데이터와 기능에서 **Compact · Balanced · Expressive**의 타이포, 행 높이, 여백, 표면만 바꾼다. Balanced를 비교 기준으로 삼고, 첫 행의 위치, 읽히는 행 수, 긴 제목과 상태의 판독성을 다크·라이트에서 확인한다. 모션은 실제로 GA를 갱신하고 모바일 필터를 적용하거나 취소하면서 비교한다.
 
