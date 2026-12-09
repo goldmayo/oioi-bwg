@@ -22,6 +22,7 @@ async function ChantsDataWrapper() {
       title: s.title,
       slug: s.slug,
       hasOfficial: s.hasOfficialCheer,
+      albumSlug: album.slug,
       albumName: album.name,
       albumCover: album.imgUrl,
       youtubeId: s.youtubeId, // Type consistency
@@ -31,7 +32,18 @@ async function ChantsDataWrapper() {
 
   return (
     <NuqsAdapter>
-      <FilteredChantList initialSongs={allSongs} />
+      <FilteredChantList
+        initialSongs={allSongs}
+        albums={dbAlbums
+          .map((album) => ({
+            slug: album.slug,
+            name: album.name,
+            cover: album.imgUrl,
+            releaseDate: album.releaseDate,
+            songCount: album.songs.length,
+          }))
+          .sort((a, b) => (b.releaseDate ?? "").localeCompare(a.releaseDate ?? ""))}
+      />
     </NuqsAdapter>
   );
 }
@@ -44,7 +56,7 @@ export const metadata = constructMetadata({
 
 export default function ChantsPage() {
   return (
-    <div className="mx-auto min-h-screen w-full max-w-[1168px] px-5 pt-6 pb-12 md:px-9 md:pt-9">
+    <div className="mx-auto flex min-h-[calc(100svh-128px)] w-full max-w-[1168px] flex-col px-5 pt-6 pb-12 md:min-h-[calc(100svh-72px)] md:px-9 md:pt-9">
       {/* 헤더 */}
       <header className="mb-5">
         <h1 className="text-foreground text-2xl font-bold tracking-tight md:text-3xl">응원법</h1>
