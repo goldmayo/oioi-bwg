@@ -19,7 +19,7 @@ export function MoreDocumentFrame({
         <Link
           href="/more"
           prefetch={false}
-          className="hover:text-foreground focus-visible:outline-ring -mx-1 -my-3 inline-flex min-h-11 items-center rounded-sm px-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-4"
+          className="hover:text-foreground focus-visible:outline-ring -mx-1 -my-3 inline-flex min-h-11 items-center rounded-sm px-1 transition-[color,opacity] duration-150 focus-visible:outline-2 focus-visible:outline-offset-4 active:opacity-75 motion-reduce:transition-none"
         >
           더보기
         </Link>
@@ -27,7 +27,7 @@ export function MoreDocumentFrame({
         <Link
           href={href}
           prefetch={false}
-          className="hover:text-foreground focus-visible:outline-ring -mx-1 -my-3 inline-flex min-h-11 items-center rounded-sm px-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-4"
+          className="hover:text-foreground focus-visible:outline-ring -mx-1 -my-3 inline-flex min-h-11 items-center rounded-sm px-1 transition-[color,opacity] duration-150 focus-visible:outline-2 focus-visible:outline-offset-4 active:opacity-75 motion-reduce:transition-none"
         >
           {title}
         </Link>

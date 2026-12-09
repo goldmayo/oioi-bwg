@@ -28,6 +28,8 @@
   --color-destructive: var(--destructive);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
+  --color-pressed: var(--pressed);
+  --color-selected: var(--selected);
   --color-muted-foreground: var(--muted-foreground);
   --color-muted: var(--muted);
   --color-secondary-foreground: var(--secondary-foreground);
@@ -98,10 +100,12 @@
   --muted-foreground: #b2b7bf;
   --scrollbar-thumb: color-mix(in srgb, var(--muted-foreground) 60%, var(--background));
   --scrollbar-thumb-hover: color-mix(in srgb, var(--muted-foreground) 80%, var(--background));
-  --accent: #383d42;
+  --accent: #1c2227;
+  --pressed: #252b31;
+  --selected: #252c32;
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
-  --border: #41474d;
+  --border: #343a40;
   --input: #7a838c;
   --ring: #a0a5ab;
   --title-badge: rgb(255 107 74 / 16%);
@@ -151,51 +155,34 @@
 @layer base {
   * {
     @apply border-border outline-ring/50;
-    scrollbar-color: var(--scrollbar-thumb) transparent;
-    scrollbar-width: thin;
-  }
-  @supports selector(::-webkit-scrollbar) {
-    * {
-      scrollbar-color: auto;
-      scrollbar-width: auto;
-    }
+    scrollbar-width: none;
+    scrollbar-gutter: auto;
   }
 
-  /* 스크롤 영역의 트랙은 투명하게, 손잡이는 중립색으로 표시한다. */
+  /* 막대만 숨긴다. overflow와 스크롤·키보드 조작은 각 영역이 유지한다. */
   ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-  }
-  ::-webkit-scrollbar-track {
-    background: transparent;
-  }
-  ::-webkit-scrollbar-thumb {
-    border: 2px solid transparent;
-    border-radius: 999px;
-    background-color: var(--scrollbar-thumb);
-    background-clip: padding-box;
-  }
-  ::-webkit-scrollbar-thumb:hover {
-    background-color: var(--scrollbar-thumb-hover);
-  }
-
-  ::-webkit-scrollbar-button {
     display: none;
+    width: 0;
+    height: 0;
   }
 
+  /* OS 고대비 모드에서는 시스템 탐색 단서와 스크롤바를 복원한다. */
   @media (forced-colors: active) {
     * {
+      scrollbar-width: auto !important;
       scrollbar-color: auto;
     }
-    ::-webkit-scrollbar-thumb {
-      background-color: CanvasText;
+    ::-webkit-scrollbar {
+      display: revert !important;
+      width: revert !important;
+      height: revert !important;
     }
   }
 
   /* 2. html 태그에 전역 설정 적용 (ios-touch 내용 포함) */
   html {
     @apply scroll-smooth; /* 페이지 내 이동 시 부드러운 스크롤 */
-    scrollbar-gutter: stable;
+    scrollbar-gutter: auto;
     -webkit-overflow-scrolling: touch; /* iOS 관성 스크롤 전역 적용 */
   }
   body {
@@ -203,8 +190,71 @@
   }
   a:focus-visible,
   button:focus-visible {
-    outline: 2px solid var(--primary);
+    outline: 2px solid var(--ring);
     outline-offset: 4px;
+  }
+  a,
+  button,
+  input {
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+.interactive-row {
+  transition:
+    background-color 160ms ease,
+    box-shadow 160ms ease;
+}
+.interactive-row > svg:last-child {
+  transition:
+    color 160ms ease,
+    transform 160ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .interactive-row:hover {
+    background-color: var(--accent);
+  }
+  .interactive-row:hover > svg:last-child {
+    color: var(--foreground);
+    transform: translateX(2px);
+  }
+}
+.interactive-row:active {
+  background-color: var(--pressed);
+}
+.interactive-row[aria-pressed="true"] {
+  background-color: var(--selected);
+}
+.interactive-row[aria-pressed="true"]:active {
+  background-color: var(--pressed);
+}
+.intro-slide {
+  transition:
+    opacity 500ms ease,
+    transform 500ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.intro-slide[aria-hidden="true"] {
+  opacity: 0;
+  transform: translateY(10px);
+  pointer-events: none;
+}
+.intro-slide[aria-hidden="false"] {
+  opacity: 1;
+  transform: translateY(0);
+}
+@media (prefers-reduced-motion: reduce) {
+  .interactive-row,
+  .interactive-row > svg:last-child,
+  .intro-slide {
+    transition: none;
+  }
+  .interactive-row:hover > svg:last-child {
+    transform: none;
+    translate: none;
+    scale: none;
+  }
+  .intro-slide[aria-hidden="true"] {
+    transform: none;
   }
 }
 
@@ -230,25 +280,33 @@
   }
 }
 
-/* 커스텀 스크롤바 스타일 (iOS 및 최신 브라우저 대응) */
-@layer utilities {
-  .custom-scrollbar::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+/* 고대비에서 box-shadow가 사라져도 키보드 초점과 Switch 상태를 보존한다. */
+@media (forced-colors: active) {
+  :is(
+    [data-slot="button"],
+    [data-slot="select-trigger"],
+    [data-slot="select-item"],
+    [data-slot="switch"]
+  ):focus-visible {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px;
   }
-  .custom-scrollbar::-webkit-scrollbar-track {
-    background: transparent;
+  [data-slot="switch"] {
+    border-color: ButtonText;
+    background-color: ButtonFace;
   }
-  .custom-scrollbar::-webkit-scrollbar-thumb {
-    border: 2px solid transparent;
-    border-radius: 999px;
-    background-color: var(--scrollbar-thumb);
-    background-clip: padding-box;
+  [data-slot="switch"][data-state="checked"] {
+    background-color: Highlight;
   }
-  .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-    background-color: var(--scrollbar-thumb-hover);
+  [data-slot="switch-thumb"] {
+    background-color: ButtonText;
   }
+  [data-slot="switch-thumb"][data-state="checked"] {
+    background-color: HighlightText;
+  }
+}
 
+@layer utilities {
   /* iOS 특유의 관성 스크롤 및 스크롤바 숨기기 옵션 */
   .ios-touch {
     -webkit-overflow-scrolling: touch;

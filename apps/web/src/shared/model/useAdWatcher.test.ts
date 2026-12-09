@@ -15,6 +15,9 @@ function makePlayer(id: string, duration: number): YouTubePlayerInstance {
     playVideo: vi.fn(),
     pauseVideo: vi.fn(),
     getPlayerState: () => 1,
+    getAvailablePlaybackRates: () => [1],
+    getPlaybackRate: () => 1,
+    setPlaybackRate: vi.fn(),
     destroy: vi.fn(),
   };
 }

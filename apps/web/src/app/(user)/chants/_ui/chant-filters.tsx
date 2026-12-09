@@ -38,7 +38,7 @@ function DesktopFilters({ albums, value, onChange }: Props) {
   const [open, setOpen] = useState(false);
   const selected = albums.find((album) => album.slug === value.album);
   return (
-    <div className="mb-4 flex items-center gap-5">
+    <div className="flex items-center gap-5">
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button
@@ -70,11 +70,7 @@ function DesktopFilters({ albums, value, onChange }: Props) {
       </Popover>
       <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
         타이틀곡만
-        <Switch
-          checked={value.title}
-          onCheckedChange={(title) => onChange({ ...value, title })}
-          className="data-[state=checked]:bg-foreground [&_[data-slot=switch-thumb]]:data-[state=checked]:bg-background"
-        />
+        <Switch checked={value.title} onCheckedChange={(title) => onChange({ ...value, title })} />
       </label>
     </div>
   );
@@ -95,7 +91,7 @@ function MobileFilters({ albums, songs, query, value, onChange }: Props) {
   };
 
   return (
-    <div className="mb-4">
+    <div>
       <Sheet
         open={open}
         onOpenChange={(next) => {
@@ -107,11 +103,15 @@ function MobileFilters({ albums, songs, query, value, onChange }: Props) {
         }}
       >
         <SheetTrigger asChild>
-          <Button type="button" variant="outline" className="h-11 gap-2 shadow-none">
+          <Button
+            type="button"
+            variant="outline"
+            className="h-11 gap-2 rounded-full px-3.5 shadow-none"
+          >
             <SlidersHorizontal aria-hidden="true" />
             필터
             {(value.album || value.title) && (
-              <span className="bg-foreground text-background flex size-5 items-center justify-center rounded-full text-xs">
+              <span className="bg-selected text-primary flex size-5 items-center justify-center rounded-full text-xs">
                 {Number(!!value.album) + Number(value.title)}
               </span>
             )}
@@ -200,7 +200,7 @@ function MobileFilters({ albums, songs, query, value, onChange }: Props) {
                 type="button"
                 variant="ghost"
                 aria-label={`앨범 ${selected ? albumDisplayName(selected.name) : "전체"}`}
-                className="h-auto min-h-16 w-full justify-between gap-4 px-0 text-base"
+                className="h-auto min-h-14 w-full justify-between gap-4 px-0 text-sm hover:bg-transparent"
                 onClick={() => {
                   setPicking(true);
                   requestAnimationFrame(() => backButton.current?.focus());
@@ -227,20 +227,13 @@ function MobileFilters({ albums, songs, query, value, onChange }: Props) {
                 name="title"
                 control={control}
                 render={({ field }) => (
-                  <label className="flex min-h-16 cursor-pointer items-center justify-between gap-4 border-t text-base">
+                  <label className="flex min-h-14 cursor-pointer items-center justify-between gap-4 border-t text-sm">
                     타이틀곡만
-                    <Switch
-                      checked={field.value}
-                      onCheckedChange={field.onChange}
-                      className="data-[state=checked]:bg-foreground [&_[data-slot=switch-thumb]]:data-[state=checked]:bg-background"
-                    />
+                    <Switch checked={field.value} onCheckedChange={field.onChange} />
                   </label>
                 )}
               />
-              <Button
-                type="submit"
-                className="bg-foreground text-background hover:bg-foreground/90 active:bg-foreground/80 mt-4 h-12 w-full rounded-lg font-semibold"
-              >
+              <Button type="submit" className="mt-4 h-11 w-full rounded-lg font-semibold">
                 {count}곡 보기
               </Button>
             </form>

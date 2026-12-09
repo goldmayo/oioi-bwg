@@ -71,7 +71,7 @@ export default function MorePage() {
                   <Link
                     href={item.href}
                     prefetch={false}
-                    className="group text-foreground hover:bg-accent active:bg-accent focus-visible:outline-ring flex min-h-24 items-center gap-4 px-5 py-5 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 motion-reduce:transition-none md:min-h-28 md:px-6"
+                    className="group text-foreground interactive-row focus-visible:outline-ring flex min-h-24 items-center gap-4 px-5 py-5 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 motion-reduce:transition-none md:min-h-28 md:px-6"
                   >
                     <item.icon aria-hidden="true" className={cn("size-6 shrink-0", item.color)} />
                     <span className="min-w-0 flex-1">

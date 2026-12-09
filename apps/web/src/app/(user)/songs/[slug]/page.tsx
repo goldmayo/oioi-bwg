@@ -57,6 +57,7 @@ export default async function SongDetailPage({ params }: SongPageProps) {
     <div className="bg-background mx-auto w-full max-w-[1360px] md:px-9">
       <NuqsAdapter>
         <LyricsViewerClient
+          key={song.id}
           song={{
             id: song.id,
             title: song.title,

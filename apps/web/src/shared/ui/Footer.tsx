@@ -14,19 +14,19 @@ export function Footer() {
         >
           <Link
             href="/more/policy"
-            className="inline-flex min-h-11 min-w-11 items-center justify-center hover:underline active:underline"
+            className="focus-visible:outline-ring inline-flex min-h-11 min-w-11 items-center justify-center transition-opacity duration-150 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 active:underline active:opacity-75 motion-reduce:transition-none"
           >
             안내 및 약관
           </Link>
           <Link
             href="/more/report"
-            className="inline-flex min-h-11 min-w-11 items-center justify-center hover:underline active:underline"
+            className="focus-visible:outline-ring inline-flex min-h-11 min-w-11 items-center justify-center transition-opacity duration-150 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 active:underline active:opacity-75 motion-reduce:transition-none"
           >
             제보하기
           </Link>
           <Link
             href="/more/updates"
-            className="inline-flex min-h-11 min-w-11 items-center justify-center hover:underline active:underline"
+            className="focus-visible:outline-ring inline-flex min-h-11 min-w-11 items-center justify-center transition-opacity duration-150 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 active:underline active:opacity-75 motion-reduce:transition-none"
           >
             업데이트 내역
           </Link>

@@ -84,7 +84,7 @@ async function HomeContent() {
               <Link
                 key={song.slug}
                 href={`/songs/${song.slug}`}
-                className="hover:bg-accent focus-visible:outline-ring flex min-w-0 items-center gap-3 border-b py-3 focus-visible:outline-2"
+                className="interactive-row focus-visible:outline-ring flex min-w-0 items-center gap-3 border-b py-3 focus-visible:outline-2"
               >
                 <Image
                   src={album.imgUrl}

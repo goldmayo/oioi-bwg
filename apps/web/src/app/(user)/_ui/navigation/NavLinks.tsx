@@ -16,7 +16,7 @@ export function NavLinks() {
       {NAV_ITEMS.map((item) => {
         const isActive =
           pathname === item.href ||
-          (item.href === "/" && pathname.startsWith("/albums/")) ||
+          (item.href === "/" && (pathname === "/albums" || pathname.startsWith("/albums/"))) ||
           (item.href === "/chants" && pathname.startsWith("/songs/")) ||
           (item.href === "/more" && pathname.startsWith("/more/"));
         return (
@@ -25,7 +25,7 @@ export function NavLinks() {
             href={item.href}
             prefetch={false}
             aria-current={isActive ? "page" : undefined}
-            className={`focus-visible:outline-ring flex min-h-10 items-center gap-1.5 rounded-md px-2 py-1 text-sm transition-colors focus-visible:outline-2 ${
+            className={`focus-visible:outline-ring hover:bg-accent active:bg-pressed flex min-h-10 items-center gap-1.5 rounded-md px-2 py-1 text-sm transition-colors focus-visible:outline-2 ${
               isActive
                 ? "text-foreground font-bold"
                 : "text-muted-foreground hover:text-foreground font-medium"

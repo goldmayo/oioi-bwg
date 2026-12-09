@@ -4,8 +4,11 @@
 
 .lyrics {
   scroll-padding-bottom: var(--public-bottom-nav-height);
-  scrollbar-gutter: stable;
   overscroll-behavior-y: contain;
+}
+.media {
+  max-height: 65%;
+  overflow-y: auto;
 }
 
 @media (min-width: 48rem) {
@@ -20,6 +23,7 @@
 
 @media (min-width: 64rem) {
   .media {
+    max-height: none;
     display: flex;
     flex-direction: column;
     padding-bottom: min(8svh, 5rem);
@@ -38,6 +42,8 @@
 
   .media {
     width: 40%;
+    max-height: none;
+    height: 100%;
     min-height: 0;
     overflow-y: auto;
     border-right: 1px solid var(--border);
@@ -49,7 +55,31 @@
   }
 }
 
+.line {
+  transition: background-color 160ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .line:hover {
+    background-color: var(--accent);
+  }
+}
+
 .line[aria-current="true"] {
-  background-color: var(--muted);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 50%, transparent);
+  background-color: var(--selected);
+}
+
+.line:active {
+  background-color: var(--pressed);
+}
+
+.line:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .line {
+    transition: none;
+  }
 }

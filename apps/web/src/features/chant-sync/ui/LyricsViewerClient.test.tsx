@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import type { PublishedCheerGuide } from "@oioi-bwg/contracts/song";
+import type { LyricLine, PublishedCheerGuide } from "@oioi-bwg/contracts/song";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -261,4 +261,41 @@ it("강조 편집으로 나뉜 동일 시각 추임새 조각을 함께 표시�
   fireEvent.click(screen.getByRole("button", { name: "같은호출" }));
   expect(screen.getByText("같은")).toHaveClass("underline");
   expect(screen.getByText("호출")).toHaveClass("underline");
+});
+
+it("재생 구간이 바뀌어도 가사 역할을 보존하고 현재 응원만 선명하게 강조한다", () => {
+  const cues: LyricLine[] = [
+    {
+      startTime: 1,
+      isExtra: false,
+      segments: [
+        { text: "노래", isCheer: false, isEcho: false },
+        { text: "응원", isCheer: true, isEcho: false },
+        { text: "따라부르기", isCheer: true, isEcho: true },
+      ],
+    },
+    {
+      startTime: 3,
+      isExtra: true,
+      segments: [{ text: "독립구호", isCheer: true, isEcho: true }],
+    },
+  ];
+  view([{ ...guides[0], lyrics: cues }]);
+  const cheer = screen.getByText("응원", { exact: true });
+  const echo = screen.getByText("따라부르기", { exact: true });
+  act(() => life.timeUpdate?.(1.2));
+  expect(cheer).toHaveClass("text-qwer-w", "decoration-current", "decoration-2");
+  expect(echo).toHaveClass("text-qwer-r", "decoration-current", "decoration-2");
+  expect(echo).not.toHaveClass("text-qwer-w");
+  expect(cheer.closest("button")).toHaveAttribute("aria-current", "true");
+  act(() => life.timeUpdate?.(3.2));
+  expect(cheer).toHaveClass("text-qwer-w", "decoration-1");
+  expect(echo).toHaveClass("text-qwer-r", "decoration-1");
+  expect(cheer.closest("button")).not.toHaveAttribute("aria-current");
+  const extra = screen.getByText("독립구호", { exact: true });
+  expect(extra.parentElement?.parentElement).toHaveClass("text-qwer-e");
+  expect(extra).not.toHaveClass("text-qwer-w", "text-qwer-r");
+  expect(extra.closest("button")).toHaveAttribute("aria-current", "true");
+  fireEvent.click(echo.closest("button")!);
+  expect(life.seek).toHaveBeenLastCalledWith(1, true);
 });

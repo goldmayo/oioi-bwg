@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useCallback, useRef, useState } from "react";
 import { useGSAP } from "@gsap/react";
 import type { LyricLine, PublishedCheerGuide } from "@oioi-bwg/contracts/song";
 import { cva } from "class-variance-authority";
@@ -18,9 +18,11 @@ import { Button } from "@/shared/ui/button";
 import { YouTubePlayer } from "@/shared/ui/YouTubePlayer";
 
 import { getLyricsPosition } from "../lib/lyrics-position";
+import { usePracticePlayback } from "../model/use-practice-playback";
 import { usePublishedGuide } from "../model/use-published-guide";
 
 import { CheerGuideInfo } from "./CheerGuideInfo";
+import { PracticeControls } from "./PracticeControls";
 
 import styles from "./lyrics-viewer.module.css";
 
@@ -67,6 +69,15 @@ export function LyricsViewerClient({ song, album }: LyricsViewerClientProps) {
 
   // 광고 감시 훅 연동
   const isAdPlaying = useAdWatcher(player, song.youtubeId);
+  const playback = usePracticePlayback(player, song.youtubeId, isAdPlaying);
+  const onPracticeReady = playback.onReady;
+  const handlePlayerReady = useCallback(
+    (next: YouTubePlayerInstance | null) => {
+      setPlayer(next);
+      onPracticeReady(next);
+    },
+    [onPracticeReady],
+  );
 
   const [isSharing, setIsSharing] = useState(false);
   const handleShare = async () => {
@@ -102,6 +113,11 @@ export function LyricsViewerClient({ song, album }: LyricsViewerClientProps) {
   };
 
   const handleLyricClick = (line: LyricLine) => {
+    if (
+      playback.enabled &&
+      (line.startTime < playback.range.start || line.startTime >= playback.range.end)
+    )
+      playback.setLoop(false);
     setFollowing(true);
     player?.seekTo(line.startTime, true);
     if (player && !isAdPlaying) updatePosition(lyrics, line.startTime);
@@ -122,6 +138,7 @@ export function LyricsViewerClient({ song, album }: LyricsViewerClientProps) {
     );
   };
   const handleTimeUpdate = (time: number) => {
+    playback.onTimeUpdate(time);
     if (!isAdPlaying) updatePosition(lyrics, time);
   };
   const handleGuideChange = (id: string) => {
@@ -151,6 +168,7 @@ export function LyricsViewerClient({ song, album }: LyricsViewerClientProps) {
     );
 
     gsap.to(container, {
+      overwrite: "auto",
       scrollTo: {
         y: target,
         offsetY: topOffset,
@@ -194,35 +212,17 @@ export function LyricsViewerClient({ song, album }: LyricsViewerClientProps) {
         styles.viewer,
       )}
     >
-      <section
-        aria-label="영상과 곡 정보"
-        className={cn(
-          "border-border w-full shrink-0 border-b lg:h-full lg:w-[48%] lg:overflow-y-auto lg:border-b-0",
-          styles.media,
-        )}
-      >
-        <div className={styles.mediaContent}>
-          <div className="aspect-video max-h-[28svh] w-full bg-black lg:max-h-none">
-            <YouTubePlayer
-              key={song.youtubeId}
-              videoId={song.youtubeId}
-              posterUrl={album?.imgUrl}
-              onTimeUpdate={handleTimeUpdate}
-              onPlayerReady={setPlayer}
-              className="aspect-auto h-full border-0"
-            />
-          </div>
-          <CheerGuideInfo
-            title={song.title}
-            album={album}
-            guides={song.cheerGuides ?? []}
-            selected={selectedGuide ?? undefined}
-            onSelect={handleGuideChange}
-            onShare={handleShare}
-            isSharing={isSharing}
-          />
-        </div>
-      </section>
+      <SongMedia
+        song={song}
+        album={album}
+        playback={playback}
+        handleTimeUpdate={handleTimeUpdate}
+        handlePlayerReady={handlePlayerReady}
+        selectedGuide={selectedGuide}
+        handleGuideChange={handleGuideChange}
+        handleShare={handleShare}
+        isSharing={isSharing}
+      />
 
       {/* 가사 스크롤 영역 */}
       <div className="relative min-h-0 min-w-0 flex-1">
@@ -266,7 +266,7 @@ export function LyricsViewerClient({ song, album }: LyricsViewerClientProps) {
             if (event.target !== event.currentTarget) pauseFollowing();
           }}
           className={cn(
-            "focus-visible:outline-qwer-w h-full overflow-x-hidden overflow-y-auto px-5 focus-visible:outline-2 focus-visible:outline-offset-[-2px] md:px-6",
+            "focus-visible:outline-ring h-full overflow-x-hidden overflow-y-auto px-5 focus-visible:outline-2 focus-visible:outline-offset-[-2px] md:px-6",
             styles.lyrics,
           )}
         >
@@ -312,11 +312,65 @@ export function LyricsViewerClient({ song, album }: LyricsViewerClientProps) {
   );
 }
 
+function SongMedia({
+  song,
+  album,
+  playback,
+  handleTimeUpdate,
+  handlePlayerReady,
+  selectedGuide,
+  handleGuideChange,
+  handleShare,
+  isSharing,
+}: {
+  song: LyricsViewerClientProps["song"];
+  album?: Album;
+  playback: ReturnType<typeof usePracticePlayback>;
+  handleTimeUpdate: (time: number) => void;
+  handlePlayerReady: (player: YouTubePlayerInstance | null) => void;
+  selectedGuide: PublishedCheerGuide | null;
+  handleGuideChange: (id: string) => void;
+  handleShare: () => Promise<void>;
+  isSharing: boolean;
+}) {
+  return (
+    <section
+      aria-label="영상과 곡 정보"
+      className={cn(
+        "border-border w-full shrink-0 border-b lg:h-full lg:w-[48%] lg:overflow-y-auto lg:border-b-0",
+        styles.media,
+      )}
+    >
+      <div className={styles.mediaContent}>
+        <YouTubePlayer
+          key={song.youtubeId}
+          videoId={song.youtubeId}
+          onTimeUpdate={handleTimeUpdate}
+          onPlayerReady={handlePlayerReady}
+          onPlaybackRateChange={playback.onRateChange}
+          onStateChange={playback.onStateChange}
+          className="border-0"
+        />
+        <CheerGuideInfo
+          title={song.title}
+          album={album}
+          guides={song.cheerGuides ?? []}
+          selected={selectedGuide ?? undefined}
+          onSelect={handleGuideChange}
+          onShare={handleShare}
+          isSharing={isSharing}
+        />
+        <PracticeControls playback={playback} />
+      </div>
+    </section>
+  );
+}
+
 // ----------------------------------------------------------------------
 // 로컬 컴포넌트 & CVA (Class Variance Authority) 스타일 정의
 // ----------------------------------------------------------------------
 
-const lyricContainerVariants = cva("transition-colors", {
+const lyricContainerVariants = cva("transition-colors motion-reduce:transition-none", {
   variants: {
     variant: {
       extra: "inline-flex flex-wrap gap-x-2 font-extrabold",
@@ -334,7 +388,7 @@ const lyricContainerVariants = cva("transition-colors", {
   ],
 });
 
-const lyricSegmentVariants = cva("transition-colors", {
+const lyricSegmentVariants = cva("transition-colors motion-reduce:transition-none", {
   variants: {
     variant: {
       extra: "inline-block duration-100",
@@ -342,12 +396,23 @@ const lyricSegmentVariants = cva("transition-colors", {
     },
     colorState: {
       default: "",
-      extraTarget: "underline underline-offset-4",
+      extraTarget: "underline decoration-2 underline-offset-4",
       extraUntarget: "",
-      echo: "text-qwer-r decoration-current/35 underline underline-offset-4",
-      cheer: "text-qwer-bwg decoration-current/35 underline underline-offset-4",
+      echo: "text-qwer-r underline decoration-current decoration-1 underline-offset-4",
+      cheer: "text-qwer-w underline decoration-current decoration-1 underline-offset-4",
+    },
+    isActive: {
+      true: "",
+      false: "",
     },
   },
+  compoundVariants: [
+    {
+      colorState: ["echo", "cheer"],
+      isActive: true,
+      className: "font-extrabold decoration-2",
+    },
+  ],
 });
 
 interface LyricLineItemProps {
@@ -386,7 +451,7 @@ function LyricLineItem({
       onClick={onClick}
       aria-current={isActive ? "true" : undefined}
       className={cn(
-        "focus-visible:outline-qwer-w block min-h-9 w-full cursor-pointer rounded-sm py-1.5 text-left transition-colors hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-offset-2 lg:py-1 lg:text-center",
+        "block min-h-9 w-full cursor-pointer rounded-sm py-1.5 text-left lg:py-1 lg:text-center",
         styles.line,
       )}
     >
@@ -417,7 +482,7 @@ function LyricLineItem({
                 data-lyric-segment={sIdx}
                 className={cn(
                   line.isExtra && `seg-${index}-${sIdx}`,
-                  lyricSegmentVariants({ variant: variantType, colorState }),
+                  lyricSegmentVariants({ variant: variantType, colorState, isActive }),
                 )}
               >
                 {seg.text}

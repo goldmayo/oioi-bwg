@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Pause, Play } from "lucide-react";
 import Link from "next/link";
 
 import { Button } from "@/shared/ui/button";
@@ -19,11 +18,9 @@ const serverReducedMotion = () => true;
 
 export function ServiceIntroCard() {
   const [index, setIndex] = useState(0);
-  const [playback, setPlayback] = useState<"auto" | "playing" | "paused">("auto");
-  const [hovered, setHovered] = useState(false);
+  const [manuallySelected, setManuallySelected] = useState(false);
   const [focused, setFocused] = useState(false);
   const [inView, setInView] = useState(false);
-  const [resumeRequested, setResumeRequested] = useState(false);
   const gesture = useRef<{ x: number; y: number; id: number } | null>(null);
   const card = useRef<HTMLElement>(null);
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
@@ -32,7 +29,7 @@ export function ServiceIntroCard() {
     prefersReducedMotion,
     serverReducedMotion,
   );
-  const autoPlay = playback === "playing" || (playback === "auto" && !reduced);
+  const autoPlay = !manuallySelected && !reduced;
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -46,7 +43,7 @@ export function ServiceIntroCard() {
   }, []);
 
   useEffect(() => {
-    if (!autoPlay || (!resumeRequested && (hovered || focused)) || !inView) return;
+    if (!autoPlay || focused || !inView) return;
     let timer: ReturnType<typeof setInterval> | undefined;
     const restart = () => {
       clearInterval(timer);
@@ -63,11 +60,10 @@ export function ServiceIntroCard() {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", restart);
     };
-  }, [autoPlay, hovered, focused, inView, resumeRequested]);
+  }, [autoPlay, focused, inView]);
 
   const select = (next: number) => {
-    setPlayback("paused");
-    setResumeRequested(false);
+    setManuallySelected(true);
     setIndex(next);
   };
 
@@ -77,14 +73,8 @@ export function ServiceIntroCard() {
       aria-label="서비스 소개"
       aria-roledescription="캐러셀"
       className="bg-intro-surface text-intro-foreground flex touch-pan-y flex-col rounded-xl p-6 md:p-7"
-      onMouseEnter={() => {
-        setHovered(true);
-        setResumeRequested(false);
-      }}
-      onMouseLeave={() => setHovered(false)}
       onFocusCapture={() => {
         setFocused(true);
-        setResumeRequested(false);
       }}
       onPointerDown={(event) => {
         if (
@@ -121,21 +111,19 @@ export function ServiceIntroCard() {
             aria-roledescription="슬라이드"
             aria-label={`${slideIndex + 1} / 4 · ${slide.song}`}
             aria-hidden={index !== slideIndex}
-            className={`col-start-1 row-start-1 transition-opacity duration-300 motion-reduce:transition-none ${index === slideIndex ? "opacity-100" : "pointer-events-none opacity-0"}`}
+            className="intro-slide col-start-1 row-start-1"
           >
-            <h2 className="text-xl leading-snug font-semibold tracking-tight break-keep whitespace-pre-line">
+            <h2 className="text-lg leading-snug font-semibold tracking-tight break-keep whitespace-pre-line">
               {slide.title}
             </h2>
-            <p className="text-intro-muted mt-4 text-sm leading-6 break-keep whitespace-pre-line">
-              {slide.body}
-            </p>
+            <p className="text-intro-muted mt-4 text-sm leading-6 break-keep">{slide.body}</p>
           </div>
         ))}
       </div>
       <Button
         asChild
         variant="link"
-        className="text-intro-link focus-visible:ring-intro-link/40 mt-4 min-h-11 self-start px-0 font-semibold underline decoration-1 underline-offset-4 hover:decoration-2 active:opacity-70"
+        className="text-intro-link focus-visible:outline-intro-foreground focus-visible:ring-intro-foreground/40 mt-4 min-h-11 self-start px-0 font-semibold underline decoration-1 underline-offset-4 hover:decoration-2 active:opacity-70"
       >
         <Link href="/chants">응원법 살펴보기</Link>
       </Button>
@@ -164,37 +152,18 @@ export function ServiceIntroCard() {
               }}
               type="button"
               aria-label={`${slide.member} · ${slide.song}`}
+              title="직접 선택하면 자동 넘김이 멈춰요"
               aria-pressed={index === slideIndex}
               onClick={() => select(slideIndex)}
-              className="focus-visible:outline-intro-link flex size-11 items-center justify-center rounded-full"
+              className="group focus-visible:outline-intro-foreground flex size-11 items-center justify-center rounded-full"
             >
               <span
                 aria-hidden="true"
-                className={`size-6 rounded-full ${slide.color} ${index === slideIndex ? "ring-intro-link ring-offset-intro-surface ring-2 ring-offset-2" : ""}`}
+                className={`size-6 rounded-full transition-[scale,box-shadow] duration-150 motion-safe:group-hover:scale-105 motion-safe:group-active:scale-90 motion-reduce:transition-none ${slide.color} ${index === slideIndex ? "ring-intro-foreground/70 ring-offset-intro-surface ring-2 ring-offset-2" : ""}`}
               />
             </button>
           ))}
         </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          aria-label="소개 문구 자동 넘김"
-          aria-pressed={autoPlay}
-          title={autoPlay ? "자동 넘김을 멈춰요" : "문구를 8초마다 넘겨요"}
-          onClick={() => {
-            setPlayback(autoPlay ? "paused" : "playing");
-            setResumeRequested(!autoPlay);
-          }}
-          className="text-intro-link hover:bg-intro-link/10 hover:text-intro-link active:bg-intro-link/10 focus-visible:ring-intro-link/40 dark:hover:bg-intro-link/10 dark:hover:text-intro-link aria-pressed:bg-intro-link/10 ml-auto min-h-11 gap-1.5 px-2.5"
-        >
-          {autoPlay ? (
-            <Pause aria-hidden="true" className="size-3.5" />
-          ) : (
-            <Play aria-hidden="true" className="size-3.5" />
-          )}
-          자동 넘김
-        </Button>
       </div>
     </aside>
   );

@@ -19,6 +19,7 @@ describe("public sitemap", () => {
     const entries = await sitemap();
     expect(entries.map((entry) => entry.url)).toEqual([
       "https://www.oioibawige.com/",
+      "https://www.oioibawige.com/albums",
       "https://www.oioibawige.com/chants",
       "https://www.oioibawige.com/more",
       "https://www.oioibawige.com/more/notice",

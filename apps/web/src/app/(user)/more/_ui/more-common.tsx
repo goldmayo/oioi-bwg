@@ -22,11 +22,14 @@ export function MoreBackButton({
       href={href}
       prefetch={false}
       className={cn(
-        "group text-muted-foreground hover:text-foreground inline-flex min-h-11 items-center gap-2 transition-colors",
+        "group text-muted-foreground hover:text-foreground focus-visible:outline-ring inline-flex min-h-11 items-center gap-2 transition-[color,opacity] duration-150 active:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-4 motion-reduce:transition-none",
         className,
       )}
     >
-      <ChevronLeft size={18} className="transition-transform group-hover:-translate-x-1" />
+      <ChevronLeft
+        size={18}
+        className="transition-transform motion-safe:group-hover:-translate-x-1 motion-reduce:transition-none"
+      />
       <span className="text-2xs leading-none font-bold tracking-widest uppercase">{label}</span>
     </Link>
   );

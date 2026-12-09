@@ -66,7 +66,7 @@ export function AlbumPicker({
           variant="ghost"
           aria-pressed={!value}
           onClick={() => onSelect("")}
-          className="mb-1 h-auto min-h-14 w-full justify-start gap-3 px-3 text-left"
+          className="interactive-row mb-1 h-auto min-h-14 w-full justify-start gap-3 px-3 text-left"
         >
           <Disc3 aria-hidden="true" className="text-muted-foreground size-10 p-2" />
           <span className="flex-1">전체 앨범</span>
@@ -83,7 +83,7 @@ export function AlbumPicker({
             aria-label={albumDisplayName(album.name)}
             aria-pressed={value === album.slug}
             onClick={() => onSelect(album.slug)}
-            className="h-auto min-h-20 w-full justify-start gap-3 px-3 py-3 text-left whitespace-normal"
+            className="interactive-row [&[aria-pressed=true]>svg]:text-primary h-auto min-h-[72px] w-full justify-start gap-3 px-3 py-3 text-left whitespace-normal"
           >
             <Image
               src={album.cover}

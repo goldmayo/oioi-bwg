@@ -9,7 +9,7 @@ const songTitleBadgeVariants = cva(
   {
     variants: {
       theme: {
-        default: "bg-linear-to-r from-qwer-bwg to-qwer-e shadow-[0_0_8px_rgba(66,127,151,0.4)]",
+        default: "bg-title-badge text-title-badge-foreground shadow-none",
         premium: "bg-linear-to-r from-amber-400 to-amber-600 shadow-[0_0_8px_rgba(251,191,36,0.5)]",
         rock: "bg-linear-to-r from-qwer-rockation to-[#ef87b5] shadow-[0_0_8px_rgba(230,125,140,0.4)]",
         subtle:

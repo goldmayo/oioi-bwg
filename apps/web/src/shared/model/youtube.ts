@@ -14,6 +14,9 @@ export interface YouTubePlayerInstance {
   playVideo(): void;
   pauseVideo(): void;
   getPlayerState(): number;
+  getAvailablePlaybackRates(): number[];
+  getPlaybackRate(): number;
+  setPlaybackRate(rate: number): void;
   destroy(): void;
 }
 

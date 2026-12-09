@@ -27,7 +27,10 @@ export default function ReportPage() {
         {/* 로딩 상태 표시 */}
         {isLoading && (
           <div className="bg-background/80 absolute inset-0 z-10 flex flex-col items-center justify-center gap-4">
-            <RefreshCw className="text-muted-foreground/30 animate-spin" size={32} />
+            <RefreshCw
+              className="text-muted-foreground/30 animate-spin motion-reduce:animate-none"
+              size={32}
+            />
             <span className="text-muted-foreground text-sm">제보 양식을 불러오고 있어요.</span>
           </div>
         )}
@@ -46,7 +49,7 @@ export default function ReportPage() {
             href={GOOGLE_FORM_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="hover:text-foreground text-muted-foreground flex items-center gap-2 text-xs font-bold transition-all"
+            className="hover:text-foreground text-muted-foreground focus-visible:outline-ring flex items-center gap-2 text-xs font-bold transition-[color,opacity] duration-150 focus-visible:outline-2 focus-visible:outline-offset-4 active:opacity-75 motion-reduce:transition-none"
           >
             새 창에서 열기
             <ExternalLink size={14} />

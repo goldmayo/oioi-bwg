@@ -136,13 +136,13 @@ export function HomePhotoCarousel({
           <div className="mt-6 hidden flex-wrap items-center gap-2 md:flex">
             <Link
               href="/chants"
-              className="bg-primary text-primary-foreground inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold transition-transform active:scale-[0.97]"
+              className="bg-primary text-primary-foreground inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold transition-[scale,filter] hover:brightness-95 active:brightness-90 motion-safe:active:scale-[0.97] motion-reduce:transition-none"
             >
               응원법 찾아보기
             </Link>
             <a
               href="#albums"
-              className="inline-flex min-h-11 items-center rounded-full border border-white/30 bg-black/25 px-4 text-sm font-medium text-white backdrop-blur-sm transition-colors hover:bg-black/50"
+              className="inline-flex min-h-11 items-center rounded-full border border-white/30 bg-black/25 px-4 text-sm font-medium text-white backdrop-blur-sm transition-colors hover:bg-black/50 active:bg-black/60 motion-reduce:transition-none"
             >
               앨범 둘러보기
             </a>
@@ -180,7 +180,7 @@ export function HomePhotoCarousel({
               size="icon"
               aria-label="이전 사진"
               onClick={() => move(-1)}
-              className="size-11 rounded-full text-white hover:bg-white/15 hover:text-white active:bg-white/20 dark:hover:bg-white/15 dark:hover:text-white"
+              className="size-11 rounded-full text-white hover:bg-white/15 hover:text-white active:bg-white/20 aria-pressed:active:bg-white/20"
             >
               <ChevronLeft className="size-4" />
             </Button>
@@ -195,7 +195,7 @@ export function HomePhotoCarousel({
                   setPlayback(rotating ? "paused" : "playing");
                   setResumeRequested(!rotating);
                 }}
-                className="size-11 rounded-full text-white hover:bg-white/15 hover:text-white active:bg-white/20 dark:hover:bg-white/15 dark:hover:text-white"
+                className="size-11 rounded-full text-white hover:bg-white/15 hover:text-white active:bg-white/20 aria-pressed:active:bg-white/20"
               >
                 {rotating ? <Pause className="size-4" /> : <Play className="size-4" />}
               </Button>
@@ -206,7 +206,7 @@ export function HomePhotoCarousel({
               size="icon"
               aria-label="다음 사진"
               onClick={() => move(1)}
-              className="size-11 rounded-full text-white hover:bg-white/15 hover:text-white active:bg-white/20 dark:hover:bg-white/15 dark:hover:text-white"
+              className="size-11 rounded-full text-white hover:bg-white/15 hover:text-white active:bg-white/20 aria-pressed:active:bg-white/20"
             >
               <ChevronRight className="size-4" />
             </Button>

@@ -15,9 +15,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const url = (path: string) => new URL(path, SITE_CONFIG.url).toString();
 
   return [
-    ...["/", "/chants", "/more", "/more/notice", "/more/updates", "/more/policy"].map((path) => ({
-      url: url(path),
-    })),
+    ...["/", "/albums", "/chants", "/more", "/more/notice", "/more/updates", "/more/policy"].map(
+      (path) => ({
+        url: url(path),
+      }),
+    ),
     ...albums.map((album) => ({ url: url(`/albums/${encodeURIComponent(album.slug)}`) })),
     ...songs.map((song) => {
       const lastModified = song.updatedAt ? new Date(song.updatedAt) : undefined;

@@ -1,6 +1,6 @@
 import { useId } from "react";
 import type { PublishedCheerGuide } from "@oioi-bwg/contracts/song";
-import { ChevronDown, ExternalLink, Share2 } from "lucide-react";
+import { BadgeCheck, ChevronDown, ExternalLink, Share2, Users } from "lucide-react";
 import Link from "next/link";
 import { Popover } from "radix-ui";
 
@@ -9,7 +9,7 @@ const modeCopy = {
   FESTIVAL: { label: "페스티벌", description: "쉽게 따라 할 수 있는 네임콜과 떼창 위주로 즐겨요." },
 };
 const iconClass =
-  "text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:outline-ring inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50";
+  "text-muted-foreground hover:text-primary hover:bg-accent active:bg-pressed data-[state=open]:bg-selected data-[state=open]:text-foreground data-[state=open]:hover:bg-selected data-[state=open]:active:bg-pressed focus-visible:outline-ring inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none";
 
 export function CheerGuideInfo({
   guides,
@@ -52,7 +52,7 @@ export function CheerGuideInfo({
                 {guides.map((guide) => (
                   <label
                     key={guide.id}
-                    className="cursor-pointer"
+                    className="group/mode cursor-pointer"
                     title={modeCopy[guide.mode].description}
                   >
                     <input
@@ -63,7 +63,7 @@ export function CheerGuideInfo({
                       checked={guide.id === selected?.id}
                       onChange={() => onSelect(guide.id)}
                     />
-                    <span className="text-muted-foreground peer-checked:text-foreground peer-focus-visible:outline-ring inline-flex min-h-11 items-center underline-offset-4 peer-checked:underline peer-focus-visible:outline-2">
+                    <span className="text-muted-foreground peer-checked:text-foreground peer-focus-visible:outline-ring inline-flex min-h-11 items-center underline-offset-4 transition-[color,opacity] duration-150 group-active/mode:opacity-75 peer-checked:underline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-active:opacity-75 motion-reduce:transition-none">
                       {modeCopy[guide.mode].label}
                     </span>
                   </label>
@@ -76,13 +76,18 @@ export function CheerGuideInfo({
             ) : null}
             {selected && (
               <span
-                className="text-muted-foreground text-xs"
+                className="text-muted-foreground inline-flex items-center gap-1 text-xs"
                 title={
                   selected.sourceType === "OFFICIAL"
                     ? "공식 응원법이에요."
                     : "팬들 사이에서 자연스럽게 생겨난 응원법이에요."
                 }
               >
+                {selected.sourceType === "OFFICIAL" ? (
+                  <BadgeCheck aria-hidden="true" className="text-guide-official-icon size-4" />
+                ) : (
+                  <Users aria-hidden="true" className="size-4" />
+                )}
                 {sourceLabel}
               </span>
             )}
@@ -101,8 +106,11 @@ export function CheerGuideInfo({
           </button>
           <Popover.Root>
             <Popover.Trigger asChild>
-              <button type="button" className={iconClass} aria-label="곡과 응원법 정보">
-                <ChevronDown className="size-5" aria-hidden="true" />
+              <button type="button" className={`${iconClass} group`} aria-label="곡과 응원법 정보">
+                <ChevronDown
+                  className="size-5 transition-transform duration-150 group-data-[state=open]:rotate-180 motion-reduce:transition-none"
+                  aria-hidden="true"
+                />
               </button>
             </Popover.Trigger>
             <Popover.Portal>
@@ -116,7 +124,7 @@ export function CheerGuideInfo({
                 {album && (
                   <Link
                     href={`/albums/${album.imageSlug}`}
-                    className="text-muted-foreground focus-visible:outline-ring flex min-h-11 items-center hover:underline focus-visible:outline-2"
+                    className="text-muted-foreground focus-visible:outline-ring flex min-h-11 items-center transition-opacity duration-150 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 active:opacity-75 motion-reduce:transition-none"
                   >
                     QWER · {album.name}
                   </Link>
@@ -127,7 +135,7 @@ export function CheerGuideInfo({
                     href={url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="focus-visible:outline-ring flex min-h-11 w-fit items-center gap-1.5 underline underline-offset-4 focus-visible:outline-2"
+                    className="focus-visible:outline-ring flex min-h-11 w-fit items-center gap-1.5 underline underline-offset-4 transition-opacity duration-150 hover:decoration-2 focus-visible:outline-2 focus-visible:outline-offset-2 active:opacity-75 motion-reduce:transition-none"
                   >
                     {label}
                     <ExternalLink className="size-3.5" />

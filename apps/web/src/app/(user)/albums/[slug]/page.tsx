@@ -60,8 +60,8 @@ export default async function AlbumDetailPage({ params }: AlbumPageProps) {
   return (
     <div className="mx-auto min-h-[75vh] max-w-[1168px] px-5 py-6 md:px-9 md:py-10">
       <Link
-        href="/#albums"
-        className="text-muted-foreground mb-7 inline-flex min-h-11 items-center gap-2 text-sm"
+        href={`/albums?album=${view.imageSlug}`}
+        className="text-muted-foreground hover:text-foreground mb-7 inline-flex min-h-11 items-center gap-2 text-sm transition-[color,opacity] active:opacity-70 motion-reduce:transition-none"
       >
         <ArrowLeft className="size-4" />
         앨범 둘러보기
@@ -93,7 +93,7 @@ export default async function AlbumDetailPage({ params }: AlbumPageProps) {
           {view.songs[0] && (
             <Button
               asChild
-              className="focus-visible:ring-offset-background mt-6 h-11 w-full rounded-[var(--radius)] text-white focus-visible:ring-white focus-visible:ring-offset-2 active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100"
+              className="focus-visible:ring-offset-background mt-6 h-11 w-full rounded-[var(--radius)] text-white hover:brightness-95 focus-visible:ring-white focus-visible:ring-offset-2 active:brightness-90 motion-safe:active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100"
               style={albumCtaStyle(view.color)}
             >
               <Link

@@ -19,7 +19,7 @@ export function AlbumCard({ album }: AlbumCardProps) {
       scroll={false}
       prefetch={false}
       onClick={() => analytics.trackAlbumClick(album.name, album.imageSlug)}
-      className="focus-visible:outline-ring block min-w-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 active:[&_img]:opacity-80"
+      className="group focus-visible:outline-ring block min-w-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 active:[&_img]:opacity-80"
     >
       <div className="relative aspect-square w-full overflow-hidden rounded-lg">
         <Image
@@ -27,7 +27,7 @@ export function AlbumCard({ album }: AlbumCardProps) {
           alt={album.name}
           fill
           sizes="(max-width: 767px) 50vw, 208px"
-          className="object-cover"
+          className="object-cover transition-transform duration-300 group-hover:scale-[1.025] motion-reduce:transform-none"
         />
       </div>
       <h3 className="mt-2.5 line-clamp-2 text-sm leading-5 font-semibold break-keep">

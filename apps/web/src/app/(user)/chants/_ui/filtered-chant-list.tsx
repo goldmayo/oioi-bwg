@@ -119,48 +119,50 @@ export function FilteredChantList({ initialSongs, albums }: FilteredChantListPro
         )}
       </form>
 
-      <ChantFilters
-        albums={albums}
-        songs={initialSongs}
-        query={query}
-        value={filter}
-        onChange={applyFilter}
-      />
-      {(filter.album || filter.title) && (
-        <div className="mb-4 flex flex-wrap gap-2 md:hidden" aria-label="적용한 필터">
-          {filter.album && (
-            <Button
-              type="button"
-              variant="secondary"
-              className="h-auto min-h-11 max-w-full justify-between py-2 whitespace-normal"
-              aria-label="앨범 필터 해제"
-              onClick={() => applyFilter({ ...filter, album: "" })}
-            >
-              <span className="line-clamp-2 text-left">
-                {selectedAlbum ? albumDisplayName(selectedAlbum.name) : "앨범을 찾을 수 없어요"}
-              </span>
-              <X aria-hidden="true" />
-            </Button>
-          )}
-          {filter.title && (
-            <Button
-              type="button"
-              variant="secondary"
-              className="min-h-11"
-              aria-label="타이틀곡 필터 해제"
-              onClick={() => applyFilter({ ...filter, title: false })}
-            >
-              타이틀곡만
-              <X aria-hidden="true" />
-            </Button>
-          )}
-        </div>
-      )}
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <ChantFilters
+          albums={albums}
+          songs={initialSongs}
+          query={query}
+          value={filter}
+          onChange={applyFilter}
+        />
+        {(filter.album || filter.title) && (
+          <div className="flex min-w-0 flex-1 flex-wrap gap-2 md:hidden" aria-label="적용한 필터">
+            {filter.album && (
+              <Button
+                type="button"
+                variant="secondary"
+                className="bg-selected text-primary h-11 max-w-40 justify-between gap-2 px-3"
+                aria-label="앨범 필터 해제"
+                onClick={() => applyFilter({ ...filter, album: "" })}
+              >
+                <span className="truncate text-left text-xs">
+                  {selectedAlbum ? albumDisplayName(selectedAlbum.name) : "앨범을 찾을 수 없어요"}
+                </span>
+                <X aria-hidden="true" />
+              </Button>
+            )}
+            {filter.title && (
+              <Button
+                type="button"
+                variant="secondary"
+                className="bg-selected text-primary min-h-11 px-3 text-xs"
+                aria-label="타이틀곡 필터 해제"
+                onClick={() => applyFilter({ ...filter, title: false })}
+              >
+                타이틀곡만
+                <X aria-hidden="true" />
+              </Button>
+            )}
+          </div>
+        )}
 
-      {/* 결과 그리드 */}
-      <p role="status" className="text-muted-foreground mb-3 text-xs">
-        {filteredSongs.length}곡
-      </p>
+        {/* 결과 그리드 */}
+        <p role="status" className="text-muted-foreground ml-auto shrink-0 text-xs">
+          {filteredSongs.length}곡
+        </p>
+      </div>
       <div className="flex flex-1 flex-col">
         {filteredSongs.length > 0 ? (
           <div className="divide-y">
@@ -169,7 +171,7 @@ export function FilteredChantList({ initialSongs, albums }: FilteredChantListPro
                 <Link
                   href={`/songs/${song.slug}`}
                   prefetch={false}
-                  className="group hover:bg-accent active:bg-accent focus-visible:outline-ring flex min-h-20 w-full items-center justify-between gap-3 rounded-lg px-1 py-4 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none md:px-3"
+                  className="interactive-row group focus-visible:outline-ring flex min-h-20 w-full items-center justify-between gap-3 rounded-lg px-1 py-4 focus-visible:outline-2 focus-visible:outline-offset-2 md:px-3"
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     <div className="bg-muted relative size-12 shrink-0 overflow-hidden rounded-md">
@@ -197,7 +199,10 @@ export function FilteredChantList({ initialSongs, albums }: FilteredChantListPro
                   </div>
                   <div className="text-muted-foreground ml-2 flex shrink-0 items-center gap-1 text-xs">
                     <GuideSourceLabel official={song.hasOfficial} />
-                    <ChevronRight className="size-3.5" aria-hidden="true" />
+                    <ChevronRight
+                      className="group-hover:text-foreground size-3.5 transition-[color,translate] motion-safe:group-hover:translate-x-0.5 motion-reduce:transition-none"
+                      aria-hidden="true"
+                    />
                   </div>
                 </Link>
               </div>

@@ -18,14 +18,14 @@ export function BottomNav() {
           pathname === item.href ||
           (item.href === "/chants" && pathname.startsWith("/songs/")) ||
           (item.href === "/more" && pathname.startsWith("/more/")) ||
-          (item.href === "/" && pathname.startsWith("/albums/"));
+          (item.href === "/" && (pathname === "/albums" || pathname.startsWith("/albums/")));
         return (
           <Link
             key={item.href}
             href={item.href}
             prefetch={false}
             aria-current={isActive ? "page" : undefined}
-            className={`flex h-full w-full flex-col items-center justify-center gap-1 transition-colors ${
+            className={`active:bg-pressed flex h-full w-full flex-col items-center justify-center gap-1 transition-colors ${
               isActive ? "text-primary" : "text-muted-foreground hover:text-foreground"
             }`}
           >

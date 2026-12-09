@@ -1,20 +1,12 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import Link from "next/link";
 
 import type { Album } from "@/entities/album";
 
 import { Button } from "@/shared/ui/button";
-import {
-  Sheet,
-  SheetClose,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/shared/ui/sheet";
 
 import { AlbumCard } from "./album-card";
 
@@ -117,47 +109,13 @@ export function ResponsiveAlbumList({ albums }: ResponsiveAlbumListProps) {
             </Button>
           </div>
         </div>
-        <Sheet>
-          <SheetTrigger asChild>
-            <Button
-              variant="ghost"
-              type="button"
-              className="text-muted-foreground hover:text-foreground min-h-11 px-0 text-xs underline underline-offset-4 hover:bg-transparent md:hidden"
-            >
-              전체 보기
-            </Button>
-          </SheetTrigger>
-          <SheetContent
-            side="bottom"
-            showCloseButton={false}
-            className="bg-card h-[88dvh] gap-0 rounded-t-2xl border-0 motion-reduce:animate-none"
-          >
-            <SheetHeader className="shrink-0 flex-row items-center justify-between gap-3 px-5 pt-4 pb-3">
-              <div className="space-y-1">
-                <SheetTitle className="text-xl">전체 앨범</SheetTitle>
-                <SheetDescription>{albums.length}개 앨범</SheetDescription>
-              </div>
-              <SheetClose asChild>
-                <Button
-                  variant="ghost"
-                  type="button"
-                  aria-label="앨범 전체 보기 닫기"
-                  size="icon"
-                  className="size-11"
-                >
-                  <X aria-hidden="true" className="size-5" />
-                </Button>
-              </SheetClose>
-            </SheetHeader>
-            <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-2 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-              <div className="grid grid-cols-2 gap-x-4 gap-y-6 [&_h3]:min-h-10">
-                {albums.map((album) => (
-                  <AlbumCard key={album.imageSlug} album={album} />
-                ))}
-              </div>
-            </div>
-          </SheetContent>
-        </Sheet>
+        <Button
+          asChild
+          variant="link"
+          className="text-primary min-h-11 px-0 text-xs underline underline-offset-4"
+        >
+          <Link href="/albums">전체 보기</Link>
+        </Button>
       </div>
       <div
         ref={shelfRef}
