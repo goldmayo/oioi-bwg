@@ -33,6 +33,7 @@ function guideEditorHref(guide: AdminCheerGuideSummary) {
 
 export function GuideTable({
   guides,
+  selectedCount,
   canManage,
   hasFilter,
   selection,
@@ -40,6 +41,7 @@ export function GuideTable({
   onDelete,
 }: {
   guides: AdminCheerGuideSummary[];
+  selectedCount: number;
   canManage: boolean;
   hasFilter: boolean;
   selection: RowSelectionState;
@@ -197,6 +199,22 @@ export function GuideTable({
   return (
     <DataTable.Root table={table} components={dataTableComponents}>
       <div className="min-w-0 space-y-4">
+        {selectedCount > 0 && (
+          <table.Subscribe selector={(state) => state}>
+            {() => {
+              const filteredSelectedCount = table.getFilteredSelectedRowModel().rows.length;
+              return (
+                <p role="status" className="text-muted-foreground text-sm">
+                  현재 조건 안 {filteredSelectedCount}개 · 조건 밖{" "}
+                  {selectedCount - filteredSelectedCount}개
+                  {selectedCount > filteredSelectedCount && (
+                    <span className="block">선택 삭제에는 조건 밖 항목도 포함됩니다.</span>
+                  )}
+                </p>
+              );
+            }}
+          </table.Subscribe>
+        )}
         <AppDataTable caption="응원법 관리 목록">
           <DataTable.Header />
           <DataTable.Body

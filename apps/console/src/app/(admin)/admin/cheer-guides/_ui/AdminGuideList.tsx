@@ -69,7 +69,7 @@ export function AdminGuideList() {
               disabled={!canManage || deletion.pending || protectedSelection}
               onClick={() => deletion.requestDelete(selected)}
             >
-              선택 삭제
+              선택 {selected.length}개 삭제
             </Button>
           )
         }
@@ -84,6 +84,7 @@ export function AdminGuideList() {
       )}
       <GuideTable
         guides={guides}
+        selectedCount={selected.length}
         canManage={canManage && !deletion.pending}
         hasFilter={hasFilter}
         selection={selection}
