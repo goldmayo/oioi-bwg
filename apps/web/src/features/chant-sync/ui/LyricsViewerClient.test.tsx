@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import type { LyricLine, PublishedCheerGuide } from "@oioi-bwg/contracts/song";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import gsap from "gsap";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -14,7 +15,6 @@ const life = vi.hoisted(() => ({
   error: vi.fn(),
   timeUpdate: undefined as ((time: number) => void) | undefined,
 }));
-vi.mock("@gsap/react", () => ({ useGSAP: () => undefined }));
 vi.mock("@/shared/model/useAdWatcher", () => ({ useAdWatcher: () => false }));
 vi.mock("sonner", () => ({ toast: Object.assign(life.toast, { error: life.error }) }));
 vi.mock("@/shared/ui/YouTubePlayer", () => ({
@@ -95,6 +95,123 @@ beforeEach(() => {
   window.history.replaceState({}, "", "/songs/preview?keep=1");
 });
 afterEach(() => cleanup());
+
+function scrollView() {
+  view([
+    {
+      ...guides[0],
+      lyrics: [
+        {
+          startTime: 1,
+          isExtra: false,
+          segments: [{ text: "첫 가사", isCheer: false, isEcho: false }],
+        },
+        {
+          startTime: 4,
+          isExtra: true,
+          segments: [
+            { text: "첫 구호", isCheer: true, isEcho: false },
+            { text: "다음 구호", isCheer: true, isEcho: false, startTimeOffset: 0.5 },
+          ],
+        },
+        {
+          startTime: 8,
+          isExtra: false,
+          segments: [{ text: "다음 가사", isCheer: false, isEcho: false }],
+        },
+      ],
+    },
+  ]);
+  const region = screen.getByRole("region", { name: "응원법 가사" });
+  const box = { x: 0, y: 100, top: 100, bottom: 700, left: 0, right: 600, width: 600, height: 600 };
+  vi.spyOn(region, "getBoundingClientRect").mockReturnValue({ ...box, toJSON: () => box });
+  Object.defineProperties(region, {
+    clientHeight: { configurable: true, value: 600 },
+    scrollHeight: { configurable: true, value: 2400 },
+  });
+  region.scrollTop = 100;
+  [...region.querySelectorAll("button")].forEach((line, index) => {
+    Object.defineProperty(line, "offsetHeight", { configurable: true, value: 40 });
+    vi.spyOn(line, "getBoundingClientRect").mockImplementation(() => {
+      const top = box.top + 600 + index * 120 - region.scrollTop;
+      return { ...box, y: top, top, bottom: top + 40, height: 40, toJSON: () => box };
+    });
+  });
+  return region;
+}
+
+it("정상 모션은 중간 프레임을 거치며 브라우저의 위치 보정으로 추적을 중단하지 않는다", () => {
+  const region = scrollView();
+  act(() => life.timeUpdate?.(1.2));
+  const tween = gsap.getTweensOf(region)[0];
+  expect(tween.duration()).toBe(0.45);
+  act(() => {
+    tween.progress(0.25);
+  });
+  expect(region.scrollTop).toBeGreaterThan(100);
+  expect(region.scrollTop).toBeLessThan(320);
+
+  // 줄바꿈·초점·모바일 뷰포트 보정은 사용자 입력 없이도 scrollTop을 바꿀 수 있다.
+  region.scrollTop += 20;
+  act(() => {
+    tween.progress(0.5);
+  });
+  expect(region).toHaveAttribute("data-following", "true");
+  expect(screen.queryByRole("button", { name: "현재 가사로" })).not.toBeInTheDocument();
+  expect(region.scrollTop).toBeGreaterThan(250);
+  expect(region.scrollTop).toBeLessThan(320);
+  act(() => {
+    tween.progress(1);
+  });
+  expect(region.scrollTop).toBeCloseTo(320);
+});
+
+it("다음 줄로 재타깃해도 되돌리지 않고 같은 줄의 조각·시각 갱신은 모션을 재시작하지 않는다", () => {
+  const region = scrollView();
+  act(() => life.timeUpdate?.(1.2));
+  const first = gsap.getTweensOf(region)[0];
+  act(() => {
+    first.progress(0.25);
+  });
+  const previousTop = region.scrollTop;
+  act(() => life.timeUpdate?.(4.1));
+  const next = gsap.getTweensOf(region).find((tween) => tween !== first)!;
+  act(() => {
+    next.progress(0.001);
+  });
+  expect(region.scrollTop).toBeGreaterThanOrEqual(previousTop);
+  expect(region.scrollTop - previousTop).toBeLessThan(1);
+  expect(gsap.getTweensOf(region)).not.toContain(first);
+
+  act(() => life.timeUpdate?.(4.6));
+  expect(gsap.getTweensOf(region)).toEqual([next]);
+  act(() => life.timeUpdate?.(4.9));
+  expect(gsap.getTweensOf(region)).toEqual([next]);
+  fireEvent.wheel(region, { deltaY: 80 });
+  expect(gsap.getTweensOf(region)).toHaveLength(0);
+  expect(region).toHaveAttribute("data-following", "false");
+  act(() => life.timeUpdate?.(8.1));
+  expect(gsap.getTweensOf(region)).toHaveLength(0);
+  fireEvent.click(screen.getByRole("button", { name: "현재 가사로" }));
+  expect(region).toHaveAttribute("data-following", "true");
+  expect(gsap.getTweensOf(region)).toHaveLength(1);
+  expect(life.seek).not.toHaveBeenCalled();
+});
+
+it("모션 감소에서는 중간 이동 없이 현재 줄 위치와 추적 상태를 맞춘다", () => {
+  const media = window.matchMedia;
+  window.matchMedia = (query) => ({ ...media(query), matches: true });
+  try {
+    const region = scrollView();
+    act(() => life.timeUpdate?.(1.2));
+    expect(region.scrollTop).toBeCloseTo(320);
+    expect(gsap.getTweensOf(region)).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "첫 가사" })).toHaveAttribute("aria-current", "true");
+    expect(region).toHaveAttribute("data-following", "true");
+  } finally {
+    window.matchMedia = media;
+  }
+});
 
 it("수동 스크롤 뒤에는 현재 줄이 바뀌어도 탐색 모드를 유지하고 명시한 복귀만 추적을 재개한다", () => {
   view();

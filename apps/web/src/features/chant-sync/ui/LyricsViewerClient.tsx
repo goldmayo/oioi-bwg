@@ -162,13 +162,16 @@ export function LyricsViewerClient({ song, album }: LyricsViewerClientProps) {
       visibleTop - bounds.top + (visibleBottom - visibleTop - target.offsetHeight) / 2,
     );
 
+    // 이전 이동을 현재 위치에서 끝내고 새 줄로 이어 간다. revert는 위치를 되돌린다.
+    gsap.killTweensOf(container);
     gsap.to(container, {
       overwrite: "auto",
       scrollTo: {
         y: target,
         offsetY: topOffset,
-        autoKill: true,
-        onAutoKill: () => setFollowing(false),
+        // 추적 중 브라우저의 위치 보정을 수동 탐색으로 오인하지 않는다.
+        // wheel·touch·key·focus 입력은 아래 핸들러가 직접 추적을 중단한다.
+        autoKill: false,
       },
       duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 0.45,
       ease: "power2.out",
@@ -225,6 +228,7 @@ export function LyricsViewerClient({ song, album }: LyricsViewerClientProps) {
           ref={scrollContainerRef}
           role="region"
           aria-label="응원법 가사"
+          data-following={following}
           tabIndex={0}
           onWheel={(event) => {
             if (event.deltaY !== 0) pauseFollowing();

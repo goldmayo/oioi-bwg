@@ -6,6 +6,10 @@
   scroll-padding-bottom: var(--public-bottom-nav-height);
   overscroll-behavior-y: contain;
 }
+
+.lyrics[data-following="true"] {
+  overflow-anchor: none;
+}
 .media {
   max-height: 65%;
   overflow-y: auto;
