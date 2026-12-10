@@ -2,6 +2,7 @@ import { createHttpTestServer } from "@oioi-bwg/config/vitest/http";
 import type { QueryClient } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { http as handlers, HttpResponse } from "msw";
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { beforeEach as beforeHttp } from "vitest";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -66,11 +67,13 @@ function setup(kind: "song" | "album") {
   const onError = vi.fn();
   render(
     <queryFixture.wrapper>
-      {kind === "song" ? (
-        <SongManagerClient canManage onMutationError={onError} />
-      ) : (
-        <AlbumManagerClient canManage onMutationError={onError} />
-      )}
+      <NuqsTestingAdapter hasMemory>
+        {kind === "song" ? (
+          <SongManagerClient canManage onMutationError={onError} />
+        ) : (
+          <AlbumManagerClient canManage onMutationError={onError} />
+        )}
+      </NuqsTestingAdapter>
     </queryFixture.wrapper>,
   );
   const rows = screen.getAllByRole("row").slice(1);

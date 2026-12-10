@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { serializedAbilityResponseSchema } from "@oioi-bwg/contracts/authorization";
 import { listAdminAlbums } from "@oioi-bwg/server/services/album-service";
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
+import { NuqsAdapter } from "nuqs/adapters/next/app";
 
 import { authAbilityQueryKeys } from "@/features/auth";
 
@@ -41,7 +42,9 @@ export default async function AdminAlbumsPage() {
       <div className="w-full">
         <HydrationBoundary state={dehydrate(queryClient)}>
           <Suspense fallback={<div className="text-muted-foreground">앨범을 불러오는 중...</div>}>
-            <AdminAlbumManager />
+            <NuqsAdapter>
+              <AdminAlbumManager />
+            </NuqsAdapter>
           </Suspense>
         </HydrationBoundary>
       </div>
