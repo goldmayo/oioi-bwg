@@ -1,10 +1,10 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import type { RowSelectionState } from "@tanstack/react-table";
 
 import { cheerGuideQueries } from "@/entities/cheer-guide";
 
-import { filterGuides, type GuideFilters, initialGuideFilters } from "../_lib/filter-guides";
+import { type GuideFilters, initialGuideFilters } from "../_lib/filter-guides";
 
 export function useGuideList() {
   const {
@@ -12,9 +12,8 @@ export function useGuideList() {
   } = useSuspenseQuery(cheerGuideQueries.adminList());
   const [selection, setSelection] = useState<RowSelectionState>({});
   const [filters, setFilters] = useState(initialGuideFilters);
-  const guides = useMemo(() => filterGuides(items, filters), [items, filters]);
   return {
-    guides,
+    guides: items,
     selection,
     setSelection,
     selected: items.filter((guide) => selection[guide.id]),
