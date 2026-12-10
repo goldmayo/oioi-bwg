@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { useGSAP } from "@gsap/react";
 import type { LyricLine, PublishedCheerGuide } from "@oioi-bwg/contracts/song";
 import { cva } from "class-variance-authority";
@@ -18,11 +18,9 @@ import { Button } from "@/shared/ui/button";
 import { YouTubePlayer } from "@/shared/ui/YouTubePlayer";
 
 import { getLyricsPosition } from "../lib/lyrics-position";
-import { usePracticePlayback } from "../model/use-practice-playback";
 import { usePublishedGuide } from "../model/use-published-guide";
 
 import { CheerGuideInfo } from "./CheerGuideInfo";
-import { PracticeControls } from "./PracticeControls";
 
 import styles from "./lyrics-viewer.module.css";
 
@@ -69,15 +67,6 @@ export function LyricsViewerClient({ song, album }: LyricsViewerClientProps) {
 
   // 광고 감시 훅 연동
   const isAdPlaying = useAdWatcher(player, song.youtubeId);
-  const playback = usePracticePlayback(player, isAdPlaying);
-  const onPracticeReady = playback.onReady;
-  const handlePlayerReady = useCallback(
-    (next: YouTubePlayerInstance | null) => {
-      setPlayer(next);
-      onPracticeReady(next);
-    },
-    [onPracticeReady],
-  );
 
   const [isSharing, setIsSharing] = useState(false);
   const handleShare = async () => {
@@ -133,7 +122,6 @@ export function LyricsViewerClient({ song, album }: LyricsViewerClientProps) {
     );
   };
   const handleTimeUpdate = (time: number) => {
-    playback.onTimeUpdate();
     if (!isAdPlaying) updatePosition(lyrics, time);
   };
   const handleGuideChange = (id: string) => {
@@ -213,9 +201,8 @@ export function LyricsViewerClient({ song, album }: LyricsViewerClientProps) {
       <SongMedia
         song={song}
         album={album}
-        playback={playback}
         handleTimeUpdate={handleTimeUpdate}
-        handlePlayerReady={handlePlayerReady}
+        handlePlayerReady={setPlayer}
         selectedGuide={selectedGuide}
         handleGuideChange={handleGuideChange}
         handleShare={handleShare}
@@ -314,7 +301,6 @@ export function LyricsViewerClient({ song, album }: LyricsViewerClientProps) {
 function SongMedia({
   song,
   album,
-  playback,
   handleTimeUpdate,
   handlePlayerReady,
   selectedGuide,
@@ -324,7 +310,6 @@ function SongMedia({
 }: {
   song: LyricsViewerClientProps["song"];
   album?: Album;
-  playback: ReturnType<typeof usePracticePlayback>;
   handleTimeUpdate: (time: number) => void;
   handlePlayerReady: (player: YouTubePlayerInstance | null) => void;
   selectedGuide: PublishedCheerGuide | null;
@@ -346,8 +331,6 @@ function SongMedia({
           videoId={song.youtubeId}
           onTimeUpdate={handleTimeUpdate}
           onPlayerReady={handlePlayerReady}
-          onPlaybackRateChange={playback.onRateChange}
-          onStateChange={playback.onStateChange}
           className="border-0"
         />
         <CheerGuideInfo
@@ -359,7 +342,6 @@ function SongMedia({
           onShare={handleShare}
           isSharing={isSharing}
         />
-        <PracticeControls playback={playback} />
       </div>
     </section>
   );
