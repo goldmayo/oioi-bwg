@@ -69,7 +69,7 @@ export function LyricsViewerClient({ song, album }: LyricsViewerClientProps) {
 
   // 광고 감시 훅 연동
   const isAdPlaying = useAdWatcher(player, song.youtubeId);
-  const playback = usePracticePlayback(player, song.youtubeId, isAdPlaying);
+  const playback = usePracticePlayback(player, isAdPlaying);
   const onPracticeReady = playback.onReady;
   const handlePlayerReady = useCallback(
     (next: YouTubePlayerInstance | null) => {
@@ -113,11 +113,6 @@ export function LyricsViewerClient({ song, album }: LyricsViewerClientProps) {
   };
 
   const handleLyricClick = (line: LyricLine) => {
-    if (
-      playback.enabled &&
-      (line.startTime < playback.range.start || line.startTime >= playback.range.end)
-    )
-      playback.setLoop(false);
     setFollowing(true);
     player?.seekTo(line.startTime, true);
     if (player && !isAdPlaying) updatePosition(lyrics, line.startTime);
@@ -138,7 +133,7 @@ export function LyricsViewerClient({ song, album }: LyricsViewerClientProps) {
     );
   };
   const handleTimeUpdate = (time: number) => {
-    playback.onTimeUpdate(time);
+    playback.onTimeUpdate();
     if (!isAdPlaying) updatePosition(lyrics, time);
   };
   const handleGuideChange = (id: string) => {
