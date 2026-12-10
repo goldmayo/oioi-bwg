@@ -30,7 +30,7 @@ export function MoreBackButton({
         size={18}
         className="transition-transform motion-safe:group-hover:-translate-x-1 motion-reduce:transition-none"
       />
-      <span className="text-2xs leading-none font-bold tracking-widest uppercase">{label}</span>
+      <span className="text-sm leading-5 font-medium">{label}</span>
     </Link>
   );
 }

@@ -74,7 +74,7 @@ async function HomeContent() {
             </h2>
             <Link
               href="/chants"
-              className="text-muted-foreground hover:text-foreground inline-flex min-h-11 items-center rounded-sm text-xs underline underline-offset-4"
+              className="text-muted-foreground hover:text-foreground focus-visible:outline-ring inline-flex min-h-11 items-center rounded-sm text-xs underline underline-offset-4 transition-[color,opacity] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 active:opacity-75 motion-reduce:transition-none"
             >
               모든 곡 보기
             </Link>

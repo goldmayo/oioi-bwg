@@ -27,7 +27,7 @@ export default async function PoliciesPage() {
               <Link
                 href={`/more/policy/${policy.slug}`}
                 prefetch={false}
-                className="group focus-visible:outline-ring flex items-start justify-between gap-5 py-7 focus-visible:outline-2 focus-visible:outline-offset-4 md:py-8"
+                className="group focus-visible:outline-ring flex items-start justify-between gap-5 py-7 transition-opacity duration-150 focus-visible:outline-2 focus-visible:outline-offset-4 active:opacity-75 motion-reduce:transition-none md:py-8"
               >
                 <div className="min-w-0 space-y-3">
                   <h2 className="text-foreground text-xl leading-snug font-bold break-keep group-hover:underline group-hover:underline-offset-4 md:text-2xl">

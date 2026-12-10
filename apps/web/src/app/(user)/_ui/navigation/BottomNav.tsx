@@ -25,7 +25,7 @@ export function BottomNav() {
             href={item.href}
             prefetch={false}
             aria-current={isActive ? "page" : undefined}
-            className={`active:bg-pressed flex h-full w-full flex-col items-center justify-center gap-1 transition-colors ${
+            className={`active:bg-pressed focus-visible:outline-ring flex h-full w-full flex-col items-center justify-center gap-1 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-4 motion-reduce:transition-none ${
               isActive ? "text-primary" : "text-muted-foreground hover:text-foreground"
             }`}
           >

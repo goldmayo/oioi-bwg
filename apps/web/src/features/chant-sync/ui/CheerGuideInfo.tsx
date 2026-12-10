@@ -119,7 +119,7 @@ export function CheerGuideInfo({
                 sideOffset={8}
                 collisionPadding={16}
                 aria-label="곡과 응원법 정보"
-                className="bg-popover text-popover-foreground border-border z-50 max-h-[min(24rem,var(--radix-popover-content-available-height))] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border p-4 text-[13px] leading-relaxed shadow-lg"
+                className="bg-popover text-popover-foreground border-border data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 z-50 max-h-[min(24rem,var(--radix-popover-content-available-height))] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border p-4 text-[13px] leading-relaxed shadow-lg duration-150 motion-reduce:animate-none! motion-reduce:transition-none!"
               >
                 {album && (
                   <Link

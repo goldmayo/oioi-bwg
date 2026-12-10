@@ -27,7 +27,7 @@ export function AlbumCard({ album }: AlbumCardProps) {
           alt={album.name}
           fill
           sizes="(max-width: 767px) 50vw, 208px"
-          className="object-cover transition-transform duration-300 group-hover:scale-[1.025] motion-reduce:transform-none"
+          className="object-cover transition-transform duration-300 group-hover:scale-[1.025] motion-reduce:transform-none motion-reduce:transition-none"
         />
       </div>
       <h3 className="mt-2.5 line-clamp-2 text-sm leading-5 font-semibold break-keep">

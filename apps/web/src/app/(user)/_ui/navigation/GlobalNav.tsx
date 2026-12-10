@@ -21,7 +21,10 @@ export function GlobalNav() {
         )}
       >
         {/* 로고 영역 (왼쪽) */}
-        <Link href="/" className="shrink-0">
+        <Link
+          href="/"
+          className="focus-visible:outline-ring inline-flex min-h-11 shrink-0 items-center rounded-sm transition-opacity duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 active:opacity-75 motion-reduce:transition-none"
+        >
           <BrandLogo />
         </Link>
 

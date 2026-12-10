@@ -35,7 +35,7 @@ export default function GlobalError({
           </p>
           <button
             onClick={retry}
-            className="bg-qwer-w rounded-lg px-6 py-2 font-bold text-white transition-opacity hover:opacity-90"
+            className="bg-qwer-w focus-visible:outline-ring min-h-11 rounded-lg px-6 py-2 font-bold text-white transition-opacity duration-150 hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-4 active:opacity-75 motion-reduce:transition-none"
           >
             다시 시도하기
           </button>
