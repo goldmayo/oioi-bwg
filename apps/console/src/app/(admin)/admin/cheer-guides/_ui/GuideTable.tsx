@@ -1,7 +1,12 @@
 "use client";
 import { useMemo } from "react";
 import { DataTable } from "@oioi-bwg/ui/data-table";
-import type { OnChangeFn, RowSelectionState } from "@tanstack/react-table";
+import type {
+  OnChangeFn,
+  PaginationState,
+  RowSelectionState,
+  SortingState,
+} from "@tanstack/react-table";
 
 import type { AdminCheerGuideSummary } from "@/entities/cheer-guide";
 
@@ -25,10 +30,13 @@ import { VisibilityIcon } from "@/shared/ui/visibility-icon";
 
 const column = createAppColumnHelper<AdminCheerGuideSummary>();
 
-function guideEditorHref(guide: AdminCheerGuideSummary) {
-  if (guide.draftEditorAvailable) return adminLinks.guideEdit(guide.id, adminPaths.guideList);
-  if (guide.editorAvailable && guide.song.slug)
-    return adminLinks.songLyrics(guide.song.slug, guide.id);
+function guideEditorHref(guide: AdminCheerGuideSummary, returnTo?: string) {
+  if (guide.draftEditorAvailable)
+    return adminLinks.guideEdit(guide.id, returnTo ?? adminPaths.guideList);
+  if (guide.editorAvailable && guide.song.slug) {
+    const href = adminLinks.songLyrics(guide.song.slug, guide.id);
+    return returnTo ? `${href}&${new URLSearchParams({ returnTo })}` : href;
+  }
 }
 
 export function GuideTable({
@@ -38,6 +46,11 @@ export function GuideTable({
   selection,
   onSelectionChange,
   onDelete,
+  sorting,
+  pagination,
+  onSortingChange,
+  onPaginationChange,
+  returnTo,
 }: {
   guides: AdminCheerGuideSummary[];
   canManage: boolean;
@@ -45,6 +58,11 @@ export function GuideTable({
   selection: RowSelectionState;
   onSelectionChange: OnChangeFn<RowSelectionState>;
   onDelete: (guide: AdminCheerGuideSummary) => void;
+  sorting?: SortingState;
+  pagination?: PaginationState;
+  onSortingChange?: OnChangeFn<SortingState>;
+  onPaginationChange?: OnChangeFn<PaginationState>;
+  returnTo?: string;
 }) {
   "use no memo";
   const wide = useMediaQuery("(min-width: 768px)");
@@ -74,7 +92,7 @@ export function GuideTable({
           minSize: 160,
           cell: ({ row: { original: guide } }) => {
             const { song } = guide;
-            const href = canManage ? guideEditorHref(guide) : undefined;
+            const href = canManage ? guideEditorHref(guide, returnTo) : undefined;
             return (
               <div className="min-w-0">
                 {href ? (
@@ -161,7 +179,7 @@ export function GuideTable({
           size: 72,
           minSize: 72,
           cell: ({ row: { original: guide } }) => {
-            const editorHref = guideEditorHref(guide);
+            const editorHref = guideEditorHref(guide, returnTo);
             return (
               canManage && (
                 <TableRowActions
@@ -183,12 +201,19 @@ export function GuideTable({
           },
         }),
       ]),
-    [canManage, wide, onDelete],
+    [canManage, wide, onDelete, returnTo],
   );
   const table = useAppTable({
     columns,
     data: guides,
-    state: { rowSelection: selection },
+    state: {
+      rowSelection: selection,
+      ...(sorting ? { sorting } : {}),
+      ...(pagination ? { pagination } : {}),
+    },
+    ...(onSortingChange ? { onSortingChange } : {}),
+    ...(onPaginationChange ? { onPaginationChange } : {}),
+    autoResetPageIndex: !pagination,
     onRowSelectionChange: onSelectionChange,
     enableRowSelection: canManage,
     getRowId: (guide) => guide.id,

@@ -32,6 +32,11 @@ export function AdminGuideList() {
     selection,
     setSelection,
     selected,
+    sorting,
+    pagination,
+    onSortingChange,
+    onPaginationChange,
+    returnTo,
   } = useGuideList();
   const canManage = ability.can("manage", "all");
   const deletion = useGuideDeletion(canManage, (ids) =>
@@ -84,6 +89,11 @@ export function AdminGuideList() {
       )}
       <GuideTable
         guides={guides}
+        sorting={sorting}
+        pagination={pagination}
+        onSortingChange={onSortingChange}
+        onPaginationChange={onPaginationChange}
+        returnTo={returnTo}
         canManage={canManage && !deletion.pending}
         hasFilter={hasFilter}
         selection={selection}

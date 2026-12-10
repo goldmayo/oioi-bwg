@@ -1,9 +1,18 @@
 "use client";
 import { AdminReauthenticationNotice } from "@/features/auth";
+import type { EditorReturnTarget } from "@/features/manage-lyrics";
 import { LazyLyricsEditor } from "@/features/manage-lyrics";
 
 import { useGuideDraftEditor } from "../_model/use-guide-draft-editor";
-export function GuideDraftEditor({ id, accountId }: { id: string; accountId: string }) {
+export function GuideDraftEditor({
+  id,
+  accountId,
+  returnTo,
+}: {
+  id: string;
+  accountId: string;
+  returnTo?: EditorReturnTarget;
+}) {
   const editor = useGuideDraftEditor(id);
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -16,6 +25,7 @@ export function GuideDraftEditor({ id, accountId }: { id: string; accountId: str
           key={id}
           song={editor.song}
           accountId={accountId}
+          returnTo={returnTo}
           saveSongData={editor.saveSongData}
           disabled={!editor.canManage}
           saveLabel="작업본 저장"
