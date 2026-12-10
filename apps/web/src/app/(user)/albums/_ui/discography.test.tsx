@@ -34,7 +34,10 @@ const albums = [
     songs: [{ title: "고민중독", slug: "t-b-h", youtubeId: "video" }],
   },
 ];
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 it("이전·다음과 이웃 커버·키보드가 같은 선택과 상세 주소를 갱신한다", () => {
   render(
     <NuqsTestingAdapter hasMemory>
@@ -88,4 +91,29 @@ it("없는 연도의 빈 결과에서 전체로 돌아간다", () => {
   expect(screen.getByText("이 연도에 공개된 앨범이 없어요.")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "전체" }));
   expect(screen.getByRole("heading", { name: "CEREMONY" })).toBeInTheDocument();
+});
+
+it("드래그 도중 포인터 캡처를 잃으면 이동량을 복구하고 앨범 선택을 유지한다", () => {
+  vi.stubGlobal(
+    "PointerEvent",
+    class extends MouseEvent {
+      pointerId = 1;
+      isPrimary = true;
+    },
+  );
+  HTMLElement.prototype.setPointerCapture = vi.fn();
+  render(
+    <NuqsTestingAdapter hasMemory>
+      <Discography albums={albums} />
+    </NuqsTestingAdapter>,
+  );
+  const stage = screen.getByRole("region", { name: "입체 앨범 갤러리" });
+  fireEvent.pointerDown(stage, { clientX: 220, clientY: 100 });
+  fireEvent.pointerMove(stage, { clientX: 140, clientY: 100 });
+  expect(stage.style.getPropertyValue("--drag")).toBe("-80px");
+  fireEvent.lostPointerCapture(stage);
+  expect(stage.style.getPropertyValue("--drag")).toBe("0px");
+  expect(screen.getByRole("heading", { name: "CEREMONY" })).toBeInTheDocument();
+  fireEvent.keyDown(stage, { key: "ArrowRight" });
+  expect(screen.getByRole("heading", { name: "MANITO" })).toBeInTheDocument();
 });

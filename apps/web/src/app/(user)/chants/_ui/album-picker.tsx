@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Check, Disc3, Search, X } from "lucide-react";
 import Image from "next/image";
 
@@ -21,6 +21,11 @@ export function AlbumPicker({
 }) {
   const [query, setQuery] = useState("");
   const searchId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const clearSearch = () => {
+    setQuery("");
+    inputRef.current?.focus({ preventScroll: true });
+  };
   const filtered = albums.filter((album) =>
     album.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
   );
@@ -36,6 +41,7 @@ export function AlbumPicker({
           className="text-muted-foreground pointer-events-none absolute top-3 left-3 size-5"
         />
         <Input
+          ref={inputRef}
           id={searchId}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
@@ -50,7 +56,7 @@ export function AlbumPicker({
             size="icon"
             aria-label="앨범 검색어 지우기"
             className="absolute top-0 right-0 size-11"
-            onClick={() => setQuery("")}
+            onClick={clearSearch}
           >
             <X aria-hidden="true" />
           </Button>

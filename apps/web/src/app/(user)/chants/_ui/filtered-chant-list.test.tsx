@@ -238,3 +238,57 @@ it("앨범이 40개여도 검색으로 찾은 앨범의 식별자를 선택한�
   fireEvent.click(screen.getByRole("button", { name: "앨범 39" }));
   expect(onSelect).toHaveBeenCalledWith("album-39");
 });
+
+it("앨범 검색어를 지워도 선택을 바꾸지 않고 검색창으로 초점을 돌린다", () => {
+  const onSelect = vi.fn();
+  render(<AlbumPicker albums={albums} value="manito" onSelect={onSelect} />);
+  const input = screen.getByRole("textbox", { name: "앨범명으로 검색" });
+  fireEvent.change(input, { target: { value: "없는 앨범" } });
+  const clear = screen.getByRole("button", { name: "앨범 검색어 지우기" });
+  clear.focus();
+  fireEvent.click(clear);
+  expect(input).toHaveValue("");
+  expect(input).toHaveFocus();
+  expect(screen.getByRole("button", { name: "MANITO" })).toHaveAttribute("aria-pressed", "true");
+  expect(onSelect).not.toHaveBeenCalled();
+});
+
+it("앨범 선택에서 Escape로 돌아와도 모바일 필터 초안과 적용 전 URL을 보존한다", async () => {
+  const onUrlUpdate = vi.fn();
+  render(
+    <NuqsTestingAdapter hasMemory onUrlUpdate={onUrlUpdate}>
+      <FilteredChantList initialSongs={songs} albums={albums} />
+    </NuqsTestingAdapter>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "필터" }));
+  fireEvent.click(screen.getByRole("switch", { name: "타이틀곡만" }));
+  fireEvent.click(screen.getByRole("button", { name: "앨범 전체" }));
+  fireEvent.keyDown(screen.getByRole("textbox", { name: "앨범명으로 검색" }), { key: "Escape" });
+  expect(screen.getByRole("switch", { name: "타이틀곡만" })).toBeChecked();
+  expect(screen.getByRole("button", { name: "1곡 보기" })).toBeInTheDocument();
+  expect(onUrlUpdate).not.toHaveBeenCalled();
+  await waitFor(() => expect(screen.getByRole("button", { name: "앨범 전체" })).toHaveFocus());
+});
+
+it("데스크톱은 앨범 선택 즉시 적용하고 팝오버를 닫으며 열었던 버튼으로 돌아간다", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === "(min-width: 768px)",
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+  const onUrlUpdate = vi.fn();
+  render(
+    <NuqsTestingAdapter hasMemory searchParams="?keep=1" onUrlUpdate={onUrlUpdate}>
+      <FilteredChantList initialSongs={songs} albums={albums} />
+    </NuqsTestingAdapter>,
+  );
+  expect(screen.queryByRole("button", { name: "필터" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "전체 앨범" }));
+  fireEvent.click(screen.getByRole("button", { name: "MANITO" }));
+  await waitFor(() =>
+    expect(onUrlUpdate.mock.calls.at(-1)?.[0].searchParams.get("album")).toBe("manito"),
+  );
+  expect(onUrlUpdate.mock.calls.at(-1)?.[0].searchParams.get("keep")).toBe("1");
+  expect(screen.queryByRole("textbox", { name: "앨범명으로 검색" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "MANITO" })).toHaveFocus();
+});

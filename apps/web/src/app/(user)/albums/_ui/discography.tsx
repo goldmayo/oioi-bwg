@@ -265,6 +265,10 @@ function AlbumCoverStage({
         dragged.current = false;
         setDragX(0);
       }}
+      onLostPointerCapture={() => {
+        gesture.current = null;
+        setDragX(0);
+      }}
       onClickCapture={(event) => {
         if (dragged.current) {
           event.preventDefault();
