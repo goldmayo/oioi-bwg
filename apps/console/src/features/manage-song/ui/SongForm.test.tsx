@@ -145,8 +145,8 @@ describe("SongManagerTable legacy slug", () => {
   it("links a null slug song to its UUID information page", () => {
     render(
       <SongManagerTable
-        selectedIds={new Set()}
-        onSelect={() => {}}
+        selection={{}}
+        onSelectionChange={() => {}}
         songs={[{ ...song, slug: null }]}
         canManage
         hasFilter={false}

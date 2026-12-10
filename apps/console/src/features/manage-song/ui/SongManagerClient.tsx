@@ -1,7 +1,8 @@
 "use client";
 
-import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useRef, useState } from "react";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import type { OnChangeFn, RowSelectionState } from "@tanstack/react-table";
 
 import { albumQueries } from "@/entities/album/api";
 import type { AdminSongSummary } from "@/entities/song";
@@ -36,16 +37,11 @@ export function SongManagerClient({
   const {
     data: { items: albums },
   } = useSuspenseQuery(albumQueries.adminList());
-  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
+  const [selection, setSelection] = useState<RowSelectionState>({});
   const [downloadError, setDownloadError] = useState("");
-  const selectedSongs = songs.filter((song) => selectedIds.has(song.id));
-  const onSelect = useCallback((id: string, selected: boolean) => {
-    setSelectedIds((previous) => {
-      const next = new Set(previous);
-      if (selected) next.add(id);
-      else next.delete(id);
-      return next;
-    });
+  const selectedSongs = songs.filter((song) => selection[song.id]);
+  const onSelectionChange = useCallback<OnChangeFn<RowSelectionState>>((updater) => {
+    setSelection(updater);
     setDownloadError("");
   }, []);
   function downloadManifest() {
@@ -73,17 +69,6 @@ export function SongManagerClient({
     if (deletingId.current === null) setDeleteTarget(target);
   }, []);
   const deleteMutation = useMutation({ ...songMutations.delete(), onError: onMutationError });
-  const filtered = useMemo(() => {
-    const query = search.toLowerCase();
-    return songs.filter(
-      (song) =>
-        (albumFilter === "all" || song.albumId === albumFilter) &&
-        (!query ||
-          [song.title, song.slug ?? "", song.album.name].some((value) =>
-            value.toLowerCase().includes(query),
-          )),
-    );
-  }, [albumFilter, search, songs]);
   const invalidateSongs = useCallback(
     () => queryClient.invalidateQueries({ queryKey: songQueryKeys.adminList() }),
     [queryClient],
@@ -123,7 +108,7 @@ export function SongManagerClient({
           <ListSelection
             count={selectedSongs.length}
             onClear={() => {
-              setSelectedIds(new Set());
+              setSelection({});
               setDownloadError("");
             }}
           />
@@ -150,9 +135,11 @@ export function SongManagerClient({
         </p>
       )}
       <SongManagerTable
-        songs={filtered}
-        selectedIds={selectedIds}
-        onSelect={onSelect}
+        songs={songs}
+        search={search}
+        albumFilter={albumFilter}
+        selection={selection}
+        onSelectionChange={onSelectionChange}
         canManage={canManage}
         hasFilter={!!search || albumFilter !== "all"}
         onEdit={handleEdit}
