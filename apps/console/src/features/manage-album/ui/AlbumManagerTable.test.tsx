@@ -14,7 +14,7 @@ const album: AdminAlbumSummary = {
   id: "019a0170-0000-7000-8000-000000000001",
   name: "Alpha",
   slug: "secret-slug",
-  imgUrl: null,
+  imgUrl: "",
   color: "#123456",
   releaseDate: null,
   isVisible: true,
