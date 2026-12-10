@@ -51,13 +51,9 @@ export default async function GuideEditPage({
     <HydrationBoundary state={dehydrate(client)}>
       <AdminPageLocation
         title={`${guide.song.title} · ${guide.mode === "CONCERT" ? "콘서트" : "페스티벌"} 편집`}
+        parentHref={returnTo.href}
       />
-      <GuideDraftEditor
-        key={guide.id}
-        id={guide.id}
-        accountId={context.user!.id}
-        returnTo={returnTo}
-      />
+      <GuideDraftEditor key={guide.id} id={guide.id} accountId={context.user!.id} />
     </HydrationBoundary>
   );
 }

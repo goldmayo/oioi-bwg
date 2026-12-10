@@ -1,6 +1,7 @@
 import { Bell, Disc3, Headphones, Image, LayoutDashboard, Megaphone } from "lucide-react";
 
 import { type AdminPageId, adminPaths } from "@/shared/config/admin-routes";
+import { safeReturnPath } from "@/shared/lib/safe-return-path";
 
 const sections = {
   homeCarousel: { href: adminPaths.homeCarousel, label: "홈 이미지 관리", icon: Image },
@@ -43,7 +44,11 @@ export interface AdminBreadcrumb {
   href?: string;
 }
 
-export function getAdminNavigation(pageId: AdminPageId | undefined, pageTitle?: string) {
+export function getAdminNavigation(
+  pageId: AdminPageId | undefined,
+  pageTitle?: string,
+  parentHref?: string,
+) {
   const root = { label: "콘솔", href: adminPaths.dashboard };
   if (!pageId) return { section: undefined, breadcrumbs: [root, { label: "관리자 페이지" }] };
 
@@ -54,7 +59,10 @@ export function getAdminNavigation(pageId: AdminPageId | undefined, pageTitle?: 
     return { section, breadcrumbs: [...ancestors, { label: section.label }] };
   }
 
-  const backLink = { label: section.label, href: section.href };
+  const backLink = {
+    label: section.label,
+    href: safeReturnPath(parentHref, section.href, [section.href]),
+  };
   return {
     section,
     backLink,
