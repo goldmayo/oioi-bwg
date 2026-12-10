@@ -20,7 +20,7 @@ Console의 실제 목록에서 검색·조건·선택·복귀를 일관되게 �
 [P11 계획 §9](console-guide-editor/P11-PLAN.md#9-2026-11-03-현재-구현과-남은-범위-대조)의
 후속 상세 계획이며, 과거 계획과 완료 결과를 소급해서 바꾸지 않는다.
 
-- 설계 판단: [Engineering Principles](../../ENGINEERING_PRINCIPLES.md) §2·3·4·7·8·12.
+- 설계 판단: [Engineering Principles](../../ENGINEERING_PRINCIPLES.md) §2·3·4·7·8·12·13.
 - 우선 계약: [헌법](../oioi-bwg-architecture-clean-v1/01-architecture-constitution.md) §11·12,
   [Frontend](../oioi-bwg-architecture-clean-v1/02-frontend-architecture.md) §2·19,
   [Domain](../DOMAIN_SPECIFICATION.md).
@@ -38,7 +38,7 @@ Frontend 구현 담당자가 착수·기능 종료·범위 변경 때 이 문서
 
 | 판단 기준 | 이 계획의 적용 |
 | --- | --- |
-| 어휘세·공식 API 우선 | `tableFeatures`, `ColumnDef`, `filterFns`, `state/on*Change`, `createTableHook`, `Subscribe`, `manual*`를 유지한다. 별도 Table Controller·Filter DSL·Capability Registry·범용 List Manager를 만들지 않는다. |
+| 어휘세·공식 API 우선 | 기능마다 설계·구현 전에 TanStack Table 공식 가이드·API·예제를 먼저 확인하고 기본 기능을 최대한 활용한다. `tableFeatures`, `ColumnDef`, `filterFns`, `state/on*Change`, `createTableHook`, `Subscribe`, `manual*`를 유지한다. 별도 Table Controller·Filter DSL·Capability Registry·범용 List Manager를 만들지 않는다. |
 | 직접 해결 후 필요한 만큼 추출 | 기존 화면·공용 부품으로 먼저 기능 하나를 완성한다. 실제 중복과 동일한 변경 이유가 확인된 책임만 추출한다. |
 | 변화 이유가 같은 것만 공유 | 표 조작·접근성은 공용, Console 표현은 앱 어댑터, 조회·조건 의미·업무 실행은 기능/route에 둔다. |
 | 현재 요구에서 기술 선택 | 카탈로그에 있다는 이유만으로 저장 보기·DnD·가상화·새 필터 종류·새 의존성을 추가하지 않는다. |
@@ -121,15 +121,18 @@ URL·React state·Table에 같은 적용 값을 각각 저장하고 effect로 �
 
 ## 6. 기능 하나를 닫는 실행 순서
 
-아래 순환은 이번 사용자 결정이다. 단계 전체를 구현한 뒤 한 번에 리팩터링하지 않는다.
+아래 순환은 이번 사용자 결정이다. **모든 기능의 설계·구현 전에 해당 기능의 TanStack Table 공식 문서를 먼저 확인하는 것이 필수다.**
+계획 작성 때 읽은 요약이나 기억으로 이 선행 확인을 대신하지 않는다. 단계 전체를 구현한 뒤 한 번에 리팩터링하지 않는다.
 
 1. 실제 consumer의 기능 한 개, 보존할 동작, 완료 조건을 고른다. 미정인 정책은 해당 부분 착수 전에 확인한다.
-2. 원문 계약·기존 코드·공식 API로 가장 작은 구현을 만든다. 변경 파일 lint safe fix·포맷을 먼저 정리한다.
-3. 해당 기능의 동작과 중요한 경계·실패를 기존 테스트와 실제 화면에서 필요한 범위만 검증한다.
-4. **리팩터링:** 중복 계산·중복 상태·불필요한 분기/전달을 제거하고 서로 독립적으로 바뀌는 책임을 분리한다.
+2. **공식 문서 먼저:** 해당 기능의 Guide → API Reference → 공식 Example을 직접 확인한다. 설치 버전 `9.1.2`와 대조하며, 문서가 불충분하거나 다르면 공식 저장소의 해당 버전 source·issue까지 확인한다.
+3. 공식 feature·행 모델·상태·함수와 기존 앱 조합으로 해결할 방법을 먼저 선택한다. 커스텀 코드가 필요하면 기본 API로 부족한 부분과 추가하는 최소 책임을 설명한다.
+4. 원문 계약·기존 코드·확인한 공식 API로 가장 작은 구현을 만든다. 변경 파일 lint safe fix·포맷을 먼저 정리한다.
+5. 해당 기능의 동작과 중요한 경계·실패를 기존 테스트와 실제 화면에서 필요한 범위만 검증한다.
+6. **리팩터링:** 중복 계산·중복 상태·불필요한 분기/전달을 제거하고 서로 독립적으로 바뀌는 책임을 분리한다.
    실제 반복과 같은 변경 이유가 확인된 것만 공유하며 단일 consumer 코드는 가까이 둔다.
-5. 변경된 부분의 회귀를 확인한다. 리팩터링으로 새로 배울 개념·추적 경로·수정 지점이 늘었다면 단순한 형태를 다시 검토한다.
-6. 의미 단위 커밋과 PR에 동작·검증·리팩터링 판단을 기록한 뒤 다음 기능으로 간다. 불필요한 추상화를 만들 변경 근거가 없었다면 그 판단을 남긴다.
+7. 변경된 부분의 회귀를 확인한다. 리팩터링으로 새로 배울 개념·추적 경로·수정 지점이 늘었다면 단순한 형태를 다시 검토한다.
+8. 의미 단위 커밋과 PR에 확인한 공식 문서 URL·적용 API·커스텀 코드가 필요한 이유·동작·검증·리팩터링 판단을 기록한 뒤 다음 기능으로 간다. 불필요한 추상화를 만들 변경 근거가 없었다면 그 판단을 남긴다.
 
 통과한 검사는 새 변경·실패·미해결 근거 없이 반복하지 않는다. 검증과 hook·CI의 역할은
 [AGENTS §8](../../../AGENTS.md#8-검증과-도구)과 [Testing](../oioi-bwg-architecture-clean-v1/10-testing-architecture.md)을 따른다.
@@ -167,6 +170,7 @@ P11의 곡 속성·상태 필터와 모두 선택에는 판정 단위·같은 �
 ## 참고
 
 - [TanStack 기능·행 모델·함수의 분리](https://tanstack.com/table/latest/docs/guide/features)
+- [공식 앱 단위 조합과 예제](https://tanstack.com/table/latest/docs/framework/react/guide/composable-tables)
 - [클라이언트/서버 처리 범위](https://tanstack.com/table/latest/docs/guide/client-side-vs-server-side)
 - [가상화와 Table의 책임](https://tanstack.com/table/latest/docs/framework/react/guide/virtualization)
 
