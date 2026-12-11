@@ -1,7 +1,8 @@
 "use client";
 import { useMemo } from "react";
 import { DataTable } from "@oioi-bwg/ui/data-table";
-import type { OnChangeFn, RowSelectionState } from "@tanstack/react-table";
+import type { ColumnFiltersState, OnChangeFn, RowSelectionState } from "@tanstack/react-table";
+import { filterFn_equals } from "@tanstack/react-table";
 
 import type { AdminCheerGuideSummary } from "@/entities/cheer-guide";
 
@@ -23,6 +24,8 @@ import {
 } from "@/shared/ui/table-row-actions";
 import { VisibilityIcon } from "@/shared/ui/visibility-icon";
 
+import { type GuideFilters, guideHistoryFilter, guideSearchFilter } from "../_lib/filter-guides";
+
 const column = createAppColumnHelper<AdminCheerGuideSummary>();
 
 function guideEditorHref(guide: AdminCheerGuideSummary) {
@@ -33,6 +36,7 @@ function guideEditorHref(guide: AdminCheerGuideSummary) {
 
 export function GuideTable({
   guides,
+  filters,
   canManage,
   hasFilter,
   selection,
@@ -40,6 +44,7 @@ export function GuideTable({
   onDelete,
 }: {
   guides: AdminCheerGuideSummary[];
+  filters: GuideFilters;
   canManage: boolean;
   hasFilter: boolean;
   selection: RowSelectionState;
@@ -101,6 +106,7 @@ export function GuideTable({
           },
         }),
         column.accessor("mode", {
+          filterFn: filterFn_equals,
           header: "모드",
           meta: { align: "center" },
           size: 120,
@@ -116,6 +122,7 @@ export function GuideTable({
         }),
         column.accessor((guide) => guide.currentPublication?.sourceType ?? "", {
           id: "source",
+          filterFn: guideHistoryFilter,
           header: "출처",
           meta: { align: "center" },
           size: 140,
@@ -138,6 +145,7 @@ export function GuideTable({
         }),
         column.accessor((guide) => guide.currentPublication?.action ?? "", {
           id: "publication",
+          filterFn: guideHistoryFilter,
           header: "공개 조치",
           meta: { align: "center" },
           size: 150,
@@ -185,10 +193,25 @@ export function GuideTable({
       ]),
     [canManage, wide, onDelete],
   );
+  const columnFilters = useMemo<ColumnFiltersState>(
+    () =>
+      [
+        { id: "mode", value: filters.mode },
+        { id: "source", value: filters.source },
+        { id: "publication", value: filters.publication },
+      ].filter(({ value }) => value !== "all"),
+    [filters.mode, filters.source, filters.publication],
+  );
   const table = useAppTable({
     columns,
     data: guides,
-    state: { rowSelection: selection },
+    state: {
+      rowSelection: selection,
+      columnFilters,
+      globalFilter: filters.search,
+    },
+    globalFilterFn: guideSearchFilter,
+    getColumnCanGlobalFilter: (column) => column.id === "song",
     onRowSelectionChange: onSelectionChange,
     enableRowSelection: canManage,
     getRowId: (guide) => guide.id,

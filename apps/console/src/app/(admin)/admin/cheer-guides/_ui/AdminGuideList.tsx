@@ -84,6 +84,7 @@ export function AdminGuideList() {
       )}
       <GuideTable
         guides={guides}
+        filters={filters}
         canManage={canManage && !deletion.pending}
         hasFilter={hasFilter}
         selection={selection}

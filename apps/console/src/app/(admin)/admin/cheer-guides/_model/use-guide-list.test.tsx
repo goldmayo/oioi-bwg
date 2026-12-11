@@ -34,7 +34,8 @@ it("같은 곡의 모드별 선택을 구분하고 필터·재조회에도 선�
   });
   act(() => result.current.setSelection({ [ids[0]]: true, [ids[1]]: true }));
   act(() => result.current.changeFilter("mode", "FESTIVAL"));
-  expect(result.current.guides.map((guide) => guide.id)).toEqual([ids[1]]);
+  expect(result.current.guides).toBe(items);
+  expect(result.current.filters.mode).toBe("FESTIVAL");
   expect(result.current.selected.map((guide) => guide.id)).toEqual(ids);
   await act(() =>
     client.setQueryData(cheerGuideQueryKeys.adminList(), { items: [items[1]], nextCursor: null }),

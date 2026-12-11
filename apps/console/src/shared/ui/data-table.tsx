@@ -8,12 +8,15 @@ import type {
 } from "@oioi-bwg/ui/data-table";
 import { DataTable } from "@oioi-bwg/ui/data-table";
 import {
+  columnFilteringFeature,
   columnResizingFeature,
   columnSizingFeature,
   columnVisibilityFeature,
+  createFilteredRowModel,
   createPaginatedRowModel,
   createSortedRowModel,
   createTableHook,
+  globalFilteringFeature,
   metaHelper,
   rowPaginationFeature,
   rowSelectionFeature,
@@ -58,12 +61,15 @@ export const dataTableComponents = {
 
 // Console 목록의 선택이다. 공용 compound UI의 지원 기능을 제한하지 않는다.
 const features = tableFeatures({
+  columnFilteringFeature,
+  globalFilteringFeature,
   rowSortingFeature,
   rowSelectionFeature,
   rowPaginationFeature,
   columnSizingFeature,
   columnResizingFeature,
   columnVisibilityFeature,
+  filteredRowModel: createFilteredRowModel(),
   sortedRowModel: createSortedRowModel(),
   paginatedRowModel: createPaginatedRowModel(),
   sortFns: { text: sortFn_text, basic: sortFn_basic },
