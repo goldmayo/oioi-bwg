@@ -280,7 +280,7 @@ Base UI → shadcn/ui → Tailwind CSS
 ## 8. 검증과 도구
 
 기본 로컬 검증은 변경 영향 범위만 실행한다.
-커밋은 staged 파일만 Oxlint safe fix → Oxfmt로 검사한다.
+2026-12-11 사용자 결정으로 pre-commit 검사는 제거했다. 커밋 시 lint-staged를 실행하지 않는다. 코드 검증은 push 시 기존 증분 verify가 수행하며 필수 CI는 유지한다.
 현행 규칙을 native 또는 원본 JS plugin으로 모두 검사하며 기존 `tsc`는 유지한다.
 
 ```bash
@@ -300,7 +300,7 @@ pnpm verify --force
 완료 시 수동 lint·type-check·format·test 묶음이나 `pnpm verify`를 hook 앞뒤에 관행적으로 반복하지 않는다.
 `pnpm verify`의 동일 입력 성공 결과는 같은 worktree의 다른 세션과 push hook에서도 재사용한다.
 소스·설정·미추적 파일·기준 ref·명령·환경·도구/의존성 상태가 바뀌거나 성공 근거가 없으면 다시 검사한다.
-단순 커밋은 입력 변경으로 취급하지 않으며 pre-commit의 실제 수정은 재검사한다.
+단순 커밋은 입력 변경으로 취급하지 않는다. 자동 검증은 push에서 실행한다.
 `--force`는 같은 영향 범위를 의도적으로 재현할 때만 쓴다. 로컬 성공 기록은 CI에 적용하지 않는다.
 앱 type-check/lint의 Turbo 입력에서 CSS·공개 정적 자산·Markdown을 제외하되 build/test/transit 입력은 유지한다.
 
