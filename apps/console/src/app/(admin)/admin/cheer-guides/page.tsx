@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { serializedAbilityResponseSchema } from "@oioi-bwg/contracts/authorization";
 import { listAdminCheerGuides } from "@oioi-bwg/server/services/cheer-guide-service";
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
+import { NuqsAdapter } from "nuqs/adapters/next/app";
 
 import { authAbilityQueryKeys } from "@/features/auth";
 
@@ -32,7 +33,9 @@ export default async function AdminCheerGuidesPage() {
       <div className="w-full">
         <HydrationBoundary state={dehydrate(client)}>
           <Suspense fallback={<p role="status">응원법을 불러오는 중입니다.</p>}>
-            <AdminGuideList />
+            <NuqsAdapter>
+              <AdminGuideList />
+            </NuqsAdapter>
           </Suspense>
         </HydrationBoundary>
       </div>

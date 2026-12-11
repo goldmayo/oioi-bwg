@@ -32,6 +32,12 @@ export function AdminGuideList() {
     selection,
     setSelection,
     selected,
+    sorting,
+    pagination,
+    onSortingChange,
+    onPaginationChange,
+    onPageOverflow,
+    returnTo,
   } = useGuideList();
   const canManage = ability.can("manage", "all");
   const deletion = useGuideDeletion(canManage, (ids) =>
@@ -69,7 +75,7 @@ export function AdminGuideList() {
               disabled={!canManage || deletion.pending || protectedSelection}
               onClick={() => deletion.requestDelete(selected)}
             >
-              선택 {selected.length}개 삭제
+              선택 삭제
             </Button>
           )
         }
@@ -86,6 +92,12 @@ export function AdminGuideList() {
         guides={guides}
         filters={filters}
         selectedCount={selected.length}
+        sorting={sorting}
+        pagination={pagination}
+        onSortingChange={onSortingChange}
+        onPaginationChange={onPaginationChange}
+        onPageOverflow={onPageOverflow}
+        returnTo={returnTo}
         canManage={canManage && !deletion.pending}
         hasFilter={hasFilter}
         selection={selection}
