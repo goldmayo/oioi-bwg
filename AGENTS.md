@@ -65,7 +65,9 @@ migration implementation plan/result
   단위로 나눈다. 분리할 수 없다면 결합 이유와 리뷰 순서를 PR 본문에 적는다.
 - 무관한 리팩터링, 의존성 정리, 설정 변경을 기능 PR에 끼워 넣지 않는다. 리뷰 중 발견한 별도 관심사는
   후속 PR 후보로 기록한다.
-- 각 PR 작업이 끝나면 검증 후 하나 이상의 의미 있는 커밋을 만든다. 리뷰 중 추가 작업도 의미 단위로
+- 각 PR 작업이 끝나면 staged 검사로 의미 있는 커밋을 만들고 push hook의 로컬 검증을 통과한다.
+  수동 검증 성공은 동일 입력이면 hook이 재사용하므로 commit 전후에 같은 검사를 별도 반복하지 않는다.
+  리뷰 중 추가 작업도 의미 단위로
   커밋하며 기존 커밋을 임의로 합치지 않는다. 일반 feature PR의 최종 병합 시에만 GitHub가 squash한다.
 - Git 커밋 제목은 Conventional Commit의 `type(scope): 한글 요약` 형식을 유지한다. 규격상
   `type`과 선택적 `scope`만 영어로 쓰고, 모든 개별 커밋의 제목 요약과 본문은 반드시 한글로 작성한다.
@@ -82,6 +84,7 @@ migration implementation plan/result
 - 작업 중 PR은 Draft로 생성하고 의미 단위 커밋은 로컬에 쌓는다. 관련 검증·리뷰를 마친 변경을
   모아서 push하며 최종 커밋이 준비되면 Ready로 전환한다. Ready 뒤 기능 수정이 더 필요하면
   Draft로 되돌린 뒤 작업해 전체 CI가 수정마다 반복되지 않게 한다.
+  PR 최초 생성 시 이미 최종 검증·리뷰를 마쳤다면 Ready로 한 번만 생성한다. 즉시 Ready로 전환할 Draft를 만들지 않는다.
 - OCI Development 배포는 별도의 `main → production` Promotion PR로만 진행한다.
   Promotion은 merge commit으로 source 조상을 보존하고 source/merge tree가 같은 결과에 검증한 동일
   candidate digest를 배포한다. 정상 배포를 위한 별도 이력 연결 PR은 만들지 않는다. 통합 merge만으로 배포하지 않는다.
@@ -277,12 +280,13 @@ Base UI → shadcn/ui → Tailwind CSS
 ## 8. 검증과 도구
 
 기본 로컬 검증은 변경 영향 범위만 실행한다.
-커밋은 staged 파일만 Oxlint safe fix → Oxfmt로 검사한다.
+2026-12-11 사용자 결정으로 pre-commit 검사는 제거했다. 커밋 시 lint-staged를 실행하지 않는다. 코드 검증은 push 시 기존 증분 verify가 수행하며 필수 CI는 유지한다.
 현행 규칙을 native 또는 원본 JS plugin으로 모두 검사하며 기존 `tsc`는 유지한다.
 
 ```bash
 pnpm verify
 pnpm verify --dry-run
+pnpm verify --force
 ```
 
 `verify`는 merge-base 이후 변경·미커밋·신규 파일과 Turbo affected 프로젝트를 기준으로
@@ -291,6 +295,14 @@ pnpm verify --dry-run
 기준 판정 실패 시 전체 검증으로 조용히 확대하지 않고 중단한다.
 단순 운영 스크립트 수정 때문에 제품 전체·repo 전체·전체 harness를 실행하지 않는다.
 문서 시안의 정적 자산은 로컬 코드 검증에서 제외한다. 상세 범위는 Testing Architecture §17을 따른다.
+
+최종 로컬 검증은 pre-push의 `pnpm verify --reuse`가 담당한다. 개발 중에는 필요한 검사만 실행하고,
+완료 시 수동 lint·type-check·format·test 묶음이나 `pnpm verify`를 hook 앞뒤에 관행적으로 반복하지 않는다.
+`pnpm verify`의 동일 입력 성공 결과는 같은 worktree의 다른 세션과 push hook에서도 재사용한다.
+소스·설정·미추적 파일·기준 ref·명령·환경·도구/의존성 상태가 바뀌거나 성공 근거가 없으면 다시 검사한다.
+단순 커밋은 입력 변경으로 취급하지 않는다. 자동 검증은 push에서 실행한다.
+`--force`는 같은 영향 범위를 의도적으로 재현할 때만 쓴다. 로컬 성공 기록은 CI에 적용하지 않는다.
+앱 type-check/lint의 Turbo 입력에서 CSS·공개 정적 자산·Markdown을 제외하되 build/test/transit 입력은 유지한다.
 
 Draft PR은 로컬과 같은 영향 범위 검증만 수행하며 결과 이름은 `partial verify`로 구분한다.
 Ready 전환 이후 `main` 병합 전에는 최종 PR 커밋의 영향 범위에 맞는 필수 `verify`를 통과해야 한다.
