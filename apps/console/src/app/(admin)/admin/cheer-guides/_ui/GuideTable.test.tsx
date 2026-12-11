@@ -1,5 +1,10 @@
 import { type ComponentProps, useState } from "react";
-import type { OnChangeFn, PaginationState, RowSelectionState, SortingState } from "@tanstack/react-table";
+import type {
+  OnChangeFn,
+  PaginationState,
+  RowSelectionState,
+  SortingState,
+} from "@tanstack/react-table";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
