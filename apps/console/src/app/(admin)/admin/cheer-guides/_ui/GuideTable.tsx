@@ -246,12 +246,14 @@ export function GuideTable({
     getRowId: (guide) => guide.id,
     initialState: { pagination: { pageIndex: 0, pageSize: 10 } },
   });
-  const lastPageIndex = pagination
-    ? Math.max(0, Math.ceil(table.getFilteredRowModel().rows.length / pagination.pageSize) - 1)
-    : 0;
   useEffect(() => {
-    if (pagination && pagination.pageIndex > lastPageIndex) onPageOverflow?.(lastPageIndex);
-  }, [lastPageIndex, onPageOverflow, pagination]);
+    if (!pagination) return;
+    const lastPageIndex = Math.max(
+      0,
+      Math.ceil(table.getFilteredRowModel().rows.length / pagination.pageSize) - 1,
+    );
+    if (pagination.pageIndex > lastPageIndex) onPageOverflow?.(lastPageIndex);
+  }, [guides, filters, onPageOverflow, pagination, table]);
   return (
     <DataTable.Root table={table} components={dataTableComponents}>
       <div className="min-w-0 space-y-4">
