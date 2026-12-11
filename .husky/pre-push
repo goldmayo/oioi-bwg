@@ -3,4 +3,4 @@ if [ "$(node scripts/verification-scope.mjs --local)" = "docs_only=true" ]; then
   exit 0
 fi
 
-pnpm verify
+pnpm verify --reuse

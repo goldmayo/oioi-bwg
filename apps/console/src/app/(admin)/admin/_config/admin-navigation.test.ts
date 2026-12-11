@@ -38,3 +38,25 @@ it("유사한 경로를 메뉴로 오인하거나 내부 식별자를 화면 문
     { label: "관리자 페이지" },
   ]);
 });
+
+it("브레드크럼과 모바일 복귀에 목록 조건을 유지하며 다른 목적지는 거절한다", () => {
+  const href = "/admin/cheer-guides?search=MANITO&mode=FESTIVAL&page=2";
+  const navigation = getAdminNavigation("guideEdit", "곡 편집", href);
+  expect(navigation.backLink?.href).toBe(href);
+  expect(navigation.breadcrumbs[1]).toEqual({ label: "응원법 관리", href });
+  for (const invalid of ["//evil.test", "/admin/songs/other", "https://evil.test"]) {
+    expect(getAdminNavigation("guideEdit", "곡 편집", invalid).backLink?.href).toBe(
+      "/admin/cheer-guides",
+    );
+  }
+});
+
+it("앨범 브레드크럼과 모바일 복귀는 같은 목록의 조건만 보존한다", () => {
+  const href = "/admin/albums?search=MANITO&page=2";
+  const navigation = getAdminNavigation("albumEdit", "앨범 수정", href);
+  expect(navigation.backLink?.href).toBe(href);
+  expect(navigation.breadcrumbs[1]).toEqual({ label: "앨범 관리", href });
+  expect(getAdminNavigation("albumEdit", undefined, "//evil.test").backLink?.href).toBe(
+    "/admin/albums",
+  );
+});

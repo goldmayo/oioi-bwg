@@ -145,8 +145,8 @@ describe("SongManagerTable legacy slug", () => {
   it("links a null slug song to its UUID information page", () => {
     render(
       <SongManagerTable
-        selectedIds={new Set()}
-        onSelect={() => {}}
+        selection={{}}
+        onSelectionChange={() => {}}
         songs={[{ ...song, slug: null }]}
         canManage
         hasFilter={false}
@@ -236,11 +236,11 @@ describe("SongManagerTable Compiler 갱신 회귀", () => {
   it("같은 목록에서 권한이 회수되면 관리 버튼을 제거한다", () => {
     const props = { songs: [song], hasFilter: false, onEdit: vi.fn(), onDelete: vi.fn() };
     const { rerender } = render(
-      <SongManagerTable selectedIds={new Set()} onSelect={() => {}} {...props} canManage />,
+      <SongManagerTable selection={{}} onSelectionChange={() => {}} {...props} canManage />,
     );
     expect(screen.getByRole("button", { name: `${song.title} 관리` })).toBeTruthy();
     rerender(
-      <SongManagerTable selectedIds={new Set()} onSelect={() => {}} {...props} canManage={false} />,
+      <SongManagerTable selection={{}} onSelectionChange={() => {}} {...props} canManage={false} />,
     );
     expect(screen.queryByRole("button", { name: `${song.title} 관리` })).toBeNull();
     expect(screen.queryByRole("button", { name: "삭제" })).toBeNull();
@@ -250,11 +250,11 @@ describe("SongManagerTable Compiler 갱신 회귀", () => {
     const onEdit = vi.fn();
     const props = { canManage: true, hasFilter: false, onEdit, onDelete: vi.fn() };
     const { rerender } = render(
-      <SongManagerTable selectedIds={new Set()} onSelect={() => {}} {...props} songs={[song]} />,
+      <SongManagerTable selection={{}} onSelectionChange={() => {}} {...props} songs={[song]} />,
     );
     const updated = { ...song, title: "새 DTO 제목" };
     rerender(
-      <SongManagerTable selectedIds={new Set()} onSelect={() => {}} {...props} songs={[updated]} />,
+      <SongManagerTable selection={{}} onSelectionChange={() => {}} {...props} songs={[updated]} />,
     );
     expect(screen.getByRole("link", { name: updated.title })).toBeTruthy();
     expect(screen.queryByText(song.title)).toBeNull();

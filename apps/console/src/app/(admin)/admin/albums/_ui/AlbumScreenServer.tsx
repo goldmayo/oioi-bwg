@@ -10,12 +10,20 @@ import { getAdminPageContext, rethrowAdminPageError } from "@/server/auth/admin-
 import { getRequestAuthorization } from "@/server/auth/request-context";
 
 import { getQueryClient } from "@/shared/api/query/get-query-client";
+import { adminPaths } from "@/shared/config/admin-routes";
+import { safeReturnPath } from "@/shared/lib/safe-return-path";
 
 import { AdminPageLocation } from "../../_model/admin-location";
 
 import { AdminAlbumScreen } from "./AdminAlbumScreen";
 
-export async function AlbumScreenServer({ id }: { id?: string }) {
+export async function AlbumScreenServer({
+  id,
+  returnTo,
+}: {
+  id?: string;
+  returnTo?: string | string[];
+}) {
   const context = await getAdminPageContext();
   if (id && !entityIdSchema.safeParse(id).success) notFound();
   const albums = id
@@ -25,6 +33,7 @@ export async function AlbumScreenServer({ id }: { id?: string }) {
     : null;
   const album = albums?.items.find((item) => item.id === id);
   if (id && !album) notFound();
+  const returnHref = safeReturnPath(returnTo, adminPaths.albumList, [adminPaths.albumList]);
   const client = getQueryClient();
   client.setQueryData(
     authAbilityQueryKeys.ability(),
@@ -33,9 +42,12 @@ export async function AlbumScreenServer({ id }: { id?: string }) {
   return (
     <div className="min-w-0 p-4 sm:p-6 lg:p-8">
       <div className="mx-auto w-full max-w-3xl">
-        <AdminPageLocation title={album ? `${album.name} · 앨범 정보 수정` : "앨범 추가"} />
+        <AdminPageLocation
+          title={album ? `${album.name} · 앨범 정보 수정` : "앨범 추가"}
+          parentHref={returnHref}
+        />
         <HydrationBoundary state={dehydrate(client)}>
-          <AdminAlbumScreen album={album} />
+          <AdminAlbumScreen album={album} returnTo={returnHref} />
         </HydrationBoundary>
       </div>
     </div>
