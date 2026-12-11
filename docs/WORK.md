@@ -89,7 +89,7 @@ P07과 P08은 독립이다. 2026-10-29 사용자 지시로 P09의 UI·저장 JSO
 
 | 작업 | 상태·다음 행동 | 완료 조건 |
 | --- | --- | --- |
-| 목록 패턴 정비 | **계획 1~5 구현·로컬 검증 후 검토 대기:** 응원법 필터 [#472](https://github.com/goldmayo/oioi-bwg/pull/472), 선택 범위 [#473](https://github.com/goldmayo/oioi-bwg/pull/473), URL·복귀 [#474](https://github.com/goldmayo/oioi-bwg/pull/474), 곡 필터·선택 [#475](https://github.com/goldmayo/oioi-bwg/pull/475), 앨범 필터·복귀 [#476](https://github.com/goldmayo/oioi-bwg/pull/476). 상세는 [확장 계획](migration/implementation/COMPOSABLE-DATA-TABLE-EXPANSION-PLAN.md)과 각 PR. 사용자 긴축 지시로 후속은 Draft 유지 | 병합 순서·공통 변경 재기준화 대조, 각 PR 검토·Ready 필수 CI·수용 검증 완료. 기존 선택·권한·업무 대상 보존 |
+| 목록 패턴 정비 | **계획 1~5 누적 통합·로컬 화면 검수 중:** `feature/console-table-integration` 한 브랜치·한 Draft PR로 정리한다. 기존 #472~#476 커밋과 최신 모바일 표현·Pretendard를 보존했다. [확장 계획](migration/implementation/COMPOSABLE-DATA-TABLE-EXPANSION-PLAN.md), [통합 브랜치](https://github.com/goldmayo/oioi-bwg/tree/feature/console-table-integration) 참조 | 통합 화면 수용·단일 PR 검토·Ready 필수 CI 완료. 기존 선택·권한·업무 대상 보존 |
 | 탐색 맥락 보존 | **일부 구현·후속:** 검색·필터·정렬·페이지 URL 복귀는 #474/#476에 구현. 선택·스크롤을 포함한 전체 탐색 맥락의 보존 범위는 별도 대조 | 같은 조건과 대상에서 작업을 이어갈 수 있고 숨겨진 선택 범위를 이해할 수 있음 |
 | 과업별 작업 화면 구성 | **후속:** 짧은 속성 수정, 긴 응원법 편집, 이미지 편집·미리보기의 배치와 이동 흐름을 각각 판단 | 과업별 입력·비교·저장·복귀 흐름 검증. 승인되지 않은 전역 재설계로 확대하지 않음 |
 | 상태·오류·복구 표현 | **후속:** 작업본·초안·공개와 저장 실패·충돌·권한 제한의 표시 및 다음 행동 대조 | 기존 도메인 계약과 일치하며 실패 후 입력 보존·수정·재시도가 명확함 |
