@@ -1,7 +1,8 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { verificationEnvironment, withVerificationCache } from "./local-verification-cache.mjs";
 
 export function isLocalDocumentation(file) {
   return (
@@ -12,7 +13,7 @@ export function isLocalDocumentation(file) {
 }
 
 function isGlobalProductInput(file) {
-  return /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|\.nvmrc|tsconfig[^/]*\.json|eslint\.config\.[^/]+|vitest\.config\.[^/]+)$/.test(
+  return /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|\.nvmrc|tsconfig[^/]*\.json|eslint\.config\.[^/]+|(?:vite|vitest)\.config\.[^/]+)$/.test(
     file,
   );
 }
@@ -37,8 +38,14 @@ export function workspaceFilters(files, packages) {
     .map(({ name }) => `--filter=...${name}`);
 }
 
-/** @param {{ files: string[], existingFiles?: string[], base: string, packages: { name: string, path: string }[] }} input */
-export function localVerificationPlan({ files, existingFiles = files, base, packages }) {
+/** @param {{ files: string[], existingFiles?: string[], base: string, packages: { name: string, path: string }[], appOnlyLock?: boolean }} input */
+export function localVerificationPlan({
+  files,
+  existingFiles = files,
+  base,
+  packages,
+  appOnlyLock = false,
+}) {
   const changes = files.filter((file) => !isLocalDocumentation(file));
   if (!changes.length) return [];
   const migration = changes.some(isDatabaseMigration);
@@ -46,7 +53,7 @@ export function localVerificationPlan({ files, existingFiles = files, base, pack
     throw new Error("DB migration의 server workspace가 Turbo 영향 범위에 없습니다.");
   const repo = changes.some(
     (file) =>
-      isGlobalProductInput(file) ||
+      (isGlobalProductInput(file) && !(appOnlyLock && file === "pnpm-lock.yaml")) ||
       isRootLintConfig(file) ||
       /^(?:packages\/config\/(?:typescript|eslint|oxlint)|tools\/repository)\//.test(file),
   );
@@ -65,6 +72,12 @@ export function localVerificationPlan({ files, existingFiles = files, base, pack
   );
   const ops = changes.some((file) => /^(?:ops|scripts|tests|infra|\.github|\.husky)\//.test(file));
   const commands = [];
+  // Vitest matches absolute paths. Choose its full reruns explicitly even inside .local worktrees.
+  const testArgs = changes.some((file) =>
+    /(^|\/)(package\.json|(?:vitest|vite)\.config\.[^/]+)$/.test(file),
+  )
+    ? ["--passWithNoTests"]
+    : [`--changed=${base}`, "--passWithNoTests"];
   if (
     changes.some(
       (file) =>
@@ -80,28 +93,23 @@ export function localVerificationPlan({ files, existingFiles = files, base, pack
     changes.some(isGlobalProductInput) ||
     changes.some((file) => /^(?:apps|packages)\//.test(file));
   if (product) {
+    const scope = [
+      "--affected",
+      ...workspaceFilters(changes, packages),
+      "--filter=!@oioi-bwg/repository-tools",
+    ];
+    // A single app with a changed manifest needs its complete test task. Let Turbo schedule all three.
+    const together = appOnlyLock && !repo && packages.length === 1;
     commands.push([
       "exec",
       "turbo",
       "run",
       "type-check",
       "lint",
-      "--affected",
-      ...workspaceFilters(changes, packages),
-      "--filter=!@oioi-bwg/repository-tools",
+      ...(together ? ["test"] : []),
+      ...scope,
     ]);
-    commands.push([
-      "exec",
-      "turbo",
-      "run",
-      "test",
-      "--affected",
-      ...workspaceFilters(changes, packages),
-      "--filter=!@oioi-bwg/repository-tools",
-      "--",
-      `--changed=${base}`,
-      "--passWithNoTests",
-    ]);
+    if (!together) commands.push(["exec", "turbo", "run", "test", ...scope, "--", ...testArgs]);
   }
   if (repo) commands.push(["type-check:repo"], ["lint:repo"], ["lint:deps"]);
   else if (product && packages.length)
@@ -126,7 +134,7 @@ export function localVerificationPlan({ files, existingFiles = files, base, pack
     commands.push(["type-check:scripts"]);
   if (!repo && changes.some((file) => /^tests\/.*\.tsx?$/.test(file)))
     commands.push(["exec", "tsc", "--noEmit", "-p", "tests/tsconfig.json"]);
-  if (repo || ops) commands.push(["test:ops", `--changed=${base}`, "--passWithNoTests"]);
+  if (repo || ops) commands.push(["test:ops", ...testArgs]);
   const harness = changes.filter(
     (file) =>
       /^tools\/repository\/harness\/.*\.test\.js$/.test(file) && existingFiles.includes(file),
@@ -147,19 +155,19 @@ export function localVerificationPlan({ files, existingFiles = files, base, pack
   return commands;
 }
 
-function main() {
+async function main() {
   const args = process.argv.slice(2);
-  if (args.some((arg) => arg !== "--dry-run"))
+  if (args.some((arg) => !["--dry-run", "--reuse", "--force"].includes(arg)))
     throw new Error(
-      "로컬 검증은 --dry-run만 지원합니다. 전체 검증은 pnpm verify:full을 사용합니다.",
+      "로컬 검증은 --dry-run, --reuse, --force를 지원합니다. 전체 검증은 pnpm verify:full을 사용합니다.",
     );
   const root = fileURLToPath(new URL("../", import.meta.url));
-  const environment = { ...process.env };
-  for (const key of Object.keys(environment)) if (key.startsWith("GIT_")) delete environment[key];
+  const environment = verificationEnvironment(process.env, root);
   const git = (...args) =>
     execFileSync("git", args, { cwd: root, env: environment, encoding: "utf8" });
   // 전체 diff와 미커밋·신규 파일을 함께 보며, 기준을 못 읽으면 전체 검증을 몰래 실행하지 않는다.
-  const base = git("merge-base", process.env.VERIFY_BASE ?? "origin/main", "HEAD").trim();
+  const reference = process.env.VERIFY_BASE ?? "origin/main";
+  const base = git("merge-base", reference, "HEAD").trim();
   environment.TURBO_SCM_BASE = base;
   delete environment.TURBO_SCM_HEAD;
   const files = [
@@ -167,7 +175,9 @@ function main() {
       ...git("diff", "--name-only", "-z", base, "--").split("\0"),
       ...git("ls-files", "--others", "--exclude-standard", "-z").split("\0"),
     ]),
-  ].filter(Boolean);
+  ]
+    .filter(Boolean)
+    .sort();
   if (files.every(isLocalDocumentation)) {
     console.log("검증할 코드 변경이 없습니다.");
     return;
@@ -197,7 +207,22 @@ function main() {
     affected,
   );
   const packages = filters.length ? readPackages(filters) : affected;
+  let appOnlyLock = false;
+  if (files.includes("pnpm-lock.yaml") && affected.length === 1) {
+    try {
+      const { isAppDependencyAddition } = await import("./verification-lockfile.mjs");
+      appOnlyLock = isAppDependencyAddition(
+        files.filter((file) => !isLocalDocumentation(file)),
+        affected,
+        git("show", `${base}:pnpm-lock.yaml`),
+        readFileSync(resolve(root, "pnpm-lock.yaml"), "utf8"),
+      );
+    } catch {
+      console.log("잠금 파일 변경 범위를 확인할 수 없어 저장소 검사도 유지합니다.");
+    }
+  }
   const plan = localVerificationPlan({
+    appOnlyLock,
     files,
     base,
     packages,
@@ -208,16 +233,35 @@ function main() {
     return;
   }
   console.log(`로컬 변경 검증: ${packages.map(({ name }) => name).join(", ") || "저장소 도구"}`);
-  for (const command of plan) {
-    const result = spawnSync(pnpm, command, { cwd: root, env: environment, stdio: "inherit" });
-    if (result.error) throw result.error;
-    if (result.status !== 0) process.exit(result.status ?? 1);
-  }
+  await withVerificationCache(
+    {
+      root,
+      git,
+      environment,
+      plan,
+      base,
+      reference,
+      pnpmVersion: execFileSync(pnpm, ["--version"], {
+        cwd: root,
+        env: environment,
+        encoding: "utf8",
+      }).trim(),
+    },
+    () => {
+      for (const command of plan) {
+        const result = spawnSync(pnpm, command, { cwd: root, env: environment, stdio: "inherit" });
+        if (result.error) throw result.error;
+        if (result.status !== 0)
+          throw new Error(`로컬 검증 실패 (${result.status ?? 1}): pnpm ${command.join(" ")}`);
+      }
+    },
+    { force: args.includes("--force") },
+  );
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   try {
-    main();
+    await main();
   } catch (error) {
     console.error(error instanceof Error ? error.message : "로컬 변경 검증 실패");
     process.exitCode = 1;

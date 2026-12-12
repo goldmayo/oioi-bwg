@@ -1,10 +1,10 @@
 ---
 title: "Testing Architecture"
 document_id: "10"
-version: "1.30"
+version: "1.32"
 status: "active"
 authority: "architecture"
-updated_at: "2026-11-23"
+updated_at: "2026-12-12"
 depends_on:
   - "01"
   - "02"
@@ -24,7 +24,7 @@ tags:
   - "testing"
 ---
 
-# oioi-bwg Testing Architecture v1.30
+# oioi-bwg Testing Architecture v1.32
 
 ## 1. 목적
 
@@ -346,6 +346,17 @@ fixture가 반복될 때 작은 builder를 사용할 수 있다.
 
 ## 17. CI Gate
 
+2026-12-07 사용자 결정으로 최종 로컬 검증의 소유자는 pre-push의 `pnpm verify --reuse`다.
+개발 중 필요한 검사 외에 수동 검증 묶음 → commit → push마다 동일한 전체 로컬 명령을 반복하지 않는다.
+`pnpm verify`는 worktree Git 디렉터리에 입력 digest와 성공 여부만 저장하고 같은 worktree의 세션과 hook이 공유한다.
+기준 merge-base/ref, 검사 명령, 전체 tracked/미추적 비무시 파일과 로컬 환경 파일, 환경·Node/pnpm·설치 메타데이터가
+같을 때만 성공을 재사용한다. 커밋 ID 자체는 키가 아니며 파일 내용이 바뀌면 재검사한다.
+실패·손상·입력 확인 불가에는 재사용하지 않고, 검사 중 입력이 바뀌면 성공 기록을 남기지 않고 중단한다.
+동시 로컬 실행은 worktree 잠금으로 직렬화한다. `--force`는 영향 범위를 유지한 강제 재현이며 `--dry-run`은 기록을 바꾸지 않는다.
+CI는 로컬 성공 기록을 읽거나 쓰지 않고 기존 필수 검증을 실행한다.
+앱 type-check/lint의 Turbo 입력에서 CSS·public 정적 자산·Markdown만 제외한다. 소스·설정·의존성 입력과
+build/test/transit의 정적 자산 입력은 유지한다. 최종 작업은 최초부터 Ready PR로 생성해 불필요한 Draft→Ready CI를 피한다.
+
 2026-11-02 사용자 결정으로 로컬 반복 검증과 통합 CI를 분리한다.
 
 - 로컬 `pnpm verify`와 feature push hook은 merge-base 이후의 변경·미커밋·신규 파일을 기준으로
@@ -364,10 +375,15 @@ fixture가 반복될 때 작은 builder를 사용할 수 있다.
   문서 시안의 이미지·HTML·폰트·JSON·텍스트 파일은 로컬 코드 검증 대상에서 제외한다.
 - 로컬 기본 경로에서 build·DB 통합·ARM64·인프라 검사를 반복하지 않는다. 변경 위험 때문에
   추가 검증이 필요하면 해당 workspace·흐름을 명시해 실행하고 결과를 PR에 기록한다.
-- 2026-11-03 사용자 결정: Draft PR은 로컬과 같은 증분 검증이며 `partial verify`로만 보고한다.
-  Ready 전환에 전체 검증을 실행하고 병합 필수 `verify`에는 부분 검증 성공을 게시하지 않는다.
-- `main` 병합 전 최종 PR 커밋은 CI의 전체 quality/unit/PG/ARM64/build 검증을 통과한다.
-  명시적 로컬 전체 재현은 `pnpm verify:full`이다. CI의 전체 검사 entry에는 `--changed`를 넣지 않는다.
+- 2026-12-12 검증 시간 최적화로 11월 3일의 Draft 중복 실행을 종료한다. Draft에서는 설치·검증 계획·
+  Turbo 경계만 확인한다. 필수 `verify`는 Runbook §21의 Ready 범위로 별도 실행한다.
+- 숨김 디렉터리 경로에 따라 Vitest의 파일 매칭이 달라지지 않도록 package.json과 Vite·Vitest 설정 변경 시
+  대상 프로젝트 테스트에서 `--changed`를 제외한다. 일반 소스 변경은 관련 테스트만 실행한다.
+- 단일 Web/Console 앱에 실행 의존성만 추가되고 Turbo 영향도 해당 앱뿐일 때 기존 잠금 항목과 다른
+  workspace·루트·설정이 유지되면 앱 타입·린트·전체 테스트를 Turbo가 함께 실행하고 해당 경계와 포맷을
+  확인한다. 기존 패키지의 폐기 안내 문구 변경은 허용한다. 판정 불가·공용 변경은 저장소 검사도 유지한다.
+- `pnpm verify:full`은 로컬 전체 코드 검사와 빌드다. 별도 DB·브라우저·인프라 검증까지 대체하지 않는다.
+  CI의 전체 검사 entry에는 `--changed`를 넣지 않는다.
 - 로컬 범위 판정 실패는 오류로 중단한다. 전체 검증을 암묵적으로 시작하지 않는다.
 
 CI cache는 검증 범위를 줄이는 권한이 아니다. TypeScript·Oxlint의 입력 검증과 Turbo task hash가
@@ -379,10 +395,9 @@ Oxlint 하나로 검사한다. 차이가 있는 규칙과 커스텀 정책은 �
 ESLint 엔진을 별도 호출하거나 기존 설정을 병행하지 않는다. 원본 rule을 위한 라이브러리/peer는
 실행기와 구분한다. TypeScript의 기존 `tsc` 프로그램은 native typed lint로 대체하지 않는다.
 
-커밋은 staged 파일만 공식 `oxlint --fix` → Oxfmt 순서로 처리한다. 2026-11-03 사용자 결정으로
-겹치는 수정이 후속 실행/저장을 요구할 수 있는 공식 동작을 수용한다. 기존 ESLint의 반복 수렴을
-재현하는 자체 스크립트·AST 변환·fix 충돌 해결은 추가하지 않는다. suggestion/dangerous fix도
-일괄 활성화하지 않는다. 검출·severity·권한 경계는 보존하며 commit 검사를 push로 미루지 않는다.
+2026-12-11 사용자 결정: pre-commit 검사를 제거하고 push 시 기존 증분 `verify`로 검증한다.
+이 결정은 2026-11-03의 staged 자동 fix/format 및 commit 검사 정책을 대체한다.
+커밋 훅은 파일을 자동 수정하거나 lint-staged를 실행하지 않는다. 필요한 safe fix·포맷은 변경 범위에만 명시적으로 수행한다. suggestion/dangerous fix는 일괄 활성화하지 않으며 필수 CI는 유지한다.
 
 공식 nearest nested config를 사용하고 공통 rules/preset만 공유한다. workspace별 최상위
 settings로 앱의 Next·React·alias 경계를 정한다. npm JS plugin은 공식 `jsPlugins` alias로 직접
@@ -502,6 +517,13 @@ build
 coverage percentage를 품질의 SSOT로 삼지 않는다.
 
 중요한 architecture boundary와 business rule coverage를 우선한다.
+
+P12 변경은 다음 위험별로 검증한다. 권한이나 인증 경계가 바뀔 때 허용·거절·회수와 MFA 우회 방지,
+개인정보 응답·로그가 바뀔 때 원문 미노출을 관련 Vitest 회귀 사례로 남긴다. 실제 관리자 로그인과
+세션 전환을 바꾸면 격리된 로컬 DB에서 `pnpm test:integration:admin:local`로 확인한다.
+승인·감사 변경은 PostgreSQL 통합 테스트로 동시 승인, 버전 충돌, 감사 기록 실패 시 롤백을 다룬다.
+일반 push에 관리자 E2E·커버리지·부하 테스트를 일괄 추가하지 않는다. 성능 변경은 같은 입력·환경의
+수행 시간과 검사 대상을 함께 비교한다. 운영 또는 스테이징을 자동 부하 테스트 대상으로 사용하지 않는다.
 
 ### Regression traceability
 

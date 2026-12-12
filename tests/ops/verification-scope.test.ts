@@ -13,6 +13,7 @@ import { dirname, join } from "node:path";
 import { runInNewContext } from "node:vm";
 
 import { expect, test, vi } from "vitest";
+import { parse } from "yaml";
 
 import {
   docsOnly,
@@ -187,6 +188,27 @@ test("Draft 결과는 병합 필수 verify라는 이름으로 게시하지 않�
   expect(workflow).toContain("converted_to_draft");
   expect(workflow).toContain("'partial verify' || 'verify'");
   expect(workflow).toContain("VERIFY_BASE: ${{ github.event.pull_request.base.sha }}");
+});
+
+test("Draft는 검증 계획과 경계만 확인하고 Ready UI는 캐시와 증분 검증을 유지한다", () => {
+  const workflow = parse(
+    readFileSync(new URL("../../.github/workflows/verify.yml", import.meta.url), "utf8"),
+  );
+  const steps: { run?: string; uses?: string; if?: string; env?: { VERIFY_BASE?: string } }[] =
+    workflow.jobs.partial.steps;
+  const draft = "needs.changes.outputs.mode == 'partial'";
+  const impact = "needs.changes.outputs.mode == 'impact'";
+  const base = "${{ github.event.pull_request.base.sha }}";
+  expect(steps.filter((step) => step.run)).toEqual([
+    { run: "pnpm install --frozen-lockfile" },
+    expect.objectContaining({
+      if: draft,
+      run: "pnpm verify --dry-run\npnpm exec turbo boundaries\n",
+      env: { VERIFY_BASE: base },
+    }),
+    expect.objectContaining({ if: impact, run: "pnpm verify", env: { VERIFY_BASE: base } }),
+  ]);
+  expect(steps.find((step) => step.uses === "actions/cache@v4")).toMatchObject({ if: impact });
 });
 
 test("Promotion 후보는 선행 생략에 전파되지 않으며 성공한 검증·정상 PR·취소 여부를 요구한다", () => {
