@@ -50,7 +50,15 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Draft verification plan and workspace boundaries
+        if: needs.changes.outputs.mode == 'partial'
+        run: |
+          pnpm verify --dry-run
+          pnpm exec turbo boundaries
+        env:
+          VERIFY_BASE: ${{ github.event.pull_request.base.sha }}
       - uses: actions/cache@v4
+        if: needs.changes.outputs.mode == 'impact'
         with:
           path: |
             node_modules/.cache/turbo
@@ -61,6 +69,7 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-partial-v1-${{ hashFiles('pnpm-lock.yaml', '.nvmrc') }}-
       - name: Incremental types, lint, related tests and formatting
+        if: needs.changes.outputs.mode == 'impact'
         run: pnpm verify
         env:
           VERIFY_BASE: ${{ github.event.pull_request.base.sha }}
