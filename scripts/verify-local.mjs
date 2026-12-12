@@ -13,7 +13,7 @@ export function isLocalDocumentation(file) {
 }
 
 function isGlobalProductInput(file) {
-  return /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|\.nvmrc|tsconfig[^/]*\.json|eslint\.config\.[^/]+|vitest\.config\.[^/]+)$/.test(
+  return /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|\.nvmrc|tsconfig[^/]*\.json|eslint\.config\.[^/]+|(?:vite|vitest)\.config\.[^/]+)$/.test(
     file,
   );
 }
