@@ -14,12 +14,19 @@ import { getRequestAuthorization } from "@/server/auth/request-context";
 
 import { getQueryClient } from "@/shared/api/query/get-query-client";
 
+import { getEditorReturnTarget } from "../../../_lib/editor-return-target";
 import { AdminPageLocation } from "../../../_model/admin-location";
 
 import { GuideDraftEditor } from "./_ui/GuideDraftEditor";
 export const dynamic = "force-dynamic";
 export const metadata = { robots: { index: false, follow: false } };
-export default async function GuideEditPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function GuideEditPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams?: Promise<{ returnTo?: string | string[] }>;
+}) {
   const context = await getAdminPageContext();
   const parsed = entityIdSchema.safeParse((await params).id);
   if (!parsed.success) notFound();
@@ -30,6 +37,11 @@ export default async function GuideEditPage({ params }: { params: Promise<{ id: 
     },
   );
   const client = getQueryClient();
+  const returnTo = getEditorReturnTarget(
+    (await searchParams)?.returnTo,
+    guide.song.id,
+    "guideList",
+  );
   client.setQueryData(cheerGuideQueryKeys.editor(guide.id), guide);
   client.setQueryData(
     authAbilityQueryKeys.ability(),
@@ -39,6 +51,7 @@ export default async function GuideEditPage({ params }: { params: Promise<{ id: 
     <HydrationBoundary state={dehydrate(client)}>
       <AdminPageLocation
         title={`${guide.song.title} · ${guide.mode === "CONCERT" ? "콘서트" : "페스티벌"} 편집`}
+        parentHref={returnTo.href}
       />
       <GuideDraftEditor key={guide.id} id={guide.id} accountId={context.user!.id} />
     </HydrationBoundary>

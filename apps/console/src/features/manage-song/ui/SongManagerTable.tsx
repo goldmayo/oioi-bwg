@@ -1,7 +1,14 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { DataTable } from "@oioi-bwg/ui/data-table";
+import type {
+  ColumnFiltersState,
+  OnChangeFn,
+  Row,
+  RowSelectionState,
+  TableFeatures,
+} from "@tanstack/react-table";
 import { FileMusic } from "lucide-react";
 
 import type { AdminSongSummary } from "@/entities/song";
@@ -28,34 +35,44 @@ import "./song-title-transition.css";
 
 interface Props {
   songs: AdminSongSummary[];
-  selectedIds: ReadonlySet<string>;
-  onSelect: (id: string, selected: boolean) => void;
+  search?: string;
+  albumFilter?: string;
+  selection: RowSelectionState;
+  onSelectionChange: OnChangeFn<RowSelectionState>;
   canManage: boolean;
   hasFilter: boolean;
   onEdit: (song: AdminSongSummary) => void;
   onDelete: (song: AdminSongSummary) => void;
 }
-const SelectionContext = createContext<Pick<
-  Props,
-  "selectedIds" | "onSelect" | "canManage"
-> | null>(null);
-function SongSelection({ song }: { song: AdminSongSummary }) {
-  const selection = useContext(SelectionContext)!;
-  return (
-    <Checkbox
-      aria-label={`${song.title} 선택`}
-      checked={selection.selectedIds.has(song.id)}
-      disabled={!selection.canManage}
-      onCheckedChange={(checked) => selection.onSelect(song.id, checked === true)}
-    />
+
+function songSearchFilter<TFeatures extends TableFeatures>(
+  { original: song }: Row<TFeatures, AdminSongSummary>,
+  _columnId: string,
+  search: string,
+) {
+  return [song.title, song.slug ?? "", song.album.name].some((value) =>
+    value.toLowerCase().includes(search),
   );
 }
+
+songSearchFilter.resolveFilterValue = (search: string) => search.toLowerCase();
+
+function songAlbumFilter<TFeatures extends TableFeatures>(
+  { original: song }: Row<TFeatures, AdminSongSummary>,
+  _columnId: string,
+  albumId: string,
+) {
+  return song.albumId === albumId;
+}
+
 const column = createAppColumnHelper<AdminSongSummary>();
 
 export function SongManagerTable({
   songs,
-  selectedIds,
-  onSelect,
+  search = "",
+  albumFilter = "all",
+  selection,
+  onSelectionChange,
   canManage,
   hasFilter,
   onEdit,
@@ -99,7 +116,14 @@ export function SongManagerTable({
           enableSorting: false,
           enableResizing: false,
           meta: { align: "center" },
-          cell: ({ row: { original: song } }) => <SongSelection song={song} />,
+          cell: ({ row }) => (
+            <Checkbox
+              aria-label={`${row.original.title} 선택`}
+              checked={row.getIsSelected()}
+              disabled={!row.getCanSelect()}
+              onCheckedChange={(checked) => row.toggleSelected(checked === true)}
+            />
+          ),
         }),
         column.accessor("title", {
           header: "제목",
@@ -119,6 +143,7 @@ export function SongManagerTable({
         }),
         column.accessor((row) => row.album.name, {
           id: "album",
+          filterFn: songAlbumFilter,
           header: "앨범",
           size: 270,
           minSize: 160,
@@ -204,32 +229,43 @@ export function SongManagerTable({
       ]),
     [canManage, onEdit, onDelete],
   );
+  const columnFilters = useMemo<ColumnFiltersState>(
+    () => (albumFilter === "all" ? [] : [{ id: "album", value: albumFilter }]),
+    [albumFilter],
+  );
   const table = useAppTable({
     columns,
     data: songs,
-    state: { columnVisibility: { order: showOrder, album: showAlbum, slug: showSlug } },
+    state: {
+      columnVisibility: { order: showOrder, album: showAlbum, slug: showSlug },
+      rowSelection: selection,
+      columnFilters,
+      globalFilter: search,
+    },
+    globalFilterFn: songSearchFilter,
+    getColumnCanGlobalFilter: (column) => column.id === "title",
+    onRowSelectionChange: onSelectionChange,
+    enableRowSelection: canManage,
     getRowId: (row) => String(row.id),
     initialState: { pagination: { pageIndex: 0, pageSize: 10 } },
   });
   return (
-    <SelectionContext value={{ selectedIds, onSelect, canManage }}>
-      <DataTable.Root table={table} components={dataTableComponents}>
-        <div className="min-w-0 space-y-4">
-          <AppDataTable caption="곡 관리 목록">
-            <DataTable.Header />
-            <DataTable.Body
-              padToPageSize
-              emptyState={
-                <>
-                  <FileMusic className="mx-auto mb-2 h-8 w-8 opacity-50" />
-                  {hasFilter ? "검색 결과가 없습니다." : "등록된 곡이 없습니다."}
-                </>
-              }
-            />
-          </AppDataTable>
-          <DataTable.Pagination label="곡 목록 페이지" pageSizes={[10, 20, 50]} />
-        </div>
-      </DataTable.Root>
-    </SelectionContext>
+    <DataTable.Root table={table} components={dataTableComponents}>
+      <div className="min-w-0 space-y-4">
+        <AppDataTable caption="곡 관리 목록">
+          <DataTable.Header />
+          <DataTable.Body
+            padToPageSize
+            emptyState={
+              <>
+                <FileMusic className="mx-auto mb-2 h-8 w-8 opacity-50" />
+                {hasFilter ? "검색 결과가 없습니다." : "등록된 곡이 없습니다."}
+              </>
+            }
+          />
+        </AppDataTable>
+        <DataTable.Pagination label="곡 목록 페이지" pageSizes={[10, 20, 50]} />
+      </div>
+    </DataTable.Root>
   );
 }

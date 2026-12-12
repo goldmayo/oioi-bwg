@@ -2,7 +2,13 @@
 
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import type { RowSelectionState } from "@tanstack/react-table";
+import type {
+  OnChangeFn,
+  PaginationState,
+  RowSelectionState,
+  SortingState,
+} from "@tanstack/react-table";
+import { useQueryStates } from "nuqs";
 
 import type { AdminAlbumSummary } from "@/entities/album";
 import { albumQueryKeys } from "@/entities/album";
@@ -20,6 +26,8 @@ import {
 } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
 import { ListHeader, ListSelection, ListToolbar } from "@/shared/ui/list-layout";
+
+import { albumListSearchParams, serializeAlbumList } from "../model/album-list-search-params";
 
 import { AlbumManagerTable } from "./AlbumManagerTable";
 
@@ -40,7 +48,47 @@ export function AlbumManagerClient({
   } = useSuspenseQuery(albumQueries.adminList());
   const [selection, setSelection] = useState<RowSelectionState>({});
   const selectedCount = albums.filter((album) => selection[album.id]).length;
-  const [search, setSearch] = useState("");
+  const [query, setQuery] = useQueryStates(albumListSearchParams, { scroll: false });
+  const { search, sort, page, size } = query;
+  const pagination = useMemo<PaginationState>(
+    () => ({ pageIndex: page, pageSize: size }),
+    [page, size],
+  );
+  const onSortingChange = useCallback<OnChangeFn<SortingState>>(
+    (updater) => {
+      void setQuery(
+        (previous) => ({
+          sort: typeof updater === "function" ? updater(previous.sort) : updater,
+          page: 0,
+        }),
+        { history: "push" },
+      );
+    },
+    [setQuery],
+  );
+  const onPaginationChange = useCallback<OnChangeFn<PaginationState>>(
+    (updater) => {
+      void setQuery(
+        (previous) => {
+          const current = { pageIndex: previous.page, pageSize: previous.size };
+          const next = typeof updater === "function" ? updater(current) : updater;
+          return {
+            page: next.pageSize === previous.size ? Math.max(0, next.pageIndex) : 0,
+            size: albumListSearchParams.size.parse(String(next.pageSize)) ?? 10,
+          };
+        },
+        { history: "push" },
+      );
+    },
+    [setQuery],
+  );
+  const onPageOverflow = useCallback(
+    (pageIndex: number) => {
+      void setQuery({ page: pageIndex }, { history: "replace" });
+    },
+    [setQuery],
+  );
+  const returnTo = serializeAlbumList(adminPaths.albumList, query);
 
   // 삭제 확인 다이얼로그
   const [deleteTarget, setDeleteTarget] = useState<AdminAlbumSummary | null>(null);
@@ -54,18 +102,14 @@ export function AlbumManagerClient({
     onError: onMutationError,
   });
 
-  // 검색 필터링
-  const filtered = useMemo(() => {
-    if (!search) return albums;
-    const q = search.toLowerCase();
-    return albums.filter(
-      (a) => a.name.toLowerCase().includes(q) || a.slug.toLowerCase().includes(q),
-    );
-  }, [albums, search]);
-
-  const handleEdit = useCallback((album: AdminAlbumSummary) => {
-    window.location.assign(adminLinks.albumEdit(album.id));
-  }, []);
+  const handleEdit = useCallback(
+    (album: AdminAlbumSummary) => {
+      window.location.assign(
+        `${adminLinks.albumEdit(album.id)}?${new URLSearchParams({ returnTo })}`,
+      );
+    },
+    [returnTo],
+  );
 
   const invalidateAlbums = useCallback(
     () => queryClient.invalidateQueries({ queryKey: albumQueryKeys.adminList() }),
@@ -96,7 +140,9 @@ export function AlbumManagerClient({
         action={
           canManage && (
             <Button variant="q" className="h-11 md:h-9" asChild>
-              <a href={adminPaths.albumCreate}>앨범 추가</a>
+              <a href={`${adminPaths.albumCreate}?${new URLSearchParams({ returnTo })}`}>
+                앨범 추가
+              </a>
             </Button>
           )
         }
@@ -108,13 +154,21 @@ export function AlbumManagerClient({
           aria-label="앨범 검색"
           placeholder="앨범 이름 또는 slug로 검색..."
           value={search}
-          onChange={(event) => setSearch(event.target.value)}
+          onChange={(event) =>
+            void setQuery({ search: event.target.value, page: 0 }, { history: "replace" })
+          }
           className="h-11 md:h-9 md:max-w-xs"
         />
       </ListToolbar>
 
       <AlbumManagerTable
-        albums={filtered}
+        albums={albums}
+        search={search}
+        sorting={sort}
+        pagination={pagination}
+        onSortingChange={onSortingChange}
+        onPaginationChange={onPaginationChange}
+        onPageOverflow={onPageOverflow}
         selection={selection}
         onSelectionChange={setSelection}
         canManage={canManage}

@@ -3,28 +3,12 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { albumQueryKeys } from "@/entities/album";
-import { type AdminSongSummary, songQueryKeys } from "@/entities/song";
+import { songQueryKeys } from "@/entities/song";
 
 import { SongManagerClient } from "./SongManagerClient";
 
 const http = vi.hoisted(() => ({ patch: vi.fn() }));
 vi.mock("@/shared/api/http-client", () => ({ http }));
-vi.mock("./SongManagerTable", () => ({
-  SongManagerTable: ({
-    songs,
-    onEdit,
-    onSelect,
-  }: {
-    songs: AdminSongSummary[];
-    onEdit: (song: AdminSongSummary) => void;
-    onSelect: (id: string, selected: boolean) => void;
-  }) => (
-    <>
-      <button onClick={() => onEdit(songs[0])}>곡 수정 {songs[0].guideWrite?.lockVersion}</button>
-      <button onClick={() => onSelect(songs[0].id, true)}>첫 곡 선택</button>
-    </>
-  ),
-}));
 let client: QueryClient;
 afterEach(() => {
   cleanup();
@@ -34,29 +18,33 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("선택한 곡만 JSON 파일로 내려받고 가사·서버 mutation을 실행하지 않는다", () => {
+it("필터 밖 선택도 원본 순서의 JSON으로 내려받고 권한 회수 뒤 다운로드를 막는다", async () => {
   const id = "019a0170-0000-7000-8000-000000000001";
-  client = new QueryClient();
+  client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  const songs = [
+    { id, title: "첫 곡", youtubeId: "pbELDkeLdho" },
+    { id: "019a0170-0000-7000-8000-000000000002", title: "미선택 곡", youtubeId: "abcdefghijk" },
+    { id: "019a0170-0000-7000-8000-000000000003", title: "마지막 곡", youtubeId: "GyuP2u9WYlc" },
+  ];
   client.setQueryData(songQueryKeys.adminList(), {
-    items: [
-      {
-        id,
-        albumId: id,
-        album: { name: "앨범" },
-        title: "곡",
-        slug: "song",
-        youtubeId: "pbELDkeLdho",
-        hasOfficialCheer: false,
-        isTitle: false,
-        isVisible: true,
-        order: 1,
-        updatedAt: "2026-10-31",
-      },
-    ],
+    items: songs.map((song) => ({
+      ...song,
+      albumId: id,
+      album: { name: "앨범" },
+      slug: "song",
+      hasOfficialCheer: false,
+      isTitle: false,
+      isVisible: true,
+      order: 1,
+      updatedAt: "2026-10-31",
+    })),
     nextCursor: null,
   });
   client.setQueryData(albumQueryKeys.adminList(), { items: [], nextCursor: null });
-  const createObjectURL = vi.fn(() => "blob:test");
+  const createObjectURL = vi.fn<(blob: Blob) => string>(() => "blob:test");
+  createObjectURL.mockImplementationOnce(() => {
+    throw new Error("다운로드 실패");
+  });
   const revokeObjectURL = vi.fn();
   vi.stubGlobal(
     "URL",
@@ -71,16 +59,46 @@ it("선택한 곡만 JSON 파일로 내려받고 가사·서버 mutation을 실�
   ) {
     filename = this.download;
   });
-  render(
+  const view = render(
     <QueryClientProvider client={client}>
       <SongManagerClient canManage />
     </QueryClientProvider>,
   );
   expect(screen.queryByRole("button", { name: /waveform 작업 파일 다운로드/ })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "첫 곡 선택" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "마지막 곡 선택" }));
   fireEvent.click(screen.getByRole("button", { name: "waveform 작업 파일 다운로드 (1)" }));
+  expect(screen.getByRole("alert").textContent).toBe("다운로드 실패");
+  fireEvent.click(screen.getByRole("checkbox", { name: "첫 곡 선택" }));
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.change(screen.getByRole("textbox", { name: "곡 검색" }), {
+    target: { value: "미선택" },
+  });
+  expect(screen.queryByRole("checkbox", { name: "첫 곡 선택" })).toBeNull();
+  expect(
+    screen.getByRole("checkbox", { name: "미선택 곡 선택" }).getAttribute("aria-checked"),
+  ).toBe("false");
+  fireEvent.click(screen.getByRole("button", { name: "waveform 작업 파일 다운로드 (2)" }));
   expect(filename).toMatch(/^oioi-operator-waveform_\d{8}_\d{6}_\d{3}_KST\.json$/);
-  expect(createObjectURL).toHaveBeenCalledOnce();
-  expect(createObjectURL.mock.calls[0]).toHaveLength(1);
+  expect(createObjectURL).toHaveBeenCalledTimes(2);
+  expect(createObjectURL.mock.calls[1]).toHaveLength(1);
+  const content = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsText(createObjectURL.mock.calls[1][0]);
+  });
+  expect(JSON.parse(content)).toEqual({
+    version: 1,
+    videoIds: [songs[0].youtubeId, songs[2].youtubeId],
+  });
+  view.rerender(
+    <QueryClientProvider client={client}>
+      <SongManagerClient canManage={false} />
+    </QueryClientProvider>,
+  );
+  const download = screen.getByRole("button", { name: "waveform 작업 파일 다운로드 (2)" });
+  expect(download.hasAttribute("disabled")).toBe(true);
+  fireEvent.click(download);
+  expect(createObjectURL).toHaveBeenCalledTimes(2);
   expect(http.patch).not.toHaveBeenCalled();
 });

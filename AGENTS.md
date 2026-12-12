@@ -58,6 +58,8 @@ migration implementation plan/result
 - 새 단계 브랜치는 최신 `main` merge head에서 만든다. 분기 전 local과
   `origin/main`의 기준 커밋을 확인해 stale local branch에서 분기하지 않는다.
 - 작업 중에는 해당 단계 브랜치만 수정한다.
+- 사용자가 누적 브랜치·단일 PR을 지정한 작업은 그 범위의 기능을 같은 브랜치의 의미 단위 커밋으로 쌓는다.
+  기능마다 동일한 `main`에서 새 형제 브랜치·PR을 만드는 방식으로 바꾸지 않는다.
 - 단계 전체를 한 PR에 몰아넣지 않는다. 하나의 PR은 하나의 reviewable concern 또는 하나의
   migration checkpoint만 다룬다.
 - PR은 원칙적으로 생성 파일·lockfile을 제외하고 변경 파일 20개 이하, 변경 라인 400줄 이하를

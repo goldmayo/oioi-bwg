@@ -78,3 +78,15 @@ it("추가는 인증 후 빈 폼을 렌더링하며 불필요한 앨범 조회�
   await expect(AlbumScreenServer({})).resolves.toBeTruthy();
   expect(listAdminAlbums).not.toHaveBeenCalled();
 });
+
+it.each([
+  ["/admin/albums?search=MANITO&page=2", "/admin/albums?search=MANITO&page=2"],
+  ["//evil.test", "/admin/albums"],
+  ["/admin/songs/other", "/admin/albums"],
+  [["/admin/albums"], "/admin/albums"],
+])("앨범 복귀 입력 %j를 브레드크럼과 폼에 안전하게 전달한다", async (returnTo, expected) => {
+  const page = await AlbumScreenServer({ returnTo });
+  const [location, hydration] = page.props.children.props.children;
+  expect(location.props.parentHref).toBe(expected);
+  expect(hydration.props.children.props.returnTo).toBe(expected);
+});
