@@ -306,7 +306,8 @@ pnpm verify --force
 `--force`는 같은 영향 범위를 의도적으로 재현할 때만 쓴다. 로컬 성공 기록은 CI에 적용하지 않는다.
 앱 type-check/lint의 Turbo 입력에서 CSS·공개 정적 자산·Markdown을 제외하되 build/test/transit 입력은 유지한다.
 
-Draft PR은 로컬과 같은 영향 범위 검증만 수행하며 결과 이름은 `partial verify`로 구분한다.
+Draft PR은 잠금 파일 설치·`pnpm verify --dry-run` 범위 판정·Turbo 경계만 확인한다.
+`partial verify`는 테스트 통과 근거가 아니다. 푸시 훅이 실행한 검사와 CI 결과를 구분해 보고한다.
 Ready 전환 이후 `main` 병합 전에는 최종 PR 커밋의 영향 범위에 맞는 필수 `verify`를 통과해야 한다.
 확인된 UI 변경은 증분 검사와 앱 build/browser smoke를 요구하고, 인증·DB·네이티브·공용 설정·미분류
 변경과 판정 실패는 전체 검증한다. 정기 전체 검증도 유지한다. 분류와 필수 job은 Runbook §21을 따른다.

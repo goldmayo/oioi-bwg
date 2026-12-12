@@ -6,9 +6,69 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 
 import { localVerificationPlan, workspaceFilters } from "../../scripts/verify-local.mjs";
+import { isAppDependencyAddition } from "../../scripts/verification-lockfile.mjs";
 
 const packages = [{ name: "@oioi-bwg/console", path: "apps/console" }];
 const base = "a".repeat(40);
+
+test.each([
+  "package.json",
+  "apps/console/package.json",
+  "apps/console/vitest.config.ts",
+  "vite.config.mjs",
+])("%s 변경은 숨김 worktree에서도 변경 파일 필터를 사용하지 않는다", (file) => {
+  const plan = localVerificationPlan({ files: [file, "tests/ops/a.test.ts"], base, packages });
+  expect(plan.flat()).toContain("test");
+  expect(plan.flat()).toContain("test:ops");
+  expect(plan.flat()).not.toContain(`--changed=${base}`);
+});
+
+test("단일 앱 의존성 추가는 앱 전체 검사를 유지하고 저장소 검사를 줄인다", () => {
+  const files = ["apps/console/package.json", "pnpm-lock.yaml"];
+  const before = {
+    lockfileVersion: "9.0",
+    settings: { autoInstallPeers: true },
+    importers: {
+      ".": {},
+      "apps/web": {},
+      "apps/console": { dependencies: { shared: { version: "1.0.0" } } },
+    },
+    packages: { "shared@1.0.0": { resolution: { integrity: "original" } } },
+    snapshots: { "shared@1.0.0": {} },
+  };
+  const next = structuredClone(before);
+  Object.assign(next.importers["apps/console"].dependencies, { pino: { version: "10.4.0" } });
+  Object.assign(next.packages, { "pino@10.4.0": {} });
+  Object.assign(next.snapshots, { "pino@10.4.0": {} });
+  const check = (lock: unknown, paths = files, affected = packages) =>
+    isAppDependencyAddition(paths, affected, JSON.stringify(before), JSON.stringify(lock));
+  expect(check(next)).toBe(true);
+  const tasks = localVerificationPlan({ files, base, packages, appOnlyLock: check(next) });
+  expect(tasks.filter((task) => task.includes("turbo"))).toHaveLength(1);
+  const plan = tasks.flat();
+  for (const task of ["type-check", "lint", "test", "lint:deps", "--scope", "apps/console"])
+    expect(plan).toContain(task);
+  for (const task of ["type-check:repo", "lint:repo", "test:ops", `--changed=${base}`])
+    expect(plan).not.toContain(task);
+  expect(check(next, ["pnpm-lock.yaml"])).toBe(false);
+  expect(check(next, [...files, "scripts/check.ts"])).toBe(false);
+  expect(check(next, files, [...packages, { name: "web", path: "apps/web" }])).toBe(false);
+  expect(check({ ...next, settings: {} })).toBe(false);
+  expect(check({ ...next, snapshots: {} })).toBe(false);
+  expect(check({ ...next, importers: { ...next.importers, ".": { dependencies: {} } } })).toBe(
+    false,
+  );
+  expect(
+    check({ ...next, importers: { ...next.importers, "apps/web": { dependencies: {} } } }),
+  ).toBe(false);
+  Object.assign(next.packages["shared@1.0.0"], { deprecated: "warning" });
+  expect(check(next)).toBe(true);
+  next.packages["shared@1.0.0"].resolution.integrity = "changed";
+  expect(check(next)).toBe(false);
+  const fallback = localVerificationPlan({ files, base, packages }).flat();
+  expect(fallback).toContain("type-check:repo");
+  expect(fallback).toContain("test:ops");
+});
 
 test("Console UI 변경은 관련 프로젝트·테스트·경계만 검사한다", () => {
   const files = ["apps/console/src/page.tsx", "docs/WORK.md", ".impeccable/hook.cache.json"];
