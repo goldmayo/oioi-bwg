@@ -1,8 +1,15 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { DataTable } from "@oioi-bwg/ui/data-table";
-import type { OnChangeFn, RowSelectionState } from "@tanstack/react-table";
+import type {
+  OnChangeFn,
+  PaginationState,
+  Row,
+  RowSelectionState,
+  SortingState,
+  TableFeatures,
+} from "@tanstack/react-table";
 
 import type { AdminAlbumSummary } from "@/entities/album";
 
@@ -26,6 +33,12 @@ import { VisibilityIcon } from "@/shared/ui/visibility-icon";
 
 interface Props {
   albums: AdminAlbumSummary[];
+  search?: string;
+  sorting?: SortingState;
+  pagination?: PaginationState;
+  onSortingChange?: OnChangeFn<SortingState>;
+  onPaginationChange?: OnChangeFn<PaginationState>;
+  onPageOverflow?: (pageIndex: number) => void;
   selection: RowSelectionState;
   onSelectionChange: OnChangeFn<RowSelectionState>;
   canManage: boolean;
@@ -33,10 +46,27 @@ interface Props {
   onEdit: (album: AdminAlbumSummary) => void;
   onDelete: (album: AdminAlbumSummary) => void;
 }
+
+function albumSearchFilter<TFeatures extends TableFeatures>(
+  { original: album }: Row<TFeatures, AdminAlbumSummary>,
+  _columnId: string,
+  search: string,
+) {
+  return [album.name, album.slug].some((value) => value.toLowerCase().includes(search));
+}
+
+albumSearchFilter.resolveFilterValue = (search: string) => search.toLowerCase();
+
 const column = createAppColumnHelper<AdminAlbumSummary>();
 
 export function AlbumManagerTable({
   albums,
+  search = "",
+  sorting,
+  pagination,
+  onSortingChange,
+  onPaginationChange,
+  onPageOverflow,
   selection,
   onSelectionChange,
   canManage,
@@ -158,12 +188,28 @@ export function AlbumManagerTable({
     state: {
       rowSelection: selection,
       columnVisibility: { slug: showSlug, releaseDate: showReleaseDate },
+      globalFilter: search,
+      ...(sorting ? { sorting } : {}),
+      ...(pagination ? { pagination } : {}),
     },
+    globalFilterFn: albumSearchFilter,
+    getColumnCanGlobalFilter: (column) => column.id === "name",
+    ...(onSortingChange ? { onSortingChange } : {}),
+    ...(onPaginationChange ? { onPaginationChange } : {}),
+    autoResetPageIndex: !pagination,
     onRowSelectionChange: onSelectionChange,
     enableRowSelection: canManage,
     getRowId: (row) => String(row.id),
     initialState: { pagination: { pageIndex: 0, pageSize: 10 } },
   });
+  useEffect(() => {
+    if (!pagination) return;
+    const lastPageIndex = Math.max(
+      0,
+      Math.ceil(table.getFilteredRowModel().rows.length / pagination.pageSize) - 1,
+    );
+    if (pagination.pageIndex > lastPageIndex) onPageOverflow?.(lastPageIndex);
+  }, [albums, search, onPageOverflow, pagination, table]);
   return (
     <DataTable.Root table={table} components={dataTableComponents}>
       <div className="min-w-0 space-y-4">

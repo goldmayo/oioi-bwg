@@ -17,14 +17,16 @@ export function AlbumScreen({
   onUploadImage,
   submissionNotice,
   onMutationError,
+  returnTo = adminPaths.albumList,
 }: {
   album?: AdminAlbumSummary;
   canManage: boolean;
   onUploadImage: UploadAlbumImage;
   submissionNotice?: ReactNode;
   onMutationError?: (error: unknown) => void;
+  returnTo?: string;
 }) {
-  const screen = useAlbumScreen(album, onMutationError);
+  const screen = useAlbumScreen(album, onMutationError, returnTo);
   return (
     <AlbumForm
       key={album?.id ?? "new"}
@@ -33,7 +35,7 @@ export function AlbumScreen({
       onUploadImage={onUploadImage}
       onSubmit={screen.submit}
       onSaved={screen.saved}
-      onCancel={() => window.location.replace(adminPaths.albumList)}
+      onCancel={() => window.location.replace(returnTo)}
       submissionNotice={submissionNotice}
     />
   );
