@@ -1,10 +1,10 @@
 ---
 title: "Deployment / Migration Runbook"
 document_id: "12"
-version: "1.35"
+version: "1.36"
 status: "active"
 authority: "runbook"
-updated_at: "2026-11-04"
+updated_at: "2026-12-12"
 depends_on:
   - "01"
   - "02"
@@ -26,7 +26,7 @@ tags:
   - "nextjs"
 ---
 
-# oioi-bwg Deployment / Migration Runbook v1.35
+# oioi-bwg Deployment / Migration Runbook v1.36
 
 ## 1. 목적
 
@@ -500,8 +500,9 @@ main → Promotion PR → production (OCI Development 배포 대상)
 ```
 
 2026-11-03 사용자 결정으로 작업 중 Draft PR과 병합 전 Ready PR을 분리한다.
-Draft는 `pnpm verify`의 영향 workspace·관련 테스트·타입/lint 캐시·변경 포맷만 검사하며 PostgreSQL·
-ARM64·Terraform·이미지 build/smoke를 실행하지 않는다. 결과는 `partial verify`로 보고한다.
+2026-12-12부터 Draft는 push와 같은 검사를 두 번 실행하지 않도록 잠금 파일 고정 설치 후
+`pnpm verify --dry-run`으로 변경 범위와 명령을 산출하고 `pnpm exec turbo boundaries`를 실행한다.
+결과는 `partial verify`로 보고한다. 로컬 성공 기록을 신뢰하지 않으며 코드·테스트 통과를 보증하지 않는다.
 2026-11-04 Ready 영향 검증 결정은 위의 Ready 전체 검증 정책을 대체한다. Ready의 `impact`는
 앱별 `_ui`·`shared/ui`의 TSX/연관 테스트, 앱 CSS, public bitmap/font 변경으로 한정한다.
 인증/login/MFA/security/api/server 경로, 공용 package·설정·lockfile·DB·native·미분류 파일,

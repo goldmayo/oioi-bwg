@@ -1,10 +1,10 @@
 ---
 title: "Testing Architecture"
 document_id: "10"
-version: "1.31"
+version: "1.32"
 status: "active"
 authority: "architecture"
-updated_at: "2026-12-07"
+updated_at: "2026-12-12"
 depends_on:
   - "01"
   - "02"
@@ -24,7 +24,7 @@ tags:
   - "testing"
 ---
 
-# oioi-bwg Testing Architecture v1.31
+# oioi-bwg Testing Architecture v1.32
 
 ## 1. 목적
 
@@ -375,10 +375,15 @@ build/test/transit의 정적 자산 입력은 유지한다. 최종 작업은 최
   문서 시안의 이미지·HTML·폰트·JSON·텍스트 파일은 로컬 코드 검증 대상에서 제외한다.
 - 로컬 기본 경로에서 build·DB 통합·ARM64·인프라 검사를 반복하지 않는다. 변경 위험 때문에
   추가 검증이 필요하면 해당 workspace·흐름을 명시해 실행하고 결과를 PR에 기록한다.
-- 2026-11-03 사용자 결정: Draft PR은 로컬과 같은 증분 검증이며 `partial verify`로만 보고한다.
-  Ready 전환에 전체 검증을 실행하고 병합 필수 `verify`에는 부분 검증 성공을 게시하지 않는다.
-- `main` 병합 전 최종 PR 커밋은 CI의 전체 quality/unit/PG/ARM64/build 검증을 통과한다.
-  명시적 로컬 전체 재현은 `pnpm verify:full`이다. CI의 전체 검사 entry에는 `--changed`를 넣지 않는다.
+- 2026-12-12 검증 시간 최적화로 11월 3일의 Draft 중복 실행을 종료한다. Draft에서는 설치·검증 계획·
+  Turbo 경계만 확인한다. 필수 `verify`는 Runbook §21의 Ready 범위로 별도 실행한다.
+- 숨김 디렉터리 경로에 따라 Vitest의 파일 매칭이 달라지지 않도록 package.json과 Vite·Vitest 설정 변경 시
+  대상 프로젝트 테스트에서 `--changed`를 제외한다. 일반 소스 변경은 관련 테스트만 실행한다.
+- 단일 Web/Console 앱에 실행 의존성만 추가되고 Turbo 영향도 해당 앱뿐일 때 기존 잠금 항목과 다른
+  workspace·루트·설정이 유지되면 앱 타입·린트·전체 테스트를 Turbo가 함께 실행하고 해당 경계와 포맷을
+  확인한다. 기존 패키지의 폐기 안내 문구 변경은 허용한다. 판정 불가·공용 변경은 저장소 검사도 유지한다.
+- `pnpm verify:full`은 로컬 전체 코드 검사와 빌드다. 별도 DB·브라우저·인프라 검증까지 대체하지 않는다.
+  CI의 전체 검사 entry에는 `--changed`를 넣지 않는다.
 - 로컬 범위 판정 실패는 오류로 중단한다. 전체 검증을 암묵적으로 시작하지 않는다.
 
 CI cache는 검증 범위를 줄이는 권한이 아니다. TypeScript·Oxlint의 입력 검증과 Turbo task hash가
@@ -512,6 +517,13 @@ build
 coverage percentage를 품질의 SSOT로 삼지 않는다.
 
 중요한 architecture boundary와 business rule coverage를 우선한다.
+
+P12 변경은 다음 위험별로 검증한다. 권한이나 인증 경계가 바뀔 때 허용·거절·회수와 MFA 우회 방지,
+개인정보 응답·로그가 바뀔 때 원문 미노출을 관련 Vitest 회귀 사례로 남긴다. 실제 관리자 로그인과
+세션 전환을 바꾸면 격리된 로컬 DB에서 `pnpm test:integration:admin:local`로 확인한다.
+승인·감사 변경은 PostgreSQL 통합 테스트로 동시 승인, 버전 충돌, 감사 기록 실패 시 롤백을 다룬다.
+일반 push에 관리자 E2E·커버리지·부하 테스트를 일괄 추가하지 않는다. 성능 변경은 같은 입력·환경의
+수행 시간과 검사 대상을 함께 비교한다. 운영 또는 스테이징을 자동 부하 테스트 대상으로 사용하지 않는다.
 
 ### Regression traceability
 

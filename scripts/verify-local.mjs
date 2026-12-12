@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { verificationEnvironment, withVerificationCache } from "./local-verification-cache.mjs";
@@ -38,8 +38,14 @@ export function workspaceFilters(files, packages) {
     .map(({ name }) => `--filter=...${name}`);
 }
 
-/** @param {{ files: string[], existingFiles?: string[], base: string, packages: { name: string, path: string }[] }} input */
-export function localVerificationPlan({ files, existingFiles = files, base, packages }) {
+/** @param {{ files: string[], existingFiles?: string[], base: string, packages: { name: string, path: string }[], appOnlyLock?: boolean }} input */
+export function localVerificationPlan({
+  files,
+  existingFiles = files,
+  base,
+  packages,
+  appOnlyLock = false,
+}) {
   const changes = files.filter((file) => !isLocalDocumentation(file));
   if (!changes.length) return [];
   const migration = changes.some(isDatabaseMigration);
@@ -47,7 +53,7 @@ export function localVerificationPlan({ files, existingFiles = files, base, pack
     throw new Error("DB migration의 server workspace가 Turbo 영향 범위에 없습니다.");
   const repo = changes.some(
     (file) =>
-      isGlobalProductInput(file) ||
+      (isGlobalProductInput(file) && !(appOnlyLock && file === "pnpm-lock.yaml")) ||
       isRootLintConfig(file) ||
       /^(?:packages\/config\/(?:typescript|eslint|oxlint)|tools\/repository)\//.test(file),
   );
@@ -66,6 +72,12 @@ export function localVerificationPlan({ files, existingFiles = files, base, pack
   );
   const ops = changes.some((file) => /^(?:ops|scripts|tests|infra|\.github|\.husky)\//.test(file));
   const commands = [];
+  // Vitest matches absolute paths. Choose its full reruns explicitly even inside .local worktrees.
+  const testArgs = changes.some((file) =>
+    /(^|\/)(package\.json|(?:vitest|vite)\.config\.[^/]+)$/.test(file),
+  )
+    ? ["--passWithNoTests"]
+    : [`--changed=${base}`, "--passWithNoTests"];
   if (
     changes.some(
       (file) =>
@@ -81,28 +93,23 @@ export function localVerificationPlan({ files, existingFiles = files, base, pack
     changes.some(isGlobalProductInput) ||
     changes.some((file) => /^(?:apps|packages)\//.test(file));
   if (product) {
+    const scope = [
+      "--affected",
+      ...workspaceFilters(changes, packages),
+      "--filter=!@oioi-bwg/repository-tools",
+    ];
+    // A single app with a changed manifest needs its complete test task. Let Turbo schedule all three.
+    const together = appOnlyLock && !repo && packages.length === 1;
     commands.push([
       "exec",
       "turbo",
       "run",
       "type-check",
       "lint",
-      "--affected",
-      ...workspaceFilters(changes, packages),
-      "--filter=!@oioi-bwg/repository-tools",
+      ...(together ? ["test"] : []),
+      ...scope,
     ]);
-    commands.push([
-      "exec",
-      "turbo",
-      "run",
-      "test",
-      "--affected",
-      ...workspaceFilters(changes, packages),
-      "--filter=!@oioi-bwg/repository-tools",
-      "--",
-      `--changed=${base}`,
-      "--passWithNoTests",
-    ]);
+    if (!together) commands.push(["exec", "turbo", "run", "test", ...scope, "--", ...testArgs]);
   }
   if (repo) commands.push(["type-check:repo"], ["lint:repo"], ["lint:deps"]);
   else if (product && packages.length)
@@ -127,7 +134,7 @@ export function localVerificationPlan({ files, existingFiles = files, base, pack
     commands.push(["type-check:scripts"]);
   if (!repo && changes.some((file) => /^tests\/.*\.tsx?$/.test(file)))
     commands.push(["exec", "tsc", "--noEmit", "-p", "tests/tsconfig.json"]);
-  if (repo || ops) commands.push(["test:ops", `--changed=${base}`, "--passWithNoTests"]);
+  if (repo || ops) commands.push(["test:ops", ...testArgs]);
   const harness = changes.filter(
     (file) =>
       /^tools\/repository\/harness\/.*\.test\.js$/.test(file) && existingFiles.includes(file),
@@ -200,7 +207,22 @@ async function main() {
     affected,
   );
   const packages = filters.length ? readPackages(filters) : affected;
+  let appOnlyLock = false;
+  if (files.includes("pnpm-lock.yaml") && affected.length === 1) {
+    try {
+      const { isAppDependencyAddition } = await import("./verification-lockfile.mjs");
+      appOnlyLock = isAppDependencyAddition(
+        files.filter((file) => !isLocalDocumentation(file)),
+        affected,
+        git("show", `${base}:pnpm-lock.yaml`),
+        readFileSync(resolve(root, "pnpm-lock.yaml"), "utf8"),
+      );
+    } catch {
+      console.log("잠금 파일 변경 범위를 확인할 수 없어 저장소 검사도 유지합니다.");
+    }
+  }
   const plan = localVerificationPlan({
+    appOnlyLock,
     files,
     base,
     packages,
