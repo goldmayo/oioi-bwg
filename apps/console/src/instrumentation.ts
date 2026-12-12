@@ -3,7 +3,6 @@ import {
   toSafeRouterKind,
   toSafeRouteType,
 } from "@/server/observability/safe-server-event";
-import { reportServerError } from "@/server/observability/server-error-reporter";
 
 import { getSentryRuntimeConfig } from "@/shared/config/sentry";
 import { readRequestObservation } from "@/shared/lib/observability-correlation";
@@ -44,6 +43,8 @@ export async function onRequestError(
   request: Readonly<{ method: string; [key: string]: unknown }>,
   context: unknown,
 ) {
+  if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  const { reportServerError } = await import("@/server/observability/server-error-reporter");
   const route = getSentryRouteMetadata(readContextValue(context, "routePath"));
   reportServerError(error, {
     event: "next.request_error",

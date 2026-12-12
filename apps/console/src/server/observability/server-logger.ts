@@ -14,6 +14,7 @@ import {
   toSafeServerErrorSource,
   toSafeServerOperation,
 } from "./safe-server-event";
+import { serverLog } from "./structured-log";
 
 /** 원본 오류를 직렬화하지 않고 운영에 필요한 안전한 분류만 기록한다. */
 export function logServerError(
@@ -36,26 +37,23 @@ export function logServerError(
   const eventId = toSafeEventId(submission?.eventId);
   const release = getSafeBuildRelease();
   const environment = getSentryRuntimeConfig().environment;
-  console.error(
-    JSON.stringify({
-      timestamp: new Date().toISOString(),
-      ...(environment ? { environment } : {}),
-      ...(release ? { release } : {}),
-      ...(requestId ? { request_id: requestId } : {}),
-      ...(submission ? { sentry_submission: submission.status } : {}),
-      ...(eventId ? { sentry_event_id: eventId } : {}),
-      level: "error",
-      event,
-      app: "console",
-      runtime: "node",
-      ...(route ? { route: { template: route.template } } : {}),
-      source,
-      ...(operation ? { operation } : {}),
-      error: descriptor,
-      failure: { kind: failure.kind },
-      handling: failure.handling,
-      outcome: failure.outcome,
-      ...(request ? { request } : {}),
-    }),
-  );
+  const status = submission?.status;
+  serverLog.error({
+    ...(environment ? { environment } : {}),
+    ...(release ? { release } : {}),
+    ...(requestId ? { request_id: requestId } : {}),
+    ...(status === "requested" || status === "disabled" || status === "capture_failed"
+      ? { sentry_submission: status }
+      : {}),
+    ...(eventId ? { sentry_event_id: eventId } : {}),
+    event,
+    ...(route ? { route: { template: route.template } } : {}),
+    source,
+    ...(operation ? { operation } : {}),
+    error: descriptor,
+    failure: { kind: failure.kind },
+    handling: failure.handling,
+    outcome: failure.outcome,
+    ...(request ? { request } : {}),
+  });
 }
