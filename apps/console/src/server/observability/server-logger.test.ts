@@ -57,7 +57,7 @@ afterEach(() => {
 describe("independent server logging and Sentry sinks", () => {
   it("logs only an allowlisted descriptor for a nested database error", () => {
     vi.stubEnv("NODE_ENV", "development");
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
     const databaseError = new DrizzleQueryError(
       `${MARKERS.sql} ${MARKERS.email}`,
       [MARKERS.email, MARKERS.passwordHash, MARKERS.otpHash, MARKERS.token],
@@ -74,13 +74,13 @@ describe("independent server logging and Sentry sinks", () => {
       }),
     ).toBeUndefined();
 
-    expect(consoleError).toHaveBeenCalledTimes(1);
-    const call = consoleError.mock.calls[0];
+    expect(stderr).toHaveBeenCalledTimes(1);
+    const call = stderr.mock.calls[0];
     expect(call).toHaveLength(1);
     expect(call?.[0]).toEqual(expect.any(String));
 
     const output = call?.[0] as string;
-    expect(output).not.toMatch(/[\r\n]/);
+    expect(output).toMatch(/^[^\r\n]+\n$/);
     expect(JSON.parse(output)).toEqual({
       app: "console",
       runtime: "node",
@@ -99,7 +99,7 @@ describe("independent server logging and Sentry sinks", () => {
 
   it("logs a fixed server operation without serializing the original error", () => {
     vi.stubEnv("NODE_ENV", "development");
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
 
     logServerError(new Error(MARKERS.token), {
       event: "upload.failure",
@@ -108,7 +108,7 @@ describe("independent server logging and Sentry sinks", () => {
       request: { routerKind: "App Router", routeType: "action" },
     });
 
-    const output = consoleError.mock.calls[0]?.[0];
+    const output = stderr.mock.calls[0]?.[0];
     expect(output).toEqual(expect.any(String));
     expect(output).not.toContain(MARKERS.token);
     expect(JSON.parse(output as string)).toMatchObject({
@@ -123,7 +123,7 @@ describe("independent server logging and Sentry sinks", () => {
   it("captures the original Error for its frames and sends only typed metadata", () => {
     vi.stubEnv("NEXT_PUBLIC_APP_ENV", "production");
     vi.stubEnv("NEXT_PUBLIC_SENTRY_DSN", "https://public@example.test/1");
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
     const rawError = new Error(MARKERS.passwordHash, {
       cause: { params: Object.values(MARKERS) },
     });
@@ -138,7 +138,7 @@ describe("independent server logging and Sentry sinks", () => {
     ).toBe("safe-event-id");
 
     expect(sentryMocks.captureException).toHaveBeenCalledWith(rawError);
-    expect(consoleError).not.toHaveBeenCalled();
+    expect(stderr).not.toHaveBeenCalled();
     expect(serialized(sentryMocks.setTags.mock.calls)).not.toMatch(
       /SELECT_SECRET_MARKER|private-email-marker|PASSWORD_HASH_MARKER|OTP_HASH_MARKER|RAW_CAUSE_MARKER|TOKEN_MARKER/,
     );
@@ -162,7 +162,7 @@ describe("independent server logging and Sentry sinks", () => {
 
   it("does not inspect hostile getters beyond the safe bounded fields", () => {
     vi.stubEnv("NODE_ENV", "development");
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
     const hostile = new Proxy(
       {},
       {
@@ -182,7 +182,7 @@ describe("independent server logging and Sentry sinks", () => {
         source: "sentry-auto-capture",
       }),
     ).not.toThrow();
-    const output = consoleError.mock.calls[0]?.[0];
+    const output = stderr.mock.calls[0]?.[0];
     expect(output).toEqual(expect.any(String));
     expect(output).not.toMatch(/TOKEN_MARKER|SECRET_MARKER/);
     expect(() => JSON.parse(output as string)).not.toThrow();
@@ -192,7 +192,7 @@ describe("independent server logging and Sentry sinks", () => {
     "handles a non-Error value without serializing it",
     (value) => {
       vi.stubEnv("NODE_ENV", "development");
-      const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
 
       expect(() =>
         logServerError(value, {
@@ -200,7 +200,7 @@ describe("independent server logging and Sentry sinks", () => {
           source: "sentry-auto-capture",
         }),
       ).not.toThrow();
-      const output = consoleError.mock.calls[0]?.[0];
+      const output = stderr.mock.calls[0]?.[0];
       expect(output).toEqual(expect.any(String));
       if (typeof value === "string") expect(output).not.toContain(value);
       expect(JSON.parse(output as string)).toMatchObject({ error: { type: "unknown" } });
@@ -209,22 +209,27 @@ describe("independent server logging and Sentry sinks", () => {
 
   it("normalizes runtime context even when type safety is bypassed", () => {
     vi.stubEnv("NODE_ENV", "development");
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
 
-    logServerError(new Error("ERROR_MARKER"), {
-      event: "EVENT_MARKER",
-      source: "SOURCE_MARKER",
-      handling: "HANDLING_MARKER",
-      outcome: "OUTCOME_MARKER",
-      request: {
-        method: "METHOD_MARKER",
-        routerKind: "ROUTER_MARKER",
-        routeType: "ROUTE_MARKER",
-      },
-    } as never);
+    logServerError(
+      new Error("ERROR_MARKER"),
+      {
+        event: "EVENT_MARKER",
+        source: "SOURCE_MARKER",
+        handling: "HANDLING_MARKER",
+        outcome: "OUTCOME_MARKER",
+        request: {
+          method: "METHOD_MARKER",
+          routerKind: "ROUTER_MARKER",
+          routeType: "ROUTE_MARKER",
+        },
+      } as never,
+      { status: "SUBMISSION_MARKER" } as never,
+    );
 
-    const output = consoleError.mock.calls[0]?.[0];
+    const output = stderr.mock.calls[0]?.[0];
     expect(output).toEqual(expect.any(String));
+    expect(output).not.toContain("SUBMISSION_MARKER");
     expect(output).not.toMatch(
       /ERROR_MARKER|EVENT_MARKER|SOURCE_MARKER|METHOD_MARKER|ROUTER_MARKER|ROUTE_MARKER|HANDLING_MARKER|OUTCOME_MARKER/,
     );
@@ -244,7 +249,7 @@ describe("application failure classification", () => {
     (code) => {
       vi.stubEnv("NEXT_PUBLIC_APP_ENV", "production");
       vi.stubEnv("NEXT_PUBLIC_SENTRY_DSN", "https://public@example.test/1");
-      const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
       const error = new AppError(code, MARKERS);
       const context = {
         event: "next.request_error",
@@ -257,7 +262,7 @@ describe("application failure classification", () => {
       logServerError(error, context);
       expect(captureServerException(error, context)).toBe("safe-event-id");
       expect(sentryMocks.captureException.mock.calls[0]?.[0]).toBe(error);
-      expect(JSON.parse(consoleError.mock.calls[0]?.[0] as string)).toMatchObject({
+      expect(JSON.parse(stderr.mock.calls[0]?.[0] as string)).toMatchObject({
         error: { type: "application", code },
         failure: { kind: "delivery" },
         handling: "unhandled",
@@ -291,7 +296,7 @@ describe("application failure classification", () => {
         },
       ]);
       for (const marker of Object.values(MARKERS)) {
-        expect(serialized([event, consoleError.mock.calls])).not.toContain(marker);
+        expect(serialized([event, stderr.mock.calls])).not.toContain(marker);
       }
     },
   );
@@ -301,7 +306,7 @@ describe("application failure classification", () => {
     (code) => {
       vi.stubEnv("NEXT_PUBLIC_APP_ENV", "production");
       vi.stubEnv("NEXT_PUBLIC_SENTRY_DSN", "https://public@example.test/1");
-      const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
       const error = new AppError(code, MARKERS);
       const context = {
         event: "api.unexpected_error",
@@ -312,7 +317,7 @@ describe("application failure classification", () => {
 
       logServerError(error, context);
       expect(captureServerException(error, context)).toBeNull();
-      expect(consoleError).not.toHaveBeenCalled();
+      expect(stderr).not.toHaveBeenCalled();
       expect(sentryMocks.captureException).not.toHaveBeenCalled();
     },
   );
@@ -343,17 +348,27 @@ describe("application failure classification", () => {
     expect(sentryMocks.setTags.mock.calls[0]?.[0]).toHaveProperty("error.code", undefined);
   });
 
+  it("skips the Node reporter on Edge", async () => {
+    vi.stubEnv("NEXT_RUNTIME", "edge");
+    const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    const { onRequestError } = await import("../../instrumentation");
+    await onRequestError(new Error("private"), { method: "GET" }, {});
+    expect(stderr).not.toHaveBeenCalled();
+    expect(sentryMocks.captureException).not.toHaveBeenCalled();
+  });
+
   it("keeps render failure classification in the actual hook log when Sentry is off", async () => {
+    vi.stubEnv("NEXT_RUNTIME", "nodejs");
     vi.stubEnv("NEXT_PUBLIC_APP_ENV", "local");
     vi.stubEnv("NEXT_PUBLIC_SENTRY_DSN", "");
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
     const { onRequestError } = await import("../../instrumentation");
     await onRequestError(
       new AppError("UNAUTHENTICATED", MARKERS),
       { method: "GET" },
       { routeType: "render" },
     );
-    expect(JSON.parse(consoleError.mock.calls[0]?.[0] as string)).toMatchObject({
+    expect(JSON.parse(stderr.mock.calls[0]?.[0] as string)).toMatchObject({
       event: "next.request_error",
       error: { type: "application", code: "UNAUTHENTICATED" },
       failure: { kind: "delivery" },

@@ -11,7 +11,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("safe auth rejection logging", () => {
   it("logs once for the same request state and keeps separate requests", () => {
-    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const info = vi.spyOn(process.stdout, "write").mockReturnValue(true);
     const createState = (): RequestAuthorization => ({
       context: {
         user: { id: "PRIVATE_ID" },
@@ -37,8 +37,27 @@ describe("safe auth rejection logging", () => {
     expect(JSON.stringify(info.mock.calls)).not.toContain("PRIVATE_ID");
     expect(JSON.parse(String(info.mock.calls[1]?.[0]))).toMatchObject({ "http.status_code": 401 });
   });
+  it("drops unexpected metadata even if the caller bypasses TypeScript", () => {
+    const info = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+    logAuthRejection(undefined, "PRIVATE" as never, "PRIVATE" as never, {
+      status: "PRIVATE" as never,
+      requestId: "PRIVATE",
+      route: "PRIVATE",
+    });
+    const output = String(info.mock.calls[0]?.[0]);
+    expect(output).not.toContain("PRIVATE");
+    expect(JSON.parse(output)).toMatchObject({ source: "unknown", outcome: "unknown" });
+  });
+
+  it("preserves the rejection if the output stream fails", () => {
+    vi.spyOn(process.stdout, "write").mockImplementationOnce(() => {
+      throw new Error("unavailable");
+    });
+    expect(() => logCredentialsRejection(new Error())).not.toThrow();
+  });
+
   it("uses a generic credentials reason and suppresses repeated logger delivery", () => {
-    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const info = vi.spyOn(process.stdout, "write").mockReturnValue(true);
     const error = new Error("PRIVATE_EMAIL TOKEN OTP");
     logCredentialsRejection(error);
     logCredentialsRejection(error);
