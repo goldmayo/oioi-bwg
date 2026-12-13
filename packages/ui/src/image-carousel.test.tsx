@@ -38,3 +38,34 @@ it("깨진 이미지의 설명과 탐색을 유지하며 미리보기의 링크 
   fireEvent.click(screen.getByRole("button", { name: "다음 이미지" }));
   expect(screen.getByRole("img").getAttribute("alt")).toBe("안내 2");
 });
+
+it("기존 이미지의 src를 유지하고 파생본에만 srcset과 화면의 sizes를 적용한다", () => {
+  const { rerender } = render(<ImageCarousel items={items} label="소식" eager sizes="500px" />);
+  const image = screen.getByRole("img");
+  expect(image.getAttribute("srcset")).toBeNull();
+  expect(image.getAttribute("sizes")).toBeNull();
+  const variants = [
+    { ...items[0].image, url: "https://assets.example.test/1-w480.webp", width: 480, height: 180 },
+    items[0].image,
+  ];
+  rerender(
+    <ImageCarousel
+      items={[{ ...items[0], image: { ...items[0].image, variants } }, items[1]]}
+      label="소식"
+      eager
+      sizes="500px"
+    />,
+  );
+  expect(image.getAttribute("srcset")).toBe(`${variants[0].url} 480w, ${variants[1].url} 1600w`);
+  expect(image.getAttribute("sizes")).toBe("500px");
+  expect(image.getAttribute("fetchpriority")).toBe("high");
+  expect(screen.getAllByRole("img")).toHaveLength(1);
+  fireEvent.error(image);
+  expect(image.getAttribute("srcset")).toBeNull();
+  expect(image.getAttribute("src")).toBe(items[0].image.url);
+  fireEvent.error(image);
+  expect(screen.getByRole("img").textContent).toContain("불러오지 못했어요");
+  fireEvent.click(screen.getByRole("button", { name: "다음 이미지" }));
+  expect(screen.getByRole("img").getAttribute("fetchpriority")).toBe("auto");
+  expect(screen.getByRole("img").getAttribute("loading")).toBe("lazy");
+});

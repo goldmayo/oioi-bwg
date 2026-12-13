@@ -37,7 +37,8 @@ P09 QA 확정안도 [구현 #372](https://github.com/goldmayo/oioi-bwg/pull/372)
 
 | 작업 | 상태 | 다음 행동 | 완료 조건 | 근거 |
 | --- | --- | --- | --- | --- |
-| 사용자 웹 홈 이미지 캐러셀 CMS | 2026-11-29 8단계 구현·로컬 통합 검증 완료, 단일 PR 검토 대기 | [통합 PR #460](https://github.com/goldmayo/oioi-bwg/pull/460) 검토·병합. 운영 반영은 별도 Promotion 범위 | PR 검토·CI 통과 후 최종 근거에 연결하고 현재 목록에서 제거 | [최초 계획·단일 PR 변경 요청](migration/implementation/HOME-CAROUSEL-CMS-PLAN.md), [Domain §36](migration/DOMAIN_SPECIFICATION.md#36-홈-이미지-캐러셀-2026-11-24). 타입·증분 검증·두 앱 build·격리 PostgreSQL·CMS 브라우저 흐름은 #460 본문 참조. 운영 DB·실제 R2 쓰기·배포 미수행 |
+| 홈 이미지 CMS 운영 이미지 수용 | 구현·DB 준비·Web/Console 배포 완료, 실제 운영 이미지 수용 미확인 | Console 로그인 후 실제 이미지 업로드·저장·공개와 사용자 웹 표시 확인 | 실제 R2 업로드·공개/숨김과 운영 이미지의 화면 확인 근거 | [구현·CI·DB #460](https://github.com/goldmayo/oioi-bwg/pull/460), [배포·receipt·운영 응답 #465](https://github.com/goldmayo/oioi-bwg/pull/465), [최초 계획](migration/implementation/HOME-CAROUSEL-CMS-PLAN.md). 캐러셀 새 파생본은 아래 별도 PR 범위 |
+| 캐러셀 크기별 WebP·반응형 선택 | 2026-12-03 구현·로컬 검증 완료, PR 검토 대기 | [PR #467](https://github.com/goldmayo/oioi-bwg/pull/467) 검토·필수 CI·병합 후 정상 Promotion으로 운영 반영 | 기존 단일 이미지 호환·파생본 생성/선택 검증과 최종 PR 근거 연결 | [Domain v1.11 §36](migration/DOMAIN_SPECIFICATION.md#36-홈-이미지-캐러셀-2026-11-24). 증분 91개 테스트·두 앱 build·격리 PostgreSQL/MFA 브라우저 흐름·6개 화면/DPR 선택 확인. 실제 배너·R2 쓰기·운영 배포 미수행. 새 형식 저장 이후 이전 바이너리 롤백 제약은 PR 본문 참조 |
 
 UUIDv7 전환은 2026-10-26 사용자 요청으로 착수했다. 아래 항목은 운영 READ ONLY 재실측과
 `migration_main@e447c87b12008f3c94df63b70d30ef969df6a6fb`를 기준으로 하며 위의 과거 기준을 대체하지 않는다.

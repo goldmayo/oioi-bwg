@@ -27,13 +27,43 @@ const internalLinkSchema = z
     "서비스 내부 경로를 입력해주세요.",
   );
 
-export const homeCarouselImageSchema = z
+const imageSourceSchema = z
   .object({
     url: httpsUrlSchema.refine((value) => !/[?#]/.test(value)),
     width: z.number().int().min(1).max(16384),
     height: z.number().int().min(1).max(16384),
   })
   .strict();
+
+export const homeCarouselImageSchema = imageSourceSchema
+  .extend({
+    variants: z
+      .array(
+        imageSourceSchema.extend({
+          width: z.number().int().min(1).max(2048),
+          height: z.number().int().min(1).max(2048),
+        }),
+      )
+      .min(1)
+      .max(5)
+      .optional(),
+  })
+  .refine(({ variants, ...image }) => {
+    if (!variants) return true;
+    if (variants.length === 0) return false;
+    const largest = variants[variants.length - 1]!;
+    return (
+      largest.url === image.url &&
+      largest.width === image.width &&
+      largest.height === image.height &&
+      new Set(variants.map(({ url }) => url)).size === variants.length &&
+      variants.every(
+        (variant, index) =>
+          (index === 0 || variant.width > variants[index - 1]!.width) &&
+          Math.abs(variant.height - (image.height * variant.width) / image.width) <= 1,
+      )
+    );
+  }, "파생본은 같은 구도의 너비 오름차순이며 마지막 항목이 기본 이미지여야 합니다.");
 
 /** 공개 projection에는 관리용 이름과 공개 포함 여부를 넣지 않는다. */
 export const homeCarouselSlideSchema = z

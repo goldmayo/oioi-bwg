@@ -17,20 +17,37 @@ export async function assertHomeCarousel(browser, origins, context, sql, artifac
   )
     .png()
     .toBuffer();
-  await context.route(`${assetBase}/**`, (route) =>
-    route.fulfill({ contentType: "image/png", body: png }),
-  );
-  await context.route("**/api/admin/home-carousel/images", (route) =>
+  const widths = [480, 768, 1024, 1536, 1600];
+  const files = new Map();
+  for (const width of widths)
+    files.set(width, await sharp(png).resize({ width }).webp().toBuffer());
+  const deliverImage = (route) =>
     route.fulfill({
+      contentType: "image/webp",
+      body: files.get(Number(/-w(\d+)\.webp$/.exec(route.request().url())?.[1] ?? 1600)),
+    });
+  await context.route(`${assetBase}/**`, deliverImage);
+  let uploads = 0;
+  await context.route("**/api/admin/home-carousel/images", (route) => {
+    const url = `${assetBase}/images/home-carousel/${uuidv7()}.webp`;
+    const image = { url, width: 1600, height: 600 };
+    return route.fulfill({
       status: 201,
       contentType: "application/json",
-      body: JSON.stringify({
-        url: `${assetBase}/images/home-carousel/${uuidv7()}.webp`,
-        width: 1600,
-        height: 600,
-      }),
-    }),
-  );
+      body: JSON.stringify(
+        uploads++ === 0
+          ? {
+              ...image,
+              variants: widths.map((width) => ({
+                url: width === 1600 ? url : url.replace(".webp", `-w${width}.webp`),
+                width,
+                height: (width * 3) / 8,
+              })),
+            }
+          : image,
+      ),
+    });
+  });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => {
@@ -83,13 +100,56 @@ export async function assertHomeCarousel(browser, origins, context, sql, artifac
   );
   await mutation("초안 저장", "draft");
   const publicContext = await browser.newContext({ hasTouch: true, reducedMotion: "reduce" });
-  await publicContext.route(`${assetBase}/**`, (route) =>
-    route.fulfill({ contentType: "image/png", body: png }),
-  );
+  await publicContext.route(`${assetBase}/**`, deliverImage);
   const web = await publicContext.newPage();
   await web.goto(origins.web);
   assert.equal(await web.getByRole("region", { name: "홈 소식", exact: true }).count(), 0);
   await mutation("저장된 초안 공개", "publish");
+  // 새 context마다 실제 브라우저가 sizes/DPR로 선택한 파일만 받는지 검사한다.
+  for (const [width, dpr] of [
+    [390, 1],
+    [390, 2],
+    [390, 3],
+    [768, 1],
+    [1440, 1],
+    [1440, 2],
+  ]) {
+    const responsive = await browser.newContext({
+      viewport: { width, height: 1000 },
+      deviceScaleFactor: dpr,
+    });
+    await responsive.route(`${assetBase}/**`, deliverImage);
+    const probe = await responsive.newPage();
+    const requests = [];
+    probe.on("request", (request) => requests.push(request.url()));
+    await probe.goto(origins.web);
+    const image = probe.getByRole("region", { name: "홈 소식", exact: true }).getByRole("img");
+    await image.evaluate((element) => element.decode());
+    const selected = await image.evaluate((element) => ({
+      current: element.currentSrc,
+      src: element.src,
+      width: element.getBoundingClientRect().width,
+      sizes: element.sizes,
+      srcset: element.srcset,
+    }));
+    assert.equal(selected.srcset.split(", ").length, 5);
+    assert.ok(selected.sizes.includes("calc(100vw - 34px)"));
+    const actualWidth = Number(/-w(\d+)\.webp$/.exec(selected.current)?.[1] ?? 1600);
+    assert.ok(actualWidth >= Math.min(selected.width * dpr, 1600));
+    if (width === 390 && dpr === 1) assert.equal(actualWidth, 480);
+    assert.equal(
+      requests.filter((url) => url.startsWith(`${assetBase}/images/home-carousel/`)).length,
+      1,
+    );
+    assert.equal(
+      requests.some((url) => url.includes("/_next/image")),
+      false,
+    );
+    console.log(
+      `Carousel responsive ${width}px/DPR${dpr}: ${actualWidth}px, ${files.get(actualWidth).length} bytes`,
+    );
+    await responsive.close();
+  }
   await web.reload();
   const carousel = web.getByRole("region", { name: "홈 소식", exact: true });
   await carousel.getByRole("img", { name: "브라우저 검증용 첫째 이미지 안내" }).waitFor();
