@@ -71,7 +71,7 @@ function command(task: Task, fields: Fields): AdminCommand {
       if (upload) actions.push("upload");
       return {
         action,
-        role: action === "createRole" ? role : task.role.role,
+        role: task.action === "updateRole" ? task.role.role : role,
         permission: { HomeCarousel: actions },
       };
     }
