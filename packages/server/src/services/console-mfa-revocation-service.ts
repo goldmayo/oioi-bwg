@@ -9,6 +9,10 @@ import {
   resetAdminMfa,
 } from "../repositories/admin-mfa-repository";
 import { updateAccountAccess } from "../repositories/auth-repository";
+import {
+  findConsoleSessionFacts,
+  revokeTransferredSessions,
+} from "../repositories/console-auth-session-repository";
 
 // 운영 권한/DB 실행 guard는 B3 CLI가 소유한다. 브라우저 reset 경로는 제공하지 않는다.
 export function resetConsoleMfa(accountId: string, expectedVersion: number | null) {
@@ -20,6 +24,7 @@ export function resetConsoleMfa(accountId: string, expectedVersion: number | nul
       ? await resetAdminMfa(tx, accountId, current.mfa.version)
       : await incrementAdminMfaVersion(tx, accountId);
     if (rows.length !== 1) throw new AppError("FORBIDDEN");
+    await revokeTransferredSessions(tx, accountId, "reset");
     return {
       accountId: accountId.toString(),
       previousVersion: expectedVersion,
@@ -51,6 +56,7 @@ export function changeConsoleAccountAccess(
     await updateAccountAccess(tx, accountId, next.role, next.status);
     const [updated] = await incrementAdminMfaVersion(tx, accountId);
     if (!updated) throw new AppError("FORBIDDEN");
+    await revokeTransferredSessions(tx, accountId, "access");
     return {
       accountId: accountId.toString(),
       previousVersion: expected.version,
@@ -59,4 +65,17 @@ export function changeConsoleAccountAccess(
       status: next.status,
     };
   });
+}
+
+// Better Auth가 검증한 세션의 MFA 증명만 대조한다. 역할별 인가는 별도다.
+export async function hasCurrentConsoleMfa(userId: string, sessionId: string) {
+  const facts = await findConsoleSessionFacts(getDatabase(), userId, sessionId);
+  return (
+    facts?.status === "ACTIVE" &&
+    facts.role === "ADMIN" &&
+    facts.enabledAt !== null &&
+    facts.enabled &&
+    facts.verified &&
+    facts.sessionVersion === facts.version
+  );
 }

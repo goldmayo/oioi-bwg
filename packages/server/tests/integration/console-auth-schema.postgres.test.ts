@@ -8,14 +8,20 @@ import { organization, twoFactor } from "better-auth/plugins";
 import { createAccessControl } from "better-auth/plugins/access";
 import { defaultStatements } from "better-auth/plugins/organization/access";
 import { eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/postgres-js";
 import { generateSync } from "otplib";
-import postgres from "postgres";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { generateAdminMfaSecret } from "../../src/auth/admin-mfa-totp";
 import { createEntityId } from "../../src/db/entity-id";
-import { account, consoleAuthSchema as tables } from "../../src/db/schema";
+import { account, adminMfa, consoleAuthSchema as tables } from "../../src/db/schema";
+import { getDatabase } from "../../src/db";
+import { encryptAdminMfaSecret } from "../../src/auth/admin-mfa-crypto";
+import * as sessions from "../../src/repositories/console-auth-session-repository";
+import {
+  hasCurrentConsoleMfa,
+  changeConsoleAccountAccess,
+  resetConsoleMfa,
+} from "../../src/services/console-mfa-revocation-service";
 
 const url = new URL(process.env.DATABASE_URL ?? "http://invalid");
 if (
@@ -25,8 +31,7 @@ if (
   !/^\/oioi_m7_test_[a-z0-9_]+$/.test(url.pathname)
 )
   throw new Error("Refusing non-isolated database");
-const client = postgres(url.toString(), { max: 2 });
-const db = drizzle(client);
+const db = getDatabase();
 const statements = { ...defaultStatements, HomeCarousel: ["read"] } as const;
 const ac = createAccessControl(statements);
 const hashPassword = (value: string) => argon2.hash(value, { type: argon2.argon2id });
@@ -60,9 +65,16 @@ const password = randomBytes(16).toString("hex");
 const secret = generateAdminMfaSecret();
 const member = { userId: id, organizationId, role: "owner" };
 
-beforeAll(async () => {
+beforeEach(async () => {
   const key = (await auth.$context).secretConfig;
   await db.insert(account).values({ id, role: "ADMIN", status: "ACTIVE" });
+  await db.insert(adminMfa).values({
+    accountId: id,
+    version: 3,
+    lastUsedStep: 1,
+    enabledAt: new Date().toISOString(),
+    encryptedSecret: encryptAdminMfaSecret(id, secret, randomBytes(32)),
+  });
   await db
     .insert(tables.user)
     .values({ id, name: "fixture", email, emailVerified: true, twoFactorEnabled: true });
@@ -83,15 +95,14 @@ beforeAll(async () => {
     .values({ id: organizationId, name: "테스트", slug: organizationId });
   await db.insert(tables.member).values(member);
 });
-afterAll(async () => {
-  try {
-    await db.delete(tables.organization).where(eq(tables.organization.id, organizationId));
-    await db.delete(tables.user).where(eq(tables.user.id, id));
-    await db.delete(account).where(eq(account.id, id));
-  } finally {
-    await client.end();
-  }
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await db.delete(tables.organization).where(eq(tables.organization.id, organizationId));
+  await db.delete(tables.user).where(eq(tables.user.id, id));
+  await db.delete(adminMfa).where(eq(adminMfa.accountId, id));
+  await db.delete(account).where(eq(account.id, id));
 });
+afterAll(() => db.$client.end());
 
 function requestHeaders(response: Headers) {
   return new Headers({
@@ -102,7 +113,7 @@ function requestHeaders(response: Headers) {
   });
 }
 
-test("영속 스키마에서 비밀번호·TOTP로 로그인하고 동적 역할로 초대 후 취소한다", async () => {
+async function loginWithTotp() {
   const challenge = await auth.api.signInEmail({ body: { email, password }, returnHeaders: true });
   expect("twoFactorRedirect" in challenge.response && challenge.response.twoFactorRedirect).toBe(
     true,
@@ -113,6 +124,11 @@ test("영속 스키마에서 비밀번호·TOTP로 로그인하고 동적 역할
     returnHeaders: true,
   });
   const headers = requestHeaders(login.headers);
+  return headers;
+}
+
+test("영속 스키마에서 비밀번호·TOTP로 로그인하고 동적 역할로 초대 후 취소한다", async () => {
+  const headers = await loginWithTotp();
   expect((await auth.api.getSession({ headers }))?.user.id).toBe(id);
   const role = "carousel-reader";
   const permission = { HomeCarousel: ["read"] };
@@ -162,4 +178,58 @@ test("기존 계정 연결, 자격증명 소유자와 조직 내 중복·예약 
       .insert(tables.session)
       .values({ userId: id, token: createEntityId(), expiresAt: new Date(), mfaVersion: 0 }),
   ).rejects.toMatchObject({ cause: { constraint_name: "console_auth_session_mfa_version_check" } });
+});
+
+test("MFA 초기화로 실제 로그인 쿠키를 무효화하고 복제한 인증 수단을 제거한다", async () => {
+  const headers = await loginWithTotp();
+  const session = await auth.api.getSession({ headers });
+  const sessionId = session!.session.id;
+  expect(await hasCurrentConsoleMfa(id, sessionId)).toBe(false);
+  // 회수 검증용으로 버전을 고정한다. 로그인 전환과 step 소모는 별도 검증 대상이다.
+  await db.update(tables.session).set({ mfaVersion: 3 }).where(eq(tables.session.id, sessionId));
+  expect(await hasCurrentConsoleMfa(id, sessionId)).toBe(true);
+  await resetConsoleMfa(id, 3);
+  expect(await auth.api.getSession({ headers })).toBeNull();
+  expect(await db.$count(tables.twoFactor, eq(tables.twoFactor.userId, id))).toBe(0);
+  expect(await db.$count(tables.account, eq(tables.account.userId, id))).toBe(0);
+});
+
+test("정지·복귀해도 기존 세션과 뒤늦게 기록된 옛 버전은 사용할 수 없다", async () => {
+  const session = () => ({
+    id: createEntityId(),
+    userId: id,
+    token: createEntityId(),
+    expiresAt: new Date(Date.now() + 60000),
+    mfaVersion: 3,
+  });
+  await db.insert(tables.session).values([session(), session()]);
+  const active = { role: "ADMIN", status: "ACTIVE" } as const;
+  const suspended = { role: "ADMIN", status: "SUSPENDED" } as const;
+  await changeConsoleAccountAccess(id, { ...active, version: 3 }, suspended);
+  expect(await db.$count(tables.session, eq(tables.session.userId, id))).toBe(0);
+  await changeConsoleAccountAccess(id, { ...suspended, version: 4 }, active);
+  const late = session();
+  await db.insert(tables.session).values(late);
+  expect(await hasCurrentConsoleMfa(id, late.id)).toBe(false);
+  const current = await db.query.adminMfa.findFirst({ where: eq(adminMfa.accountId, id) });
+  expect(current).toMatchObject({ version: 5, lastUsedStep: 1 });
+});
+
+test("세션 삭제 뒤 실패하면 MFA 초기화와 기존 세션 삭제를 함께 롤백한다", async () => {
+  const sessionId = createEntityId();
+  await db.insert(tables.session).values({
+    id: sessionId,
+    userId: id,
+    token: createEntityId(),
+    expiresAt: new Date(Date.now() + 60000),
+    mfaVersion: 3,
+  });
+  const revoke = sessions.revokeTransferredSessions;
+  vi.spyOn(sessions, "revokeTransferredSessions").mockImplementationOnce(async (...args) => {
+    await revoke(...args);
+    throw new Error("rollback");
+  });
+  await expect(resetConsoleMfa(id, 3)).rejects.toThrow("rollback");
+  expect(await hasCurrentConsoleMfa(id, sessionId)).toBe(true);
+  expect(await db.$count(tables.account, eq(tables.account.userId, id))).toBe(1);
 });
