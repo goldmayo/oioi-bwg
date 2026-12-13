@@ -66,22 +66,18 @@ beforeAll(async () => {
   await db
     .insert(tables.user)
     .values({ id, name: "fixture", email, emailVerified: true, twoFactorEnabled: true });
-  await db
-    .insert(tables.account)
-    .values({
-      userId: id,
-      accountId: id,
-      providerId: "credential",
-      password: await hashPassword(password),
-    });
-  await db
-    .insert(tables.twoFactor)
-    .values({
-      userId: id,
-      verified: true,
-      secret: await symmetricEncrypt({ key, data: `base32:${secret}` }),
-      backupCodes: await symmetricEncrypt({ key, data: "[]" }),
-    });
+  await db.insert(tables.account).values({
+    userId: id,
+    accountId: id,
+    providerId: "credential",
+    password: await hashPassword(password),
+  });
+  await db.insert(tables.twoFactor).values({
+    userId: id,
+    verified: true,
+    secret: await symmetricEncrypt({ key, data: `base32:${secret}` }),
+    backupCodes: await symmetricEncrypt({ key, data: "[]" }),
+  });
   await db
     .insert(tables.organization)
     .values({ id: organizationId, name: "테스트", slug: organizationId });
@@ -143,14 +139,12 @@ test("기존 계정 연결, 자격증명 소유자와 조직 내 중복·예약 
       .values({ id: createEntityId(), name: "missing", email: "missing@example.invalid" }),
   ).rejects.toMatchObject({ cause: { code: "23503" } });
   await expect(
-    db
-      .insert(tables.account)
-      .values({
-        userId: id,
-        providerId: "credential",
-        accountId: createEntityId(),
-        password: "invalid",
-      }),
+    db.insert(tables.account).values({
+      userId: id,
+      providerId: "credential",
+      accountId: createEntityId(),
+      password: "invalid",
+    }),
   ).rejects.toMatchObject({ cause: { constraint_name: "console_auth_credential_owner_check" } });
   await expect(db.insert(tables.member).values(member)).rejects.toMatchObject({
     cause: { code: "23505" },
