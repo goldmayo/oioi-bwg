@@ -38,7 +38,7 @@ export function getConsoleRuntimeConfig(env: ConsoleEnvironment = process.env) {
   return { origin, secret };
 }
 
-/** 전환 전 캐러셀 API의 로컬 검증 전용. 잘못된 설정으로 기존 관리자 세션을 허용하지 않는다. */
+/** 전환 전 캐러셀과 관리자 계정의 로컬 검증 전용. 잘못된 설정으로 기존 관리자 세션을 허용하지 않는다. */
 export function getLocalConsoleSessionConfig(env: ConsoleEnvironment = process.env) {
   const organizationId = env.CONSOLE_LOCAL_BETTER_AUTH_ORGANIZATION_ID;
   const secret = env.CONSOLE_LOCAL_BETTER_AUTH_SECRET;
