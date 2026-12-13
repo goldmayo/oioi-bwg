@@ -127,6 +127,13 @@
       "when": 1797139627508,
       "tag": "0017_console_auth_transfer",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797202595000,
+      "tag": "0018_console_admin_access",
+      "breakpoints": true
     }
   ]
 }
