@@ -12,7 +12,7 @@ export const runtime = "nodejs";
 export async function POST(request: Request) {
   let authorization: RequestAuthorization | undefined;
   try {
-    authorization = await authorizeCarouselMutation(request);
+    authorization = await authorizeCarouselMutation(request, "upload");
     const file = await readCarouselImage(request);
     return jsonResponse(
       homeCarouselImageSchema,
