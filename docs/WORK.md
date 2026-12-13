@@ -33,11 +33,17 @@ P09 QA 확정안도 [구현 #372](https://github.com/goldmayo/oioi-bwg/pull/372)
 사용자 승인으로 운영 agent poll을 4분→10초로 변경했다. 정상 배포·실측·수용을 완료한
 [Promotion #431](https://github.com/goldmayo/oioi-bwg/pull/431)이 최종 근거이며 해당 대기 항목은 제거했다.
 
+2026-12-02 홈 이미지 캐러셀 CMS의 8단계 구현 [#460](https://github.com/goldmayo/oioi-bwg/pull/460)을
+`fef5d7c4c67d369bf458b32c147102f05f640522`로 main에 병합하고,
+[Promotion #465](https://github.com/goldmayo/oioi-bwg/pull/465)로 Web·Console 운영 배포를 완료했다.
+운영 DB 0015는 보호 백업·복원 검증 후 적용했고, 검증된 두 digest와 실행 이미지 일치·배포 receipt
+exit 0·두 앱 health/readiness 200을 확인했다. 구현·배포 작업은 완료했으며 실제 이미지 수용만 아래에 유지한다.
+
 ## 진행할 작업과 보류
 
 | 작업 | 상태 | 다음 행동 | 완료 조건 | 근거 |
 | --- | --- | --- | --- | --- |
-| 사용자 웹 홈 이미지 캐러셀 CMS | 2026-11-29 8단계 구현·로컬 통합 검증 완료, 단일 PR 검토 대기 | [통합 PR #460](https://github.com/goldmayo/oioi-bwg/pull/460) 검토·병합. 운영 반영은 별도 Promotion 범위 | PR 검토·CI 통과 후 최종 근거에 연결하고 현재 목록에서 제거 | [최초 계획·단일 PR 변경 요청](migration/implementation/HOME-CAROUSEL-CMS-PLAN.md), [Domain §36](migration/DOMAIN_SPECIFICATION.md#36-홈-이미지-캐러셀-2026-11-24). 타입·증분 검증·두 앱 build·격리 PostgreSQL·CMS 브라우저 흐름은 #460 본문 참조. 운영 DB·실제 R2 쓰기·배포 미수행 |
+| 홈 이미지 CMS 운영 이미지 수용 | 구현·DB 준비·Web/Console 배포 완료, 실제 운영 이미지 수용 미확인 | Console 로그인 후 실제 이미지 업로드·저장·공개와 사용자 웹 표시 확인 | 실제 R2 업로드·공개/숨김과 운영 이미지의 화면 확인 근거 | [구현·CI·DB #460](https://github.com/goldmayo/oioi-bwg/pull/460), [배포·receipt·운영 응답 #465](https://github.com/goldmayo/oioi-bwg/pull/465), [계획](migration/implementation/HOME-CAROUSEL-CMS-PLAN.md), [Domain §36](migration/DOMAIN_SPECIFICATION.md#36-홈-이미지-캐러셀-2026-11-24). Console 로그인 200·CMS 비로그인 307·관리 API 401 확인. 운영 콘텐츠·R2 object 임의 생성 없음 |
 
 UUIDv7 전환은 2026-10-26 사용자 요청으로 착수했다. 아래 항목은 운영 READ ONLY 재실측과
 `migration_main@e447c87b12008f3c94df63b70d30ef969df6a6fb`를 기준으로 하며 위의 과거 기준을 대체하지 않는다.
