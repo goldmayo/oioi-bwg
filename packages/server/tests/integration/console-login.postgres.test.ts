@@ -37,11 +37,6 @@ const db = getDatabase();
 const password = randomBytes(16).toString("hex");
 const hash = consolePassword.hash(password);
 const denied = { code: "UNAUTHENTICATED" };
-const internal = {
-  code: "INTERNAL_SERVER_ERROR",
-  message: "INTERNAL_SERVER_ERROR",
-  details: undefined,
-};
 afterAll(() => db.$client.end());
 afterEach(() => vi.restoreAllMocks());
 
@@ -113,7 +108,7 @@ test("챌린지 저장 후 오류가 나면 인증 데이터 전체를 되돌리
     await save(...args);
     throw new Error("private proof");
   });
-  await expect(start()).rejects.toMatchObject(internal);
+  await expect(start()).rejects.toThrow(/^CONSOLE_LOGIN_FAILED$/);
   expect(await count()).toBe(0);
   expect(await db.$count(tables.verification)).toBe(before);
 });
@@ -165,7 +160,7 @@ test("세션 기록 직후 실패하면 step과 챌린지가 복원되고 같은
     await bind(...args);
     throw new Error("rollback");
   });
-  await expect(finish(challenge)).rejects.toMatchObject(internal);
+  await expect(finish(challenge)).rejects.toThrow(/^CONSOLE_LOGIN_FAILED$/);
   expect(await count()).toBe(0);
   expect((await mfa())?.lastUsedStep).toBe(1);
   await finish(challenge);

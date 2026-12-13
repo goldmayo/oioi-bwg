@@ -32,7 +32,7 @@ function deny(): never {
 // DB·인증 라이브러리 오류에 담긴 SQL 인자나 쿠키를 호출자에게 내보내지 않는다.
 function loginFailure(error: unknown): never {
   if (error instanceof AppError && error.code === "UNAUTHENTICATED") deny();
-  throw new AppError("INTERNAL_SERVER_ERROR");
+  throw new Error("CONSOLE_LOGIN_FAILED");
 }
 
 function identifier(challenge: string) {
