@@ -22,7 +22,7 @@ revision: 3
 [Domain AUTH·§18·19](../../DOMAIN_SPECIFICATION.md), [Form/State](../../oioi-bwg-architecture-clean-v1/08-form-state-architecture.md),
 [표현 기준](../../../PHILOSOPHY.md)을 상위 기준으로 따른다.
 
-**역할 위임 계약은 Domain §4.5와 Auth §30.1에 반영했다.** 현재 운영 전환 전에는 단일 ADMIN과
+**역할 위임 계약은 Domain §4.5와 Auth §30.1에 반영했다.** 전환 전에는 단일 ADMIN과
 `manage all`, 비밀번호+TOTP, ACTIVE·MFA version 재검사를 사용한다. 공개 Web에는 로그인 기능이 없다.
 P12 구현 전에 영향을 받는 Domain/Auth 계약을 같은 변경 단위에서 먼저 개정해야 한다.
 
@@ -130,7 +130,7 @@ Next.js의 요청·쿠키·응답 처리는 앱에 둔다. NestJS나 Fastify로 
 1. Console 서버 오류와 인증 거절에 Pino를 적용한다. 기존 필드 허용 목록을 먼저 적용하고
    [redact](https://github.com/pinojs/pino/blob/main/docs/redaction.md)로 민감 필드를 제거한다.
    JSON 한 줄, 오류 stderr·인증 거절 stdout, Sentry와의 독립성, 요청별 중복 억제를 유지한다.
-2. Domain/Auth에 두 역할과 원문 열람 정책을 반영한다. Better Auth 전환 전 기존 계정 식별자,
+2. Domain/Auth에 역할과 원문 열람 정책을 반영한다. 역할 관리 순서는 §8에서 구체화했다. Better Auth 전환 전 기존 계정 식별자,
    비밀번호·MFA 검증, 초대 외 가입 차단, 회수 후 세션 무효화를 검증한다. 업무 인가는 CASL이 맡는다.
 3. PostgreSQL에 업무 감사 이력을 추가한다. 승인·공개·권한 변경과 성공 이력은 같은 Drizzle
    트랜잭션으로 저장한다. 인증 실패와 거부는 업무 롤백과 분리한다. §5의 보존 목적을 구분한다.
