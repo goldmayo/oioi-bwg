@@ -231,9 +231,9 @@ test("역할 및 초대 감사 실패를 롤백하고 취소된 등록을 차단
     throw new Error("mail failed");
   });
   expect(failed).toMatchObject({ delivery: "failed" });
-  if (!("targetId" in failed)) throw new Error("missing invitation");
+  if (!("targetId" in failed) || !failed.targetId) throw new Error("missing invitation");
   const result = await run({ action: "resend", invitationId: failed.targetId });
-  if (!("targetId" in result)) throw new Error("missing invitation");
+  if (!("targetId" in result) || !result.targetId) throw new Error("missing invitation");
   await run({ action: "resend", invitationId: failed.targetId });
   await expect(beginAdminEnrollment(config, deliveries[0]!)).rejects.toMatchObject(denied);
   const token = deliveries[1]!;
