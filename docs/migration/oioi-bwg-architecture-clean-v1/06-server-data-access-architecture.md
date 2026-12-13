@@ -193,8 +193,29 @@ P12 서버 검증 단계다. `0018_console_admin_access` 적용 후 런타임 �
 - 조직 행을 먼저 잠그고 현재 슈퍼의 세션·MFA와 최초 등록을 재확인한다. 동적 역할·초대 변경은
   Better Auth에 같은 트랜잭션을 전달한다. 멤버나 유효 초대가 있는 역할은 삭제할 수 없다.
   멤버십 회수 시 세션도 삭제한다. 같은 조직에 등록·이전한 일반 계정만 다시 배정한다.
-- 공개 HTTP·가입 화면·운영자 실행 진입점은 아직 연결하지 않는다. 배포 전 수신 URL과 메일 발송,
-  요청 Origin·입력 제한·재인증, 실제 접근 복구 및 기존 관리 경로 전환을 별도로 검증한다.
+- 2026-12-14 로컬 검증 경로를 추가했다. 실메일 발송·복구와 기존 관리 경로의 운영 전환은 보류한다.
+  [로컬 세션 설정](04-auth-authz-architecture.md#411-p12-캐러셀-api의-로컬-세션-검증-2026-12-13)을 먼저 적용한다.
+
+**로컬 최초 등록 절차**
+
+1. 운영자 소유의 일반 파일 3개를 권한 `0600`으로 준비한다. 설정 JSON은 `scope`가 `local-compose`,
+   `operatorUid`가 실행자의 숫자 UID, `databaseUrl`이 로컬 Compose의 `oioi_app` 접속 URL,
+   `serverStartedAt`이 해당 DB의 `select extract(epoch from pg_postmaster_start_time())::text` 결과인 객체다.
+   사유 파일은 1~200자다. 키 JSON에는 Console과 동일한 `CONSOLE_ORIGIN`,
+   `CONSOLE_LOCAL_BETTER_AUTH_ORGANIZATION_ID`, `CONSOLE_LOCAL_BETTER_AUTH_SECRET`,
+   `CONSOLE_MFA_ENCRYPTION_KEY`만 둔다. 대상 조직은 서버에서 정한 UUID를 사용한다.
+2. 저장소 루트에서 실행한다. 실제 터미널에 수신할 신규 주소를 두 번 입력하고 기존 관리자의 이메일·비밀번호·TOTP로 승인한다.
+
+   ```bash
+   mkdir -m 700 .local/first-super
+   pnpm console:first-super --local-compose --apply --config .local/operator.json \
+     --reason-file .local/reason.txt --keys .local/keys.json --link-file .local/first-super/link.txt
+   ```
+
+3. 새 파일에만 기록한 링크를 해당 로컬 브라우저에서 열고 등록한다. 재발급 시 다른 파일명을 사용한다.
+   일반 초대·재발급은 Console 서버의 `CONSOLE_LOCAL_INVITATION_DIR`에 별도 파일로 기록한다.
+   실행자 소유의 비공개 디렉터리 절대 경로(권한 `0700`)가 필요하다. 메일은 전송하지 않는다.
+   링크 파일은 권한 `0600`으로 생성한다. 사용 후 폐기하고 로그·화면 캡처·공유 폴더에 남기지 않는다.
 
 # 3. Repository는 둔다
 
