@@ -424,6 +424,15 @@ describe.sequential("M7 content, authorization, and persistence PostgreSQL regre
       "cheer_guide_publication",
       "account",
       "admin_mfa",
+      "console_auth_user",
+      "console_auth_account",
+      "console_auth_session",
+      "console_auth_verification",
+      "console_auth_two_factor",
+      "console_auth_organization",
+      "console_auth_member",
+      "console_auth_invitation",
+      "console_auth_organization_role",
       "profile",
       "password_credential",
       "email_verification_challenge",
@@ -498,7 +507,7 @@ describe.sequential("M7 content, authorization, and persistence PostgreSQL regre
     });
   });
 
-  test("applies tracked migrations 0000 through 0015 with exact hashes", async () => {
+  test("applies tracked migrations 0000 through 0016 with exact hashes", async () => {
     const journal = JSON.parse(readFileSync("drizzle/meta/_journal.json", "utf8")) as {
       entries: { tag: string }[];
     };
@@ -523,6 +532,7 @@ describe.sequential("M7 content, authorization, and persistence PostgreSQL regre
       "0013_operator_sessions",
       "0014_cheer_guide_working_snapshot",
       "0015_home_carousel",
+      "0016_console_auth",
     ]);
     expect(rows.map(({ hash }) => hash)).toEqual(
       journal.entries.map(({ tag }) =>
