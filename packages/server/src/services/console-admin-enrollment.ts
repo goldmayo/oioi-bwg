@@ -63,7 +63,12 @@ export async function deliverGrant(config: AdminConfig, id: string, deliver: Del
   if (!proof) deny();
   const mac = signature(config, [id, proof.value, proof.expiresAt.toISOString()]);
   const { email } = requestSignupOtpSchema.parse(JSON.parse(proof.value));
-  await deliver(email, id + "." + mac);
+  try {
+    await deliver(email, id + "." + mac);
+    return "submitted" as const;
+  } catch {
+    return "failed" as const;
+  }
 }
 
 async function checkOperator(tx: Transaction, grant: repo.Grant) {
@@ -111,7 +116,7 @@ export async function issueFirstSuper(
       return repo.saveGrant(tx, grant, new Date(Date.now() + 86400000));
     })
     .catch(adminFailure);
-  await deliverGrant(config, id, deliver).catch(adminFailure);
+  return deliverGrant(config, id, deliver).catch(adminFailure);
 }
 
 async function readGrant(config: AdminConfig, token: string) {

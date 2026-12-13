@@ -11,7 +11,7 @@ export const delegatedCarouselActions = [
   "upload",
 ] as const satisfies readonly AppAction[];
 
-export const delegatedPermissions = z.strictObject({
+const delegatedPermissions = z.strictObject({
   HomeCarousel: z
     .array(z.enum(delegatedCarouselActions))
     .refine((actions) => actions.includes("read")),
