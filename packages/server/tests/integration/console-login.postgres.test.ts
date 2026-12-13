@@ -215,6 +215,16 @@ test("챌린지를 다시 발급해도 실패 횟수와 계정 잠금이 남는�
   expect(await count()).toBe(0);
 });
 
+test("고정 슈퍼 멤버십은 별도 동적 역할 없이 인증하고 기본 owner는 거부한다", async () => {
+  const { id, start, finish, count } = await fixture();
+  const own = eq(tables.member.userId, id);
+  await db.update(tables.member).set({ role: "owner" }).where(own);
+  await expect(start()).rejects.toMatchObject(denied);
+  await db.update(tables.member).set({ role: "super_admin" }).where(own);
+  await finish(await start());
+  expect(await count()).toBe(1);
+});
+
 test("정지 후 복귀하거나 멤버십이 사라지면 진행 중이던 로그인은 거부한다", async () => {
   const { id, start, finish, count } = await fixture();
   const challenge = await start();

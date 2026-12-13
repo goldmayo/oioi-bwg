@@ -41,7 +41,6 @@ export async function readLoginFacts(
       factor: twoFactor.secret,
       memberId: member.id,
       organizationId: member.organizationId,
-      roleId: role.id,
       role: member.role,
     })
     .from(account)
@@ -51,10 +50,6 @@ export async function readLoginFacts(
     .innerJoin(login, and(eq(login.userId, user.id), eq(login.providerId, "credential")))
     .innerJoin(twoFactor, eq(twoFactor.userId, user.id))
     .innerJoin(member, and(eq(member.userId, user.id), eq(member.organizationId, organizationId)))
-    .innerJoin(
-      role,
-      and(eq(role.organizationId, member.organizationId), eq(role.role, member.role)),
-    )
     .where(
       and(
         "email" in by ? eq(user.email, by.email) : eq(user.id, by.id),
@@ -70,7 +65,15 @@ export async function readLoginFacts(
       ),
     );
   const [facts] = await (lock ? query.for("share") : query);
-  return facts;
+  if (!facts) return;
+  // 고정 멤버십은 인증만 허용한다. 슈퍼 권한은 관리 서비스가 최초 등록 기록까지 대조한다.
+  if (facts.role === "super_admin") return { ...facts, roleId: null };
+  const assigned = db
+    .select({ id: role.id })
+    .from(role)
+    .where(and(eq(role.organizationId, organizationId), eq(role.role, facts.role)));
+  const [dynamic] = await (lock ? assigned.for("share") : assigned);
+  return dynamic ? { ...facts, roleId: dynamic.id } : undefined;
 }
 
 export async function saveLoginProof(
