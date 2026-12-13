@@ -292,6 +292,23 @@ export const consoleAuthSchema = {
   invitation: consoleAuthInvitation,
 };
 
+// 이전이 완료된 시점의 기록이다. 이후 계정·조직 변경에 따라 수정하거나 연쇄 삭제하지 않는다.
+export const consoleAuthTransfer = pgTable("console_auth_transfer", {
+  accountId: uuid("account_id").primaryKey(),
+  operatorId: uuid("operator_id").notNull(),
+  requestId: uuid("request_id").notNull(),
+  organizationId: uuid("organization_id").notNull(),
+  roleId: uuid("role_id").notNull(),
+  role: text().notNull(),
+  mfaVersion: integer("mfa_version").notNull(),
+  emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true, mode: "string" }).notNull(),
+  passwordChangedAt: timestamp("password_changed_at", {
+    withTimezone: true,
+    mode: "string",
+  }).notNull(),
+  createdAt: authCreatedAt(),
+});
+
 export const profile = pgTable(
   "profile",
   {
