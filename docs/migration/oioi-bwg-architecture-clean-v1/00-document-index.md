@@ -1,10 +1,10 @@
 ---
 title: "Architecture Document Index"
 document_id: "00"
-version: "1.74"
+version: "1.75"
 status: "active"
 authority: "index"
-updated_at: "2026-12-12"
+updated_at: "2026-12-13"
 tags:
   - "architecture"
   - "documentation"
@@ -55,7 +55,7 @@ migration / implementation plan
 | 01 | Architecture Constitution | 2.24 | active | 전체 시스템 헌법 |
 | 02 | Frontend Architecture | 1.13 | active | FSD, UI/model/lib, Query, 변경 경계와 Shell 조합 원칙 |
 | 03 | API / Error Architecture | 1.6 | active | HTTP / AppError / ApiError / error mapping |
-| 04 | Auth / Authz Architecture | 1.12 | active | Auth.js, RequestContext, CASL, Console MFA 회수, P08 내부 결과·로컬 operator 연결 인증 |
+| 04 | Auth / Authz Architecture | 1.13 | active | Auth.js, RequestContext, CASL, Console MFA 회수, P08 내부 결과·로컬 operator 연결 인증, P12 역할 위임 |
 | 05 | Contract / Validation Architecture | 1.7 | active | Zod contract / DTO / boundary validation |
 | 06 | Server / Data Access Architecture | 1.2 | active | Service, Repository, Drizzle, transaction |
 | 07 | Rendering / Query / Cache Architecture | 1.2 | active | RSC / Query / hydration / cache / retry 전략 |
