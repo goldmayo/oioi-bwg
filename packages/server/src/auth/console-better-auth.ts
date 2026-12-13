@@ -1,6 +1,7 @@
 import "server-only";
 
 import { betterAuth } from "better-auth";
+import { createCookieGetter } from "better-auth/cookies";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { isAPIError } from "better-auth/api";
 import { twoFactor } from "better-auth/plugins";
@@ -18,6 +19,11 @@ export type ConsoleLoginConfig = {
   mfaKey: Uint8Array;
 };
 export const challengeSeconds = 600;
+
+export function consoleCookieNames(baseURL: string) {
+  const cookie = createCookieGetter({ baseURL, advanced: { cookiePrefix: "oioi-console" } });
+  return { challenge: cookie("two_factor").name, session: cookie("session_token").name };
+}
 
 // HTTP handler를 노출하지 않는다. 기존 세션·신뢰 기기·임의 요청 헤더는 전달하지 않는다.
 function forTransaction(tx: Transaction, config: ConsoleLoginConfig, expectedHash?: string | null) {

@@ -11,6 +11,8 @@ import {
   type ConsoleLoginConfig,
 } from "../auth/console-better-auth";
 import { getDatabase, type Transaction } from "../db";
+import { createConsoleSessionReader } from "../auth/console-session-reader";
+import { deleteConsoleSession } from "../repositories/console-role-repository";
 import { AppError } from "../errors/app-error";
 import {
   lockConsoleAuthenticationFacts,
@@ -24,6 +26,8 @@ import {
   saveLoginProof,
 } from "../repositories/console-login-repository";
 
+export { consoleCookieNames } from "../auth/console-better-auth";
+
 type Facts = NonNullable<Awaited<ReturnType<typeof readLoginFacts>>>;
 function deny(): never {
   throw new AppError("UNAUTHENTICATED");
@@ -33,6 +37,11 @@ function deny(): never {
 function loginFailure(error: unknown): never {
   if (error instanceof AppError && error.code === "UNAUTHENTICATED") deny();
   throw new Error("CONSOLE_LOGIN_FAILED");
+}
+
+export async function logoutConsoleAdmin(config: ConsoleLoginConfig, cookie: string | null) {
+  const identity = await createConsoleSessionReader(config)(cookie).catch(loginFailure);
+  if (identity) await deleteConsoleSession(getDatabase(), identity).catch(loginFailure);
 }
 
 function identifier(challenge: string) {

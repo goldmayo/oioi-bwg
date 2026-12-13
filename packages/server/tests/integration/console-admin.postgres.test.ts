@@ -3,7 +3,11 @@ import { eq } from "drizzle-orm";
 import { generateSync } from "otplib";
 import { afterAll, afterEach, expect, test, vi } from "vitest";
 import { manageConsoleAdmins } from "../../src/services/console-admin-management";
-import { beginConsoleLogin, completeConsoleLogin } from "../../src/services/console-login-service";
+import {
+  beginConsoleLogin,
+  completeConsoleLogin,
+  logoutConsoleAdmin,
+} from "../../src/services/console-login-service";
 import { encryptAdminMfaSecret } from "../../src/auth/admin-mfa-crypto";
 import { generateAdminMfaSecret } from "../../src/auth/admin-mfa-totp";
 import { consolePassword } from "../../src/auth/console-credential-migration";
@@ -143,7 +147,7 @@ async function management() {
   };
   const run = (cmd: Parameters<typeof manageConsoleAdmins>[2], session = cookie, send = deliver) =>
     manageConsoleAdmins(config, session, cmd, send);
-  return { config, accountId, run, login, deliveries };
+  return { config, accountId, run, login, deliveries, cookie };
 }
 const role = "editor";
 const create = {
@@ -179,10 +183,21 @@ test("슈퍼 인증 후 초대 수락, 역할 변경, 배정, 회수와 삭제�
   await run({ action: "assign", userId, role: "admin" });
   const list = await run({ action: "list" });
   expect(list).toMatchObject({
-    members: expect.arrayContaining([{ userId, role: "admin" }]),
+    members: expect.arrayContaining([
+      expect.objectContaining({ userId, role: "admin", email: expect.stringContaining("***") }),
+    ]),
     invitations: [],
   });
   expect(JSON.stringify(list)).not.toContain(email);
+});
+
+test("최근 MFA 시간이 지나면 조회만 허용하고 로그아웃 후에는 같은 쿠키로도 조회할 수 없다", async () => {
+  const { config, run, cookie } = await management();
+  vi.setSystemTime(Date.now() + 16 * 60 * 1000);
+  await expect(run(create)).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
+  await expect(run({ action: "list" })).resolves.toMatchObject({ roles: [] });
+  await logoutConsoleAdmin(config, cookie);
+  await expect(run({ action: "list" })).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
 });
 
 test("초대자의 MFA가 회수되면 남은 초대와 기존 관리 세션을 모두 거절한다", async () => {
@@ -216,9 +231,10 @@ test("역할 및 초대 감사 실패를 롤백하고 취소된 등록을 차단
     throw new Error("mail failed");
   });
   expect(failed).toMatchObject({ delivery: "failed" });
-  const result = await run({ ...invite, resend: true });
+  if (!("targetId" in failed)) throw new Error("missing invitation");
+  const result = await run({ action: "resend", invitationId: failed.targetId });
   if (!("targetId" in result)) throw new Error("missing invitation");
-  await run({ ...invite, resend: true });
+  await run({ action: "resend", invitationId: failed.targetId });
   await expect(beginAdminEnrollment(config, deliveries[0]!)).rejects.toMatchObject(denied);
   const token = deliveries[1]!;
   const enrollment = await beginAdminEnrollment(config, token);

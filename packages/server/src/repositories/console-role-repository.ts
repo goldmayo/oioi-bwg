@@ -1,7 +1,7 @@
 import "server-only";
 
-import { and, eq, gt, sql } from "drizzle-orm";
-import type { Transaction } from "../db";
+import { and, eq, gt, isNotNull, or, sql } from "drizzle-orm";
+import type { DbExecutor, Transaction } from "../db";
 import {
   consoleAuthSchema as auth,
   consoleAdminRegistration,
@@ -17,7 +17,7 @@ export async function currentSession(
   version: number,
 ) {
   const [row] = await tx
-    .select({ id: session.id })
+    .select({ id: session.id, createdAt: session.createdAt })
     .from(session)
     .where(
       and(
@@ -104,6 +104,11 @@ export async function restoreMember(
   return true;
 }
 
+// 원문을 애플리케이션이나 브라우저로 전달하지 않는다. 짧은 주소도 전체 로컬 부분을 숨긴다.
+function maskedEmail(email: typeof auth.user.email | typeof invitation.email) {
+  return sql<string>`case when strpos(${email}, '@') > 3 then left(${email},2) else '' end || '***@' || left(split_part(${email},'@',2),1) || '***'`;
+}
+
 export async function managementOverview(tx: Transaction, organizationId: string) {
   const roles = await tx
     .select({
@@ -113,12 +118,40 @@ export async function managementOverview(tx: Transaction, organizationId: string
     })
     .from(organizationRole)
     .where(eq(organizationRole.organizationId, organizationId));
+  const { user } = auth;
   const members = await tx
-    .select({ userId: member.userId, role: member.role })
-    .from(member)
-    .where(eq(member.organizationId, organizationId));
+    .select({ userId: user.id, email: maskedEmail(user.email), role: member.role })
+    .from(user)
+    .leftJoin(member, and(eq(member.userId, user.id), eq(member.organizationId, organizationId)))
+    .leftJoin(
+      consoleAdminRegistration,
+      and(
+        eq(consoleAdminRegistration.accountId, user.id),
+        eq(consoleAdminRegistration.organizationId, organizationId),
+      ),
+    )
+    .leftJoin(
+      consoleAuthTransfer,
+      and(
+        eq(consoleAuthTransfer.accountId, user.id),
+        eq(consoleAuthTransfer.organizationId, organizationId),
+      ),
+    )
+    .where(
+      or(
+        isNotNull(member.id),
+        isNotNull(consoleAdminRegistration.accountId),
+        isNotNull(consoleAuthTransfer.accountId),
+      ),
+    )
+    .orderBy(user.id);
   const invitations = await tx
-    .select({ id: invitation.id, role: invitation.role, expiresAt: invitation.expiresAt })
+    .select({
+      id: invitation.id,
+      email: maskedEmail(invitation.email),
+      role: invitation.role,
+      expiresAt: invitation.expiresAt,
+    })
     .from(invitation)
     .where(
       and(
@@ -128,4 +161,19 @@ export async function managementOverview(tx: Transaction, organizationId: string
       ),
     );
   return { roles, members, invitations };
+}
+
+export async function deleteConsoleSession(
+  tx: DbExecutor,
+  identity: { id: string; token: string; userId: string },
+) {
+  await tx
+    .delete(session)
+    .where(
+      and(
+        eq(session.id, identity.id),
+        eq(session.token, identity.token),
+        eq(session.userId, identity.userId),
+      ),
+    );
 }

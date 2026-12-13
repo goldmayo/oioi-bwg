@@ -1,12 +1,7 @@
 import "server-only";
 
-import { entityIdSchema } from "@oioi-bwg/contracts/entity-id";
-import { requestSignupOtpSchema } from "@oioi-bwg/contracts/signup";
+import { adminCommandSchema, delegatedPermissions } from "@oioi-bwg/contracts/console-admin";
 import { z } from "zod";
-import {
-  buildDelegatedConsoleAbility,
-  type delegatedCarouselActions,
-} from "../auth/console-ability";
 import { administrationApi } from "../auth/console-admin-auth";
 import { getDatabase } from "../db";
 import { AppError } from "../errors/app-error";
@@ -26,29 +21,9 @@ import {
   type DeliverInvitation,
 } from "./console-admin-enrollment";
 
-const role = z
-  .string()
-  .trim()
-  .toLowerCase()
-  .regex(/^[a-z][a-z0-9_-]{0,62}$/)
-  .refine((name) => !["owner", "super_admin", "constructor", "prototype"].includes(name));
-const delegatedPermissions = z.custom<{
-  HomeCarousel: (typeof delegatedCarouselActions)[number][];
-}>((value) => buildDelegatedConsoleAbility(value).rules.length > 0);
 const commandSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("list") }),
-  z.strictObject({ action: z.literal("createRole"), role, permission: delegatedPermissions }),
-  z.strictObject({ action: z.literal("updateRole"), role, permission: delegatedPermissions }),
-  z.strictObject({ action: z.literal("deleteRole"), role }),
-  z.strictObject({
-    action: z.literal("invite"),
-    role,
-    email: requestSignupOtpSchema.shape.email.toLowerCase(),
-    resend: z.boolean().optional(),
-  }),
-  z.strictObject({ action: z.literal("cancel"), invitationId: entityIdSchema }),
-  z.strictObject({ action: z.literal("assign"), userId: entityIdSchema, role }),
-  z.strictObject({ action: z.literal("revoke"), userId: entityIdSchema }),
+  ...adminCommandSchema.options,
 ]);
 
 export async function manageConsoleAdmins(
@@ -76,13 +51,32 @@ export async function manageConsoleAdmins(
       const actorId = identity.user.id;
       if (!(await admins.lockOrganization(tx, organizationId))) deny();
       const actor = await admins.readSuper(tx, organizationId, actorId);
-      if (
-        !actor ||
-        !(await roles.currentSession(tx, organizationId, identity.session, actor.version))
-      )
-        deny();
-      const action = cmd.action;
-      if (action === "list") return roles.managementOverview(tx, organizationId);
+      if (!actor) deny();
+      const session = await roles.currentSession(
+        tx,
+        organizationId,
+        identity.session,
+        actor.version,
+      );
+      if (!session) deny();
+      if (cmd.action === "list") {
+        const result = await roles.managementOverview(tx, organizationId);
+        return {
+          members: result.members,
+          invitations: result.invitations.map((row) => ({
+            ...row,
+            expiresAt: row.expiresAt.toISOString(),
+          })),
+          roles: result.roles.map(({ id, role, permission }) => ({
+            id,
+            role,
+            actions: delegatedPermissions.parse(JSON.parse(permission)).HomeCarousel,
+          })),
+        };
+      }
+      if (Date.now() - session.createdAt.getTime() > 15 * 60 * 1000)
+        throw new AppError("UNAUTHENTICATED");
+      const action = cmd.action === "resend" ? "invite" : cmd.action;
       const { targetId, name, grantId } = await execute(
         { api, tx, organizationId, headers, actorId, version: actor.version },
         cmd,
@@ -119,7 +113,7 @@ type Mutation = Exclude<z.output<typeof commandSchema>, { action: "list" }>;
 type Change = { targetId: string; name: string; grantId?: string };
 
 async function execute(scope: Scope, cmd: Mutation): Promise<Change> {
-  const { api, tx, organizationId, headers, actorId, version } = scope;
+  const { api, tx, organizationId, headers, actorId } = scope;
   if (cmd.action === "cancel") {
     const invite = await roles.pendingInvite(tx, organizationId, cmd.invitationId);
     if (!invite?.role || invite.inviterId !== actorId) deny();
@@ -128,6 +122,16 @@ async function execute(scope: Scope, cmd: Mutation): Promise<Change> {
     return { targetId: invite.id, name: invite.role };
   }
   if (cmd.action === "revoke") return changeMember(scope, cmd);
+  if (cmd.action === "resend") {
+    const existing = await roles.pendingInvite(tx, organizationId, cmd.invitationId);
+    if (
+      !existing?.role ||
+      existing.inviterId !== actorId ||
+      existing.expiresAt.getTime() <= Date.now()
+    )
+      deny();
+    return invite(scope, existing.email, existing.role, existing.id);
+  }
   const name = cmd.role;
   if (cmd.action === "createRole") {
     const created = await api.createOrgRole({
@@ -153,21 +157,36 @@ async function execute(scope: Scope, cmd: Mutation): Promise<Change> {
   }
   if (!delegatedPermissions.safeParse(JSON.parse(assigned.permission)).success) deny();
   if (cmd.action === "assign") return changeMember(scope, cmd);
-  if (await admins.emailTaken(tx, cmd.email)) deny();
+  return invite(scope, cmd.email, cmd.role);
+}
+
+async function invite(
+  scope: Scope,
+  email: string,
+  name: string,
+  previousId?: string,
+): Promise<Change> {
+  const { tx, headers, api, organizationId, actorId, version } = scope;
+  if (previousId) {
+    const role = await admins.findAdminRole(tx, organizationId, name);
+    if (!role || !delegatedPermissions.safeParse(JSON.parse(role.permission)).success) deny();
+  }
+  if (await admins.emailTaken(tx, email)) deny();
   const invitation = await api.createInvitation({
     headers,
-    body: { organizationId, role: name, email: cmd.email, resend: cmd.resend ?? false },
+    body: { organizationId, role: name, email, resend: !!previousId },
   });
   if (
     invitation.role !== name ||
     invitation.inviterId !== actorId ||
-    invitation.email !== cmd.email ||
+    invitation.email !== email ||
+    (previousId && previousId !== invitation.id) ||
     invitation.organizationId !== organizationId
   )
     deny();
   const grantId = await admins.saveGrant(
     tx,
-    { actorId, organizationId, version, email: cmd.email, role: name, invitationId: invitation.id },
+    { actorId, organizationId, version, email, role: name, invitationId: invitation.id },
     invitation.expiresAt,
   );
   return { targetId: invitation.id, name, grantId };
