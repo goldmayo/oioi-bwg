@@ -20,6 +20,7 @@ import {
 } from "@oioi-bwg/server/services/console-mfa-service";
 import { generateSync } from "otplib";
 
+import { runInTerminal } from "./operator-terminal";
 import { createUuidCutoverMap } from "../../src/operators/uuid-cutover-map";
 
 let database: Database;
@@ -136,68 +137,29 @@ describe.sequential("UUID data-preserving cutover", () => {
       writeFileSync(reason, "격리된 TTY 재등록 검증", { mode: 0o600 });
       const email = `tty-${id}@example.invalid`,
         password = "Hidden-TTY-password1!";
-      const program = `
-import json, os, pty, select, signal, time
-data=json.load(__import__('sys').stdin)
-pid, fd=pty.fork()
-if pid == 0: os.execv(data['command'][0], data['command'])
-output=b''
-reaped=False
-finished=False
-deadline=time.monotonic()+15
-try:
-    for prompt, answer in zip([b'Console email (hidden): ', b'New Console password (hidden): ', b'Confirm password (hidden): '], data['answers']):
-        while prompt not in output:
-            if time.monotonic()>deadline: raise TimeoutError('TTY prompt timeout')
-            if select.select([fd], [], [], 0.1)[0]: output+=os.read(fd, 65536)
-        os.write(fd, answer.encode()+b'\\n')
-    while time.monotonic()<deadline:
-        if select.select([fd], [], [], 0.1)[0]:
-            try: chunk=os.read(fd, 65536)
-            except OSError: finished=True; break
-            if not chunk: finished=True; break
-            output+=chunk
-    if not finished: raise TimeoutError('TTY process timeout')
-    _, status=os.waitpid(pid, 0)
-    reaped=True
-    print(json.dumps({'exit': os.waitstatus_to_exitcode(status), 'output': output.decode()}))
-finally:
-    if not reaped:
-        try: os.kill(pid, signal.SIGKILL)
-        except ProcessLookupError: pass
-        try: os.waitpid(pid, 0)
-        except ChildProcessError: pass
-    os.close(fd)
-`;
-      const result = await new Promise<{ exit: number; output: string }>((resolve, reject) => {
-        const child = execFile(
-          "python3",
-          ["-I", "-c", program],
-          { timeout: 20_000, env: { PATH: process.env.PATH } },
-          (error, stdout) => (error ? reject(error) : resolve(JSON.parse(stdout))),
-        );
-        child.stdin!.end(
-          JSON.stringify({
-            command: [
-              process.execPath,
-              "--conditions=react-server",
-              "--import",
-              "tsx",
-              path.resolve("scripts/console-admin-bootstrap.ts"),
-              "--config",
-              config,
-              "--account-id",
-              id,
-              "--expected-version",
-              "1",
-              "--reason-file",
-              reason,
-              "--apply",
-            ],
-            answers: [email, password, password],
-          }),
-        );
-      });
+      const result = await runInTerminal(
+        [
+          process.execPath,
+          "--conditions=react-server",
+          "--import",
+          "tsx",
+          path.resolve("scripts/console-admin-bootstrap.ts"),
+          "--config",
+          config,
+          "--account-id",
+          id,
+          "--expected-version",
+          "1",
+          "--reason-file",
+          reason,
+          "--apply",
+        ],
+        [
+          ["Console email (hidden): ", email],
+          ["New Console password (hidden): ", password],
+          ["Confirm password (hidden): ", password],
+        ],
+      );
       expect(result.exit, result.output).toBe(0);
       expect(result.output).not.toContain(email);
       expect(result.output).not.toContain(password);
