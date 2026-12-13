@@ -1,9 +1,34 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { getConsoleCookies, getConsoleRuntimeConfig } from "./console-runtime";
+import {
+  getConsoleCookies,
+  getConsoleRuntimeConfig,
+  getLocalConsoleSessionConfig,
+} from "./console-runtime";
 
 const secret = "console-local-test-secret-at-least-32-chars";
 describe("Console runtime isolation", () => {
+  it("기존 경로가 기본이며 배포 환경·잘못된 로컬 설정은 세션 전환을 거부한다", ({
+    onTestFinished,
+  }) => {
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    const config = {
+      CONSOLE_LOCAL_BETTER_AUTH_ORGANIZATION_ID: "019a0170-0000-7000-8000-000000000001",
+      CONSOLE_LOCAL_BETTER_AUTH_SECRET: secret,
+    };
+    expect(getLocalConsoleSessionConfig({})).toBeNull();
+    vi.stubEnv("NEXT_PUBLIC_APP_ENV", "production");
+    expect(() => getLocalConsoleSessionConfig(config)).toThrow();
+    vi.stubEnv("NEXT_PUBLIC_APP_ENV", "local");
+    for (const env of [
+      { ...config, CONSOLE_ORIGIN: "https://console.example.com" },
+      { ...config, CONSOLE_AUTH_SECRET: secret },
+      { ...config, CONSOLE_LOCAL_BETTER_AUTH_SECRET: undefined },
+    ])
+      expect(() => getLocalConsoleSessionConfig(env)).toThrow();
+  });
   it("requires a dedicated secret and accepts a loopback origin", () => {
     expect(getConsoleRuntimeConfig({ CONSOLE_AUTH_SECRET: secret })).toEqual({
       origin: "http://127.0.0.1:3001",
