@@ -1,0 +1,537 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-01T00:07:21.3376186Z",
+  "title": "Design System: 어이어이바위게 공개 웹 프리뷰",
+  "extensions": {
+    "colorMeta": {
+      "accent": {
+        "role": "primary",
+        "tonalRamp": [
+          "oklch(15% 0.0742 229.76)",
+          "oklch(26.43% 0.0742 229.76)",
+          "oklch(37.86% 0.0742 229.76)",
+          "oklch(49.29% 0.0742 229.76)",
+          "oklch(60.71% 0.0742 229.76)",
+          "oklch(72.14% 0.0742 229.76)",
+          "oklch(83.57% 0.0742 229.76)",
+          "oklch(95% 0.0742 229.76)"
+        ]
+      },
+      "on-accent": {
+        "role": "primary",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26.43% 0 0)",
+          "oklch(37.86% 0 0)",
+          "oklch(49.29% 0 0)",
+          "oklch(60.71% 0 0)",
+          "oklch(72.14% 0 0)",
+          "oklch(83.57% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "tint": {
+        "role": "primary",
+        "tonalRamp": [
+          "oklch(15% 0.012 223.53)",
+          "oklch(26.43% 0.012 223.53)",
+          "oklch(37.86% 0.012 223.53)",
+          "oklch(49.29% 0.012 223.53)",
+          "oklch(60.71% 0.012 223.53)",
+          "oklch(72.14% 0.012 223.53)",
+          "oklch(83.57% 0.012 223.53)",
+          "oklch(95% 0.012 223.53)"
+        ]
+      },
+      "bg": {
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0025 228.78)",
+          "oklch(26.43% 0.0025 228.78)",
+          "oklch(37.86% 0.0025 228.78)",
+          "oklch(49.29% 0.0025 228.78)",
+          "oklch(60.71% 0.0025 228.78)",
+          "oklch(72.14% 0.0025 228.78)",
+          "oklch(83.57% 0.0025 228.78)",
+          "oklch(95% 0.0025 228.78)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26.43% 0 0)",
+          "oklch(37.86% 0 0)",
+          "oklch(49.29% 0 0)",
+          "oklch(60.71% 0 0)",
+          "oklch(72.14% 0 0)",
+          "oklch(83.57% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "soft": {
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0051 228.82)",
+          "oklch(26.43% 0.0051 228.82)",
+          "oklch(37.86% 0.0051 228.82)",
+          "oklch(49.29% 0.0051 228.82)",
+          "oklch(60.71% 0.0051 228.82)",
+          "oklch(72.14% 0.0051 228.82)",
+          "oklch(83.57% 0.0051 228.82)",
+          "oklch(95% 0.0051 228.82)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0244 234.06)",
+          "oklch(26.43% 0.0244 234.06)",
+          "oklch(37.86% 0.0244 234.06)",
+          "oklch(49.29% 0.0244 234.06)",
+          "oklch(60.71% 0.0244 234.06)",
+          "oklch(72.14% 0.0244 234.06)",
+          "oklch(83.57% 0.0244 234.06)",
+          "oklch(95% 0.0244 234.06)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0262 233.87)",
+          "oklch(26.43% 0.0262 233.87)",
+          "oklch(37.86% 0.0262 233.87)",
+          "oklch(49.29% 0.0262 233.87)",
+          "oklch(60.71% 0.0262 233.87)",
+          "oklch(72.14% 0.0262 233.87)",
+          "oklch(83.57% 0.0262 233.87)",
+          "oklch(95% 0.0262 233.87)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0093 232.37)",
+          "oklch(26.43% 0.0093 232.37)",
+          "oklch(37.86% 0.0093 232.37)",
+          "oklch(49.29% 0.0093 232.37)",
+          "oklch(60.71% 0.0093 232.37)",
+          "oklch(72.14% 0.0093 232.37)",
+          "oklch(83.57% 0.0093 232.37)",
+          "oklch(95% 0.0093 232.37)"
+        ]
+      },
+      "control": {
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0321 230.66)",
+          "oklch(26.43% 0.0321 230.66)",
+          "oklch(37.86% 0.0321 230.66)",
+          "oklch(49.29% 0.0321 230.66)",
+          "oklch(60.71% 0.0321 230.66)",
+          "oklch(72.14% 0.0321 230.66)",
+          "oklch(83.57% 0.0321 230.66)",
+          "oklch(95% 0.0321 230.66)"
+        ]
+      },
+      "error": {
+        "role": "semantic",
+        "tonalRamp": [
+          "oklch(15% 0.1608 20.89)",
+          "oklch(26.43% 0.1608 20.89)",
+          "oklch(37.86% 0.1608 20.89)",
+          "oklch(49.29% 0.1608 20.89)",
+          "oklch(60.71% 0.1608 20.89)",
+          "oklch(72.14% 0.1608 20.89)",
+          "oklch(83.57% 0.1608 20.89)",
+          "oklch(95% 0.1608 20.89)"
+        ]
+      },
+      "dark-accent": {
+        "role": "primary",
+        "tonalRamp": [
+          "oklch(15% 0.0664 226.86)",
+          "oklch(26.43% 0.0664 226.86)",
+          "oklch(37.86% 0.0664 226.86)",
+          "oklch(49.29% 0.0664 226.86)",
+          "oklch(60.71% 0.0664 226.86)",
+          "oklch(72.14% 0.0664 226.86)",
+          "oklch(83.57% 0.0664 226.86)",
+          "oklch(95% 0.0664 226.86)"
+        ]
+      },
+      "dark-on-accent": {
+        "role": "primary",
+        "tonalRamp": [
+          "oklch(15% 0.0298 235.74)",
+          "oklch(26.43% 0.0298 235.74)",
+          "oklch(37.86% 0.0298 235.74)",
+          "oklch(49.29% 0.0298 235.74)",
+          "oklch(60.71% 0.0298 235.74)",
+          "oklch(72.14% 0.0298 235.74)",
+          "oklch(83.57% 0.0298 235.74)",
+          "oklch(95% 0.0298 235.74)"
+        ]
+      },
+      "dark-tint": {
+        "role": "primary",
+        "tonalRamp": [
+          "oklch(15% 0.0434 229.84)",
+          "oklch(26.43% 0.0434 229.84)",
+          "oklch(37.86% 0.0434 229.84)",
+          "oklch(49.29% 0.0434 229.84)",
+          "oklch(60.71% 0.0434 229.84)",
+          "oklch(72.14% 0.0434 229.84)",
+          "oklch(83.57% 0.0434 229.84)",
+          "oklch(95% 0.0434 229.84)"
+        ]
+      },
+      "dark-bg": {
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0052 248.11)",
+          "oklch(26.43% 0.0052 248.11)",
+          "oklch(37.86% 0.0052 248.11)",
+          "oklch(49.29% 0.0052 248.11)",
+          "oklch(60.71% 0.0052 248.11)",
+          "oklch(72.14% 0.0052 248.11)",
+          "oklch(83.57% 0.0052 248.11)",
+          "oklch(95% 0.0052 248.11)"
+        ]
+      },
+      "dark-surface": {
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0073 248.14)",
+          "oklch(26.43% 0.0073 248.14)",
+          "oklch(37.86% 0.0073 248.14)",
+          "oklch(49.29% 0.0073 248.14)",
+          "oklch(60.71% 0.0073 248.14)",
+          "oklch(72.14% 0.0073 248.14)",
+          "oklch(83.57% 0.0073 248.14)",
+          "oklch(95% 0.0073 248.14)"
+        ]
+      },
+      "dark-soft": {
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0102 242.04)",
+          "oklch(26.43% 0.0102 242.04)",
+          "oklch(37.86% 0.0102 242.04)",
+          "oklch(49.29% 0.0102 242.04)",
+          "oklch(60.71% 0.0102 242.04)",
+          "oklch(72.14% 0.0102 242.04)",
+          "oklch(83.57% 0.0102 242.04)",
+          "oklch(95% 0.0102 242.04)"
+        ]
+      },
+      "dark-ink": {
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.005 228.82)",
+          "oklch(26.43% 0.005 228.82)",
+          "oklch(37.86% 0.005 228.82)",
+          "oklch(49.29% 0.005 228.82)",
+          "oklch(60.71% 0.005 228.82)",
+          "oklch(72.14% 0.005 228.82)",
+          "oklch(83.57% 0.005 228.82)",
+          "oklch(95% 0.005 228.82)"
+        ]
+      },
+      "dark-muted": {
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.02 230.76)",
+          "oklch(26.43% 0.02 230.76)",
+          "oklch(37.86% 0.02 230.76)",
+          "oklch(49.29% 0.02 230.76)",
+          "oklch(60.71% 0.02 230.76)",
+          "oklch(72.14% 0.02 230.76)",
+          "oklch(83.57% 0.02 230.76)",
+          "oklch(95% 0.02 230.76)"
+        ]
+      },
+      "dark-line": {
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0158 237.11)",
+          "oklch(26.43% 0.0158 237.11)",
+          "oklch(37.86% 0.0158 237.11)",
+          "oklch(49.29% 0.0158 237.11)",
+          "oklch(60.71% 0.0158 237.11)",
+          "oklch(72.14% 0.0158 237.11)",
+          "oklch(83.57% 0.0158 237.11)",
+          "oklch(95% 0.0158 237.11)"
+        ]
+      },
+      "dark-control": {
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0365 231.63)",
+          "oklch(26.43% 0.0365 231.63)",
+          "oklch(37.86% 0.0365 231.63)",
+          "oklch(49.29% 0.0365 231.63)",
+          "oklch(60.71% 0.0365 231.63)",
+          "oklch(72.14% 0.0365 231.63)",
+          "oklch(83.57% 0.0365 231.63)",
+          "oklch(95% 0.0365 231.63)"
+        ]
+      },
+      "dark-error": {
+        "role": "semantic",
+        "tonalRamp": [
+          "oklch(15% 0.1211 14.45)",
+          "oklch(26.43% 0.1211 14.45)",
+          "oklch(37.86% 0.1211 14.45)",
+          "oklch(49.29% 0.1211 14.45)",
+          "oklch(60.71% 0.1211 14.45)",
+          "oklch(72.14% 0.1211 14.45)",
+          "oklch(83.57% 0.1211 14.45)",
+          "oklch(95% 0.1211 14.45)"
+        ]
+      },
+      "pink-accent": {
+        "role": "primary",
+        "tonalRamp": [
+          "oklch(15% 0.14 358.53)",
+          "oklch(26.43% 0.14 358.53)",
+          "oklch(37.86% 0.14 358.53)",
+          "oklch(49.29% 0.14 358.53)",
+          "oklch(60.71% 0.14 358.53)",
+          "oklch(72.14% 0.14 358.53)",
+          "oklch(83.57% 0.14 358.53)",
+          "oklch(95% 0.14 358.53)"
+        ]
+      },
+      "pink-tint": {
+        "role": "primary",
+        "tonalRamp": [
+          "oklch(15% 0.0231 350.1)",
+          "oklch(26.43% 0.0231 350.1)",
+          "oklch(37.86% 0.0231 350.1)",
+          "oklch(49.29% 0.0231 350.1)",
+          "oklch(60.71% 0.0231 350.1)",
+          "oklch(72.14% 0.0231 350.1)",
+          "oklch(83.57% 0.0231 350.1)",
+          "oklch(95% 0.0231 350.1)"
+        ]
+      },
+      "dark-pink-accent": {
+        "role": "primary",
+        "tonalRamp": [
+          "oklch(15% 0.104 353.64)",
+          "oklch(26.43% 0.104 353.64)",
+          "oklch(37.86% 0.104 353.64)",
+          "oklch(49.29% 0.104 353.64)",
+          "oklch(60.71% 0.104 353.64)",
+          "oklch(72.14% 0.104 353.64)",
+          "oklch(83.57% 0.104 353.64)",
+          "oklch(95% 0.104 353.64)"
+        ]
+      },
+      "dark-pink-on-accent": {
+        "role": "primary",
+        "tonalRamp": [
+          "oklch(15% 0.0552 349.85)",
+          "oklch(26.43% 0.0552 349.85)",
+          "oklch(37.86% 0.0552 349.85)",
+          "oklch(49.29% 0.0552 349.85)",
+          "oklch(60.71% 0.0552 349.85)",
+          "oklch(72.14% 0.0552 349.85)",
+          "oklch(83.57% 0.0552 349.85)",
+          "oklch(95% 0.0552 349.85)"
+        ]
+      },
+      "dark-pink-tint": {
+        "role": "primary",
+        "tonalRamp": [
+          "oklch(15% 0.0546 350.08)",
+          "oklch(26.43% 0.0546 350.08)",
+          "oklch(37.86% 0.0546 350.08)",
+          "oklch(49.29% 0.0546 350.08)",
+          "oklch(60.71% 0.0546 350.08)",
+          "oklch(72.14% 0.0546 350.08)",
+          "oklch(83.57% 0.0546 350.08)",
+          "oklch(95% 0.0546 350.08)"
+        ]
+      },
+      "lime-accent": {
+        "role": "primary",
+        "tonalRamp": [
+          "oklch(15% 0.1014 126.15)",
+          "oklch(26.43% 0.1014 126.15)",
+          "oklch(37.86% 0.1014 126.15)",
+          "oklch(49.29% 0.1014 126.15)",
+          "oklch(60.71% 0.1014 126.15)",
+          "oklch(72.14% 0.1014 126.15)",
+          "oklch(83.57% 0.1014 126.15)",
+          "oklch(95% 0.1014 126.15)"
+        ]
+      },
+      "lime-tint": {
+        "role": "primary",
+        "tonalRamp": [
+          "oklch(15% 0.0351 119.33)",
+          "oklch(26.43% 0.0351 119.33)",
+          "oklch(37.86% 0.0351 119.33)",
+          "oklch(49.29% 0.0351 119.33)",
+          "oklch(60.71% 0.0351 119.33)",
+          "oklch(72.14% 0.0351 119.33)",
+          "oklch(83.57% 0.0351 119.33)",
+          "oklch(95% 0.0351 119.33)"
+        ]
+      },
+      "dark-lime-accent": {
+        "role": "primary",
+        "tonalRamp": [
+          "oklch(15% 0.1277 118.53)",
+          "oklch(26.43% 0.1277 118.53)",
+          "oklch(37.86% 0.1277 118.53)",
+          "oklch(49.29% 0.1277 118.53)",
+          "oklch(60.71% 0.1277 118.53)",
+          "oklch(72.14% 0.1277 118.53)",
+          "oklch(83.57% 0.1277 118.53)",
+          "oklch(95% 0.1277 118.53)"
+        ]
+      },
+      "dark-lime-on-accent": {
+        "role": "primary",
+        "tonalRamp": [
+          "oklch(15% 0.0392 129.47)",
+          "oklch(26.43% 0.0392 129.47)",
+          "oklch(37.86% 0.0392 129.47)",
+          "oklch(49.29% 0.0392 129.47)",
+          "oklch(60.71% 0.0392 129.47)",
+          "oklch(72.14% 0.0392 129.47)",
+          "oklch(83.57% 0.0392 129.47)",
+          "oklch(95% 0.0392 129.47)"
+        ]
+      },
+      "dark-lime-tint": {
+        "role": "primary",
+        "tonalRamp": [
+          "oklch(15% 0.0507 126.53)",
+          "oklch(26.43% 0.0507 126.53)",
+          "oklch(37.86% 0.0507 126.53)",
+          "oklch(49.29% 0.0507 126.53)",
+          "oklch(60.71% 0.0507 126.53)",
+          "oklch(72.14% 0.0507 126.53)",
+          "oklch(83.57% 0.0507 126.53)",
+          "oklch(95% 0.0507 126.53)"
+        ]
+      }
+    },
+    "shadows": [
+      { "name": "sheet", "value": "0 24px 70px var(--shadow)", "purpose": "모달 시트의 겹침" },
+      { "name": "toast", "value": "0 8px 30px var(--shadow)", "purpose": "일시적인 상태 안내" },
+      { "name": "shadow-light", "value": "#17252d1f", "purpose": "라이트 그림자 색" },
+      { "name": "shadow-dark", "value": "#0006", "purpose": "다크 그림자 색" },
+      { "name": "overlay-light", "value": "#17252d66", "purpose": "라이트 모달 배경" },
+      { "name": "overlay-dark", "value": "#0009", "purpose": "다크 모달 배경" }
+    ],
+    "motion": [
+      { "name": "fast", "value": "140ms", "purpose": "버튼 반응과 이전 화면 전환" },
+      { "name": "normal", "value": "260ms", "purpose": "시트·커버·구절·새 화면 전환" },
+      { "name": "ease", "value": "cubic-bezier(.16,1,.3,1)", "purpose": "이동의 감속" },
+      { "name": "sheet-in", "value": "opacity:0→1; translateY:20px→0", "purpose": "모달 열림" },
+      {
+        "name": "reduced",
+        "value": "prefers-reduced-motion:reduce OR data-reduced=true",
+        "purpose": "기기와 사용자 설정 중 하나라도 켜지면 animation·transition·hover 이동·구절 이동을 제거"
+      }
+    ],
+    "breakpoints": [
+      { "name": "mobile", "value": "760px" },
+      { "name": "compact-desktop", "value": "1100px" },
+      { "name": "wide", "value": "1700px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "주 CTA",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "핵심 탐색 행동",
+      "html": "<button type=\"button\" class=\"ds-button ds-primary\">응원법 찾아보기</button>",
+      "css": ".ds-button{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:12px 22px;border:0;border-radius:999px;font-family:Pretendard,-apple-system,BlinkMacSystemFont,sans-serif;font-size:15px;line-height:1.55;font-weight:600;cursor:pointer;transition:transform var(--fast,140ms) var(--ease,cubic-bezier(.16,1,.3,1)),background var(--fast,140ms)}.ds-button:hover{transform:translateY(-2px)}.ds-button:active{transform:scale(.96)}.ds-button:focus-visible{outline:3px solid var(--accent,#28647e);outline-offset:4px}.ds-button:disabled{background:var(--soft,#eef2f4);color:var(--muted,#52636d);cursor:not-allowed;transform:none}.ds-primary{background:var(--accent,#28647e);color:var(--on-accent,#fff)}@media(prefers-reduced-motion:reduce){.ds-button,.ds-cue{transition:none!important}.ds-button:hover,.ds-cue[aria-current=true]{transform:none!important}}:host-context([data-reduced=true]) .ds-button,:host-context([data-reduced=true]) .ds-cue{transition:none!important}:host-context([data-reduced=true]) .ds-button:hover,:host-context([data-reduced=true]) .ds-cue[aria-current=true]{transform:none!important}"
+    },
+    {
+      "name": "보조 CTA",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "동일 화면의 보조 행동",
+      "html": "<button type=\"button\" class=\"ds-button ds-secondary\">앨범 둘러보기</button>",
+      "css": ".ds-button{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:12px 22px;border:0;border-radius:999px;font-family:Pretendard,-apple-system,BlinkMacSystemFont,sans-serif;font-size:15px;line-height:1.55;font-weight:600;cursor:pointer;transition:transform var(--fast,140ms) var(--ease,cubic-bezier(.16,1,.3,1)),background var(--fast,140ms)}.ds-button:hover{transform:translateY(-2px)}.ds-button:active{transform:scale(.96)}.ds-button:focus-visible{outline:3px solid var(--accent,#28647e);outline-offset:4px}.ds-button:disabled{background:var(--soft,#eef2f4);color:var(--muted,#52636d);cursor:not-allowed;transform:none}.ds-secondary{background:var(--soft,#eef2f4);color:var(--ink,#17252d)}@media(prefers-reduced-motion:reduce){.ds-button,.ds-cue{transition:none!important}.ds-button:hover,.ds-cue[aria-current=true]{transform:none!important}}:host-context([data-reduced=true]) .ds-button,:host-context([data-reduced=true]) .ds-cue{transition:none!important}:host-context([data-reduced=true]) .ds-button:hover,:host-context([data-reduced=true]) .ds-cue[aria-current=true]{transform:none!important}"
+    },
+    {
+      "name": "곡·앨범 검색",
+      "kind": "input",
+      "refersTo": "search-field",
+      "description": "명시된 검색 이름과 control 경계",
+      "html": "<label class=\"ds-search\"><span class=\"ds-search-label\">곡명이나 앨범명 검색</span><svg aria-hidden=\"true\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\"><circle cx=\"11\" cy=\"11\" r=\"8\"></circle><path d=\"m21 21-4.3-4.3\"></path></svg><input type=\"search\" placeholder=\"곡명이나 앨범명으로 검색\"></label>",
+      "css": ".ds-search{position:relative;display:flex;align-items:center;max-width:680px}.ds-search-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.ds-search>svg{position:absolute;left:17px;width:20px;height:20px;stroke-width:1.8;color:var(--muted,#52636d)}.ds-search input{width:100%;min-height:52px;padding:12px 48px;border:1px solid var(--control,#728995);border-radius:12px;background:var(--surface,#fff);color:var(--ink,#17252d);font-family:Pretendard,-apple-system,BlinkMacSystemFont,sans-serif;font-size:16px}.ds-search input::placeholder{color:var(--muted,#52636d);opacity:1}.ds-search input:focus-visible{outline:3px solid var(--accent,#28647e);outline-offset:4px}"
+    },
+    {
+      "name": "상위 탐색",
+      "kind": "nav",
+      "description": "데스크톱의 세 목적지",
+      "html": "<nav class=\"ds-nav\" aria-label=\"주요 메뉴\"><a href=\"#home\" aria-current=\"page\">둘러보기</a><a href=\"#guides\">응원법</a><a href=\"#more\">더보기</a></nav>",
+      "css": ".ds-nav{display:flex;gap:32px;font-family:Pretendard,-apple-system,BlinkMacSystemFont,sans-serif}.ds-nav a{display:flex;align-items:center;min-height:44px;color:var(--muted,#52636d);font-size:15px;font-weight:550;text-decoration:none}.ds-nav a[aria-current=page]{color:var(--ink,#17252d);font-weight:720}.ds-nav a:focus-visible{outline:3px solid var(--accent,#28647e);outline-offset:4px}"
+    },
+    {
+      "name": "팬덤 출처 배지",
+      "kind": "chip",
+      "refersTo": "source-tag",
+      "description": "출처를 문구와 Lucide users 아이콘으로 표시",
+      "html": "<span class=\"ds-tag\"><svg aria-hidden=\"true\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\"><path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\"></path><path d=\"M16 3.128a4 4 0 0 1 0 7.744\"></path><path d=\"M22 21v-2a4 4 0 0 0-3-3.87\"></path><circle cx=\"9\" cy=\"7\" r=\"4\"></circle></svg>팬덤</span>",
+      "css": ".ds-tag{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:6px;background:var(--soft,#eef2f4);color:var(--muted,#52636d);font-family:Pretendard,-apple-system,BlinkMacSystemFont,sans-serif;font-size:12px;line-height:1.55;font-weight:550;white-space:nowrap}.ds-tag svg{width:13px;height:13px;stroke-width:1.8}"
+    },
+    {
+      "name": "공연 종류 선택",
+      "kind": "custom",
+      "refersTo": "segmented-control",
+      "description": "준비되지 않은 종류는 disabled로 표시",
+      "html": "<div class=\"ds-segments\" aria-label=\"응원법 공연 종류\"><button type=\"button\" aria-pressed=\"true\">콘서트</button><button type=\"button\" aria-pressed=\"false\" disabled>페스티벌 · 준비 중</button></div>",
+      "css": ".ds-segments{display:inline-flex;gap:3px;padding:4px;background:var(--soft,#eef2f4);border-radius:12px}.ds-segments button{min-height:44px;padding:9px 18px;border:0;border-radius:9px;background:transparent;color:var(--ink,#17252d);font-family:Pretendard,-apple-system,BlinkMacSystemFont,sans-serif;font-size:14px;font-weight:600;cursor:pointer}.ds-segments button[aria-pressed=true]{background:var(--surface,#fff)}.ds-segments button:disabled{color:var(--muted,#52636d);cursor:not-allowed}.ds-segments button:focus-visible{outline:3px solid var(--accent,#28647e);outline-offset:4px}"
+    },
+    {
+      "name": "응원 안내 표면",
+      "kind": "card",
+      "refersTo": "guide-panel",
+      "description": "영상과 구분해 응원 안내를 묶는 평면 패널",
+      "html": "<section class=\"ds-panel\" aria-label=\"응원법 안내\"><p class=\"ds-panel-copy\">네임콜부터 떼창까지, 응원법을 함께 즐겨요.</p></section>",
+      "css": ".ds-panel{background:var(--surface,#fff);border-radius:var(--radius,16px);padding:28px}.ds-panel-copy{margin:0;color:var(--muted,#52636d);font-family:Pretendard,-apple-system,BlinkMacSystemFont,sans-serif;font-size:14px;line-height:1.55}"
+    },
+    {
+      "name": "현재 예시 구절",
+      "kind": "custom",
+      "description": "실제 음악 동기화가 없는 강조 동작 예시",
+      "html": "<button class=\"ds-cue\" type=\"button\" aria-current=\"true\">쵸단! 마젠타!</button>",
+      "css": ".ds-cue{display:block;width:100%;min-height:52px;padding:13px 0;border:0;background:transparent;text-align:left;color:var(--muted,#52636d);font-family:Pretendard,-apple-system,BlinkMacSystemFont,sans-serif;font-size:clamp(21px,2vw,27px);line-height:1.55;font-weight:650;letter-spacing:-.025em;transition:color var(--normal,260ms),transform var(--normal,260ms) var(--ease,cubic-bezier(.16,1,.3,1));cursor:pointer}.ds-cue[aria-current=true]{color:var(--accent,#28647e);transform:translateX(6px)}.ds-cue:focus-visible{outline:3px solid var(--accent,#28647e);outline-offset:4px}@media(prefers-reduced-motion:reduce){.ds-button,.ds-cue{transition:none!important}.ds-button:hover,.ds-cue[aria-current=true]{transform:none!important}}:host-context([data-reduced=true]) .ds-button,:host-context([data-reduced=true]) .ds-cue{transition:none!important}:host-context([data-reduced=true]) .ds-button:hover,:host-context([data-reduced=true]) .ds-cue[aria-current=true]{transform:none!important}"
+    }
+  ],
+  "narrative": {
+    "northStar": "곡을 빠르게 찾고 함께 외칠 부분을 읽는다.",
+    "overview": "앨범 아트와 응원 구절을 앞세우고 탐색·표면은 차분하게 둔다. 멤버 컬러는 브랜드 흔적에, 강조색은 행동과 현재 읽을 구간에 쓴다.",
+    "keyCharacteristics": [
+      "실제 앨범 아트가 중심인 중립 표면",
+      "행동·선택·현재 구간을 연결하는 semantic color",
+      "한글 중심의 단일 가변 서체와 평면적 정보 위계"
+    ],
+    "rules": [
+      {
+        "name": "The Semantic Pair Rule",
+        "body": "강조색과 그 위의 글자색을 테마별 한 쌍으로 전환하고, 선택·출처는 문구와 아이콘으로도 구분한다.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do 실제 아트워크와 곡명을 먼저 읽히게 한다.",
+      "Do 상태의 색과 문구·아이콘을 함께 유지한다."
+    ],
+    "donts": [
+      "Don't 동작 예시를 실제 응원법·타이밍으로 제시한다.",
+      "Don't 이 제안의 토큰을 운영 앱의 확정 계약으로 취급한다."
+    ]
+  }
+}
