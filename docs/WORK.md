@@ -37,6 +37,7 @@ P09 QA 확정안도 [구현 #372](https://github.com/goldmayo/oioi-bwg/pull/372)
 
 | 작업 | 상태 | 다음 행동 | 완료 조건 | 근거 |
 | --- | --- | --- | --- | --- |
+| P12 기존 Console 계정 이전 | 합성 계정으로 UUIDv7·Argon2id·TOTP 호환성 검증, 운영 전환 전 | 영속 인증 스키마·계정별 이전 명세와 실패 잠금·동시성 검증 | 승인 대상 전체 대조·권한 회수·복구 훈련 후 전환 판정 | [이전 및 복구 설계](migration/implementation/console-guide-editor/P12-PLAN.md#41-기존-console-계정-이전-설계-2026-12-13) |
 | 사용자 웹 홈 이미지 캐러셀 CMS | 2026-11-29 8단계 구현·로컬 통합 검증 완료, 단일 PR 검토 대기 | [통합 PR #460](https://github.com/goldmayo/oioi-bwg/pull/460) 검토·병합. 운영 반영은 별도 Promotion 범위 | PR 검토·CI 통과 후 최종 근거에 연결하고 현재 목록에서 제거 | [최초 계획·단일 PR 변경 요청](migration/implementation/HOME-CAROUSEL-CMS-PLAN.md), [Domain §36](migration/DOMAIN_SPECIFICATION.md#36-홈-이미지-캐러셀-2026-11-24). 타입·증분 검증·두 앱 build·격리 PostgreSQL·CMS 브라우저 흐름은 #460 본문 참조. 운영 DB·실제 R2 쓰기·배포 미수행 |
 
 UUIDv7 전환은 2026-10-26 사용자 요청으로 착수했다. 아래 항목은 운영 READ ONLY 재실측과
