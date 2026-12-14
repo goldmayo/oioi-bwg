@@ -4,6 +4,7 @@ import postgres, { type TransactionSql } from "postgres";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 const PRODUCTION_ACK = "I_UNDERSTAND_THIS_CHANGES_DATABASE_ROLES";
+const TRANSFER_LOG = "console_auth_transfer";
 const APPLICATION_TABLES = [
   "album",
   "song",
@@ -21,6 +22,16 @@ const APPLICATION_TABLES = [
   "cheer_guide_publication",
   "account",
   "admin_mfa",
+  "console_auth_user",
+  "console_auth_account",
+  "console_auth_session",
+  "console_auth_verification",
+  "console_auth_two_factor",
+  "console_auth_organization",
+  "console_auth_member",
+  "console_auth_invitation",
+  "console_auth_organization_role",
+  TRANSFER_LOG,
   "operator_session",
   "profile",
   "password_credential",
@@ -158,6 +169,11 @@ export async function configurePostgresRuntimeRoles({
       await transferSequence(sql, "drizzle", DRIZZLE_SEQUENCE, migratorRole);
 
       for (const table of APPLICATION_TABLES) {
+        if (table === TRANSFER_LOG) {
+          await sql`revoke update, delete, truncate on table public.console_auth_transfer from ${sql(appRole)}`;
+          await sql`grant select, insert on table public.console_auth_transfer to ${sql(appRole)}`;
+          continue;
+        }
         await sql`
           grant select, insert, update, delete on table ${sql("public")}.${sql(table)} to ${sql(appRole)}
         `;
@@ -241,11 +257,12 @@ export async function configurePostgresRuntimeRoles({
             has_table_privilege(current_user, ${qualifiedName}, 'update') as can_update,
             has_table_privilege(current_user, ${qualifiedName}, 'delete') as can_delete
         `;
+        const mutable = table !== TRANSFER_LOG;
         if (
           !privileges?.can_select ||
           !privileges.can_insert ||
-          !privileges.can_update ||
-          !privileges.can_delete
+          privileges.can_update !== mutable ||
+          privileges.can_delete !== mutable
         ) {
           throw new Error(`Application role privileges are incomplete: ${qualifiedName}`);
         }
