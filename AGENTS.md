@@ -75,20 +75,26 @@ migration implementation plan/result
    연결한다. 병합 후 닫힘을 확인하고 Epic은 하위 이슈와 통합 완료 조건을 모두 확인한 뒤 닫는다.
    배포와 운영 변경은 별도 승인 범위다.
 
-### 2.2. 분기와 병합
+### 2.2. 티켓 식별자와 분기
+
+- 이 저장소의 발급된 GitHub 이슈 번호를 그대로 쓴다. 이슈 제목에는 번호를 덧붙이지 않는다.
+  브랜치는 소문자 `bwg-번호`, 커밋과 PR은 대문자 `BWG-번호`를 쓴다. 별도 일련번호를 만들지 않는다.
+- 커밋은 해당 실행 이슈 번호를 쓴다. Epic 통합 커밋과 Epic PR은 상위 번호를 쓰고,
+  squash 이후에도 하위 작업을 찾을 수 있도록 최종 PR 본문에 하위별 `BWG-번호`와 GitHub 이슈 링크를 남긴다.
+  단독 PR은 실행 이슈 번호를 쓴다. 기존 브랜치·커밋은 이름과 이력을 보존한다.
 
 2026-11-04 브랜치명 전환: `migration_main` → `main`, `migration_develop` → `production`.
 기존 레거시 main 브랜치는 정리하고 원격 develop은 없는 상태다. 과거 배포 증거 안의 옛 이름은 읽기 호환으로 보존한다.
 
 - `git fetch origin` 후 로컬과 원격 기준 SHA를 대조한다. Epic은 최신 `origin/main`에서
-  `epic/<상위번호>-<요약>`으로 시작한다. 기본적으로 담당자 한 명이 Epic 통합을 맡는다.
-- Epic 하위 작업은 해당 Epic의 최신 통합 커밋에서 `feature/e<상위번호>-<실행번호>-<요약>`으로 분기한다.
+  `epic/bwg-<상위번호>-<요약>`으로 시작한다. 기본적으로 담당자 한 명이 Epic 통합을 맡는다.
+- Epic 하위 작업은 해당 Epic의 최신 통합 커밋에서 `feature/bwg-<상위번호>/bwg-<실행번호>-<요약>`으로 분기한다.
   같은 Feature 안의 작은 수정은 현재 브랜치를 쓴다. 담당자는 하위 변경·테스트를 검토한 뒤
   해당 Epic에 로컬 병합한다. 다른 세션의 미커밋 작업을 섞지 않는다. 로컬 전용 커밋은 인계 전에 원격에 보존한다.
 - 하위 이슈마다 GitHub PR을 열지 않는다. 현재 CI는 Epic 대상 PR도 전체 검사한다.
   Epic 통합분을 모아 push하고 최종 검토 시점에 최신 main을 반영해 `epic/* → main` PR 하나를 준비한다.
   `main`의 필수 검증과 보호 규칙은 그대로 적용한다. 검증 실패와 기준 변경 시에는 재검증한다.
-- Epic과 독립적인 Feature·Task·Bug는 최신 `origin/main`에서 `feature/<실행번호>-<요약>`으로
+- Epic과 독립적인 Feature·Task·Bug는 최신 `origin/main`에서 `feature/bwg-<실행번호>-<요약>`으로
   분기한다. 운영 긴급 수정은 이 경로로 먼저 병합하고 변경된 main을 진행 중인 Epic에 반영한다.
   기존 열린 PR은 원래 브랜치와 병합 순서를 유지한다.
 - 사용자가 누적 브랜치·단일 PR을 지정한 작업은 그 범위의 기능을 같은 브랜치의 의미 단위 커밋으로 쌓는다.
@@ -102,16 +108,17 @@ migration implementation plan/result
   수동 검증 성공은 동일 입력이면 hook이 재사용하므로 commit 전후에 같은 검사를 별도 반복하지 않는다.
   리뷰 중 추가 작업도 의미 단위로
   커밋하며 기존 커밋을 임의로 합치지 않는다. 일반 feature PR의 최종 병합 시에만 GitHub가 squash한다.
-- Git 커밋 제목은 Conventional Commit의 `type(scope): 한글 요약` 형식을 유지한다. 규격상
-  `type`과 선택적 `scope`만 영어로 쓰고, 모든 개별 커밋의 제목 요약과 본문은 반드시 한글로 작성한다.
+- 신규 티켓의 커밋과 PR 제목은 `type(scope): 한글 요약 (BWG-번호)`로 쓴다.
+  `type`·선택적 `scope`와 티켓 식별자를 제외한 요약과 본문은 한글로 작성한다.
+  티켓 발급 전부터 열려 있던 PR에는 기존 한글 Conventional Commit 형식을 유지할 수 있다.
 - 사용자가 보류를 요청하지 않은 Epic 또는 단독 이슈 완료 시 commit → push → PR 생성까지 진행한다.
   하위 이슈만 완료한 경우 통합 근거와 남은 이슈를 보고한다. 일반 PR은 `main`에서 squash로 병합한다.
   upstream은 같은 이름의 원격 작업 브랜치로만 설정한다.
 - 2026-11-04 정책 전환의 `feature/promotion-without-history` PR 한 번만 기존 배포선 조상을 포함한
   merge commit으로 통합한다. 최종 head의 전체 CI·부모·tree를 대조하고 `main`의 허용
   merge 방식은 이 PR 직후 squash-only로 복원한다. 일반 feature PR의 예외로 반복 사용하지 않는다.
-- squash 커밋 제목은 PR 제목, 본문은 PR 본문을 사용한다. 병합 전에 PR 제목이
-  `type(scope): 한글 요약`인지, PR 본문이 최종 변경 사항과 검증 결과를 한글로 설명하는지 갱신한다.
+- squash 커밋 제목은 PR 제목, 본문은 PR 본문을 사용한다. 병합 전에 제목의 식별자와
+  최종 변경 사항·검증 결과, 본문의 이슈별 종료 여부를 확인한다.
 - PR 본문은 `.github/PULL_REQUEST_TEMPLATE.md` 형식을 따른다.
 - PR 리뷰 중에는 같은 브랜치에 추가 커밋을 push해 기존 PR에 반영한다.
 - 작업 중 PR은 Draft로 생성하고 의미 단위 커밋은 로컬에 쌓는다. 관련 검증·리뷰를 마친 변경을

@@ -10,13 +10,13 @@
 ```mermaid
 flowchart TD
   A["요청과 기존 이슈 확인"] --> B{"Epic 소속인가?"}
-  B -->|예| E["최신 main → epic/상위번호-요약"]
-  E --> T["Epic에서 Feature · Task · Bug 분기"]
+  B -->|예| E["최신 main → epic/bwg-500-admin-access"]
+  E --> T["Epic → feature/bwg-500/bwg-512-invite"]
   T --> C["구현 → 관련 검증 → 리팩터링 → 커밋"]
   C --> I["검토 후 같은 Epic에 로컬 병합"]
   I -->|다음 하위 이슈| T
   I -->|통합 완료| P["최신 main 반영 · 묶어서 push"]
-  B -->|단독 또는 운영 긴급 수정| U["최신 main → feature/번호-요약"]
+  B -->|단독 또는 운영 긴급 수정| U["최신 main → feature/bwg-495-ticket-workflow"]
   U --> W["구현 · 검증 · 리팩터링 · 커밋"]
   W --> P
   P -->|보완 필요| D["같은 브랜치에서 보완 · 열린 PR은 Draft"]
@@ -36,14 +36,27 @@ flowchart TD
   Y -->|아니요| K["복구 상태 판정 · DB 별도 확인"]
 ```
 
+### 티켓 하나를 끝까지 추적하기
+
+이슈 제목은 업무 내용만 쓴다. GitHub가 부여한 번호 앞에 프로젝트 식별자를 붙인다.
+아래 500과 512는 예시다. 이슈 종료는 GitHub 번호로 제어하고 `BWG-번호`는 검색에 쓴다.
+
+| 위치 | 예시 |
+| --- | --- |
+| 상위 이슈와 하위 이슈 | 관리자 계정 전환 #500 → 초대 수락 #512 |
+| 하위 커밋 | `feat(console): 초대 수락 구현 (BWG-512)` |
+| Epic PR 제목 | `feat(console): 관리자 계정 전환 (BWG-500)` |
+| Epic PR 본문 | `Refs #500` 아래에 `BWG-512`와 `Closes #512` 및 검증 근거를 함께 기록 |
+| 병합 후 검색 | GitHub에서 `is:pr in:title,body "BWG-512"`, 로컬에서 `git log --grep=BWG-512` |
+
 ### 상황별로 결정하기
 
 | 상황 | 브랜치와 PR | 확인할 사항 |
 | --- | --- | --- |
-| Epic 시작 | 최신 main → `epic/500-admin-access` | 번호는 예시다. 하위 이슈와 통합 완료 조건을 먼저 정한다. |
-| Epic 소속 Feature·Task·Bug | `epic/500-admin-access` → `feature/e500-512-invite` → 같은 Epic | 담당자가 검토·로컬 병합한다. 하위 PR을 열지 않고 하위 이슈에 커밋과 검증 결과를 연결한다. |
+| Epic 시작 | 최신 main → `epic/bwg-500-admin-access` | 하위 이슈와 통합 완료 조건을 먼저 정한다. |
+| Epic 소속 Feature·Task·Bug | `epic/bwg-500-admin-access` → `feature/bwg-500/bwg-512-invite` → 같은 Epic | 담당자가 검토·로컬 병합한다. 하위 PR을 열지 않고 하위 이슈에 커밋과 검증 결과를 연결한다. |
 | 진행 중인 기능의 작은 수정 | 해당 작업 브랜치에서 계속한다. | 별도 수용 조건이 없다면 체크리스트에 포함한다. |
-| 독립 Feature·Task·Bug | 최신 main → `feature/495-ticket-workflow` 같은 브랜치 → main PR | 예시인 #495는 단독 문서 Task다. 별도 Epic을 만들지 않는다. |
+| 독립 Feature·Task·Bug | 최신 main → `feature/bwg-495-ticket-workflow` 같은 브랜치 → main PR | 독립 작업에는 별도 Epic을 만들지 않는다. |
 | 병렬 작업 | 같은 Epic의 최신 통합 커밋에서 각각 분기한다. | 담당 파일·계약을 공유하고 통합 담당자는 순차 병합한다. 선행 작업이 필요하면 Epic에 반영된 뒤 분기한다. |
 | Epic 완료 | 최신 main을 반영한 `epic/* → main` PR 하나 | 이슈별 검증·리뷰 순서를 남긴다. 이미 쌓인 기존 PR은 선행 squash 후 중복분을 대조하고 순서대로 병합한다. |
 | 리뷰 수정·CI 실패 | 같은 PR과 브랜치를 유지한다. 코드 수정 전 Draft로 되돌린다. | 실패한 작업의 로그를 먼저 확인한다. 환경 문제는 원인 해소 후 실패한 작업부터 다시 실행한다. 커밋이 바뀌면 최종 SHA의 검증을 확인한다. |
@@ -64,7 +77,8 @@ push 훅은 유지하며, 로컬 문서 생략은 `feature/*`에서만 적용된
 - Draft의 `partial verify`는 검사 범위를 확인한다. Ready는 변경에 따라 문서·UI·전체 검증을 거친다.
   인증·DB 변경은 전체 검증 대상이다. 필수 `verify` 성공과 병합 승인을 각각 확인한다.
 - 실례로 [Task #495](https://github.com/goldmayo/oioi-bwg/issues/495)는 단독 문서 작업이다.
-  `feature/495-ticket-workflow`에서 작업하고 PR 본문에 `Closes #495`를 적는다.
+  전환 전 분기한 `feature/495-ticket-workflow`를 보존하고 [PR #496](https://github.com/goldmayo/oioi-bwg/pull/496) 제목 끝에
+  `(BWG-495)`, 본문에 `Closes #495`를 적는다.
 - 세션 인계 시 이슈에 현재 PR·브랜치, 마지막 검증 SHA, 미해결 사항과 다음 행동을 연결한다.
   운영 수용이 남았다면 해당 이슈를 열어 둔다. Git 태그는 배포 확정 시 기존 `vX.Y.Z` 형식을 따른다.
   마일스톤·태그를 만들거나 main에 병합하는 동작만으로 배포가 시작되지는 않는다.
