@@ -18,7 +18,7 @@ const formats: Record<string, string> = {
 /** 실제 디코딩 후 metadata를 제거한 단일 WebP만 immutable public asset으로 저장한다. */
 export async function uploadHomeCarouselImage(ctx: RequestContext, file: File) {
   requireUser(ctx);
-  if (ctx.ability.cannot("manage", "all")) throw new AppError("FORBIDDEN");
+  if (ctx.ability.cannot("upload", "HomeCarousel")) throw new AppError("FORBIDDEN");
   if (!(file instanceof File) || !file.size || file.size > MAXIMUM || !formats[file.type])
     throw new AppError("HOME_CAROUSEL_IMAGE_INVALID");
   const bytes = Buffer.from(await file.arrayBuffer());

@@ -17,6 +17,12 @@ import { account, adminMfa, consoleAuthSchema as tables } from "../../src/db/sch
 import { getDatabase } from "../../src/db";
 import { encryptAdminMfaSecret } from "../../src/auth/admin-mfa-crypto";
 import * as sessions from "../../src/repositories/console-auth-session-repository";
+import { createConsoleRequestAuthorization } from "../../src/services/console-request-authorization";
+import {
+  getAdminHomeCarousel,
+  publishAdminHomeCarousel,
+  saveAdminHomeCarouselDraft,
+} from "../../src/services/home-carousel-service";
 import {
   hasCurrentConsoleMfa,
   changeConsoleAccountAccess,
@@ -35,10 +41,13 @@ const db = getDatabase();
 const statements = { ...defaultStatements, HomeCarousel: ["read"] } as const;
 const ac = createAccessControl(statements);
 const hashPassword = (value: string) => argon2.hash(value, { type: argon2.argon2id });
-const auth = betterAuth({
+const config = {
   baseURL: "http://localhost:3001",
   secret: randomBytes(32).toString("hex"),
-  advanced: { database: { generateId: createEntityId } },
+};
+const auth = betterAuth({
+  ...config,
+  advanced: { cookiePrefix: "oioi-console", database: { generateId: createEntityId } },
   database: drizzleAdapter(db, { provider: "pg", schema: tables }),
   emailAndPassword: {
     enabled: true,
@@ -126,6 +135,96 @@ async function loginWithTotp() {
   const headers = requestHeaders(login.headers);
   return headers;
 }
+
+const authorize = createConsoleRequestAuthorization({ ...config, organizationId });
+const denied = { code: "UNAUTHENTICATED" };
+const forbidden = { code: "FORBIDDEN" };
+
+async function delegatedSession() {
+  const cookie = (await loginWithTotp()).get("cookie")!;
+  const role = "editor";
+  await db.insert(tables.organizationRole).values({
+    organizationId,
+    role,
+    permission: '{"HomeCarousel":["read","update"]}',
+  });
+  await db.update(tables.member).set({ role }).where(eq(tables.member.userId, id));
+  await db
+    .update(tables.session)
+    .set({ mfaVersion: 3, activeOrganizationId: organizationId })
+    .where(eq(tables.session.userId, id));
+  return cookie;
+}
+
+test("같은 세션의 다음 요청부터 위임 권한을 다시 읽고 공개 변경과 잘못된 권한 묶음을 거절한다", async () => {
+  const cookie = await delegatedSession();
+  const { context, mfaVersion } = await authorize(cookie);
+  expect(context.user.id).toBe(id);
+  expect(mfaVersion).toBe(3);
+  expect(context.ability.can("manage", "all")).toBe(false);
+  expect(context.ability.can("update", "HomeCarousel")).toBe(true);
+  await expect(getAdminHomeCarousel(context)).resolves.toBeDefined();
+  const input = { expectedLockVersion: 0, items: [] };
+  await expect(publishAdminHomeCarousel(context, input)).rejects.toMatchObject(forbidden);
+  const setActions = (...actions: string[]) =>
+    db
+      .update(tables.organizationRole)
+      .set({ permission: JSON.stringify({ HomeCarousel: actions }) })
+      .where(eq(tables.organizationRole.organizationId, organizationId));
+  await setActions("read", "upload");
+  const next = await authorize(cookie);
+  expect(next.context.ability.can("upload", "HomeCarousel")).toBe(true);
+  await expect(saveAdminHomeCarouselDraft(next.context, input)).rejects.toMatchObject(forbidden);
+  await setActions("read", "publish");
+  await expect(authorize(cookie)).rejects.toMatchObject(forbidden);
+});
+
+test("서버가 정한 조직과 멤버십이 일치해야 하며 기본 owner로 승격하지 않는다", async () => {
+  const cookie = await delegatedSession();
+  const other = createConsoleRequestAuthorization({ ...config, organizationId: createEntityId() });
+  await expect(other(cookie)).rejects.toMatchObject(forbidden);
+  await db.update(tables.member).set({ role: "owner" }).where(eq(tables.member.userId, id));
+  await expect(authorize(cookie)).rejects.toMatchObject(forbidden);
+  await db.delete(tables.member).where(eq(tables.member.userId, id));
+  await expect(authorize(cookie)).rejects.toMatchObject(forbidden);
+});
+
+test("서명 검증 직후 세션이 회수되면 같은 요청의 권한 조회도 실패한다", async () => {
+  const cookie = await delegatedSession();
+  const read = sessions.findConsoleSessionFacts;
+  vi.spyOn(sessions, "findConsoleSessionFacts").mockImplementationOnce(async (...args) => {
+    await db.delete(tables.session).where(eq(tables.session.userId, id));
+    return read(...args);
+  });
+  await expect(authorize(cookie)).rejects.toMatchObject(denied);
+  await expect(authorize(cookie)).rejects.toMatchObject(denied);
+});
+
+test("서명·만료·MFA 버전과 계정 상태를 매번 대조한다", async () => {
+  const cookie = await delegatedSession();
+  await expect(authorize(null)).rejects.toMatchObject(denied);
+  const wrongKey = createConsoleRequestAuthorization({
+    ...config,
+    organizationId,
+    secret: randomBytes(32).toString("hex"),
+  });
+  await expect(wrongKey(cookie)).rejects.toMatchObject(denied);
+  const own = eq(tables.session.userId, id);
+  await db.update(tables.session).set({ mfaVersion: null }).where(own);
+  await expect(authorize(cookie)).rejects.toMatchObject(denied);
+  await db.update(tables.session).set({ mfaVersion: 2 }).where(own);
+  await expect(authorize(cookie)).rejects.toMatchObject(denied);
+  await db.update(tables.session).set({ mfaVersion: 3 }).where(own);
+  await db.update(account).set({ status: "SUSPENDED" }).where(eq(account.id, id));
+  await expect(authorize(cookie)).rejects.toMatchObject(denied);
+  await db.update(account).set({ status: "ACTIVE" }).where(eq(account.id, id));
+  await authorize(cookie);
+  await db
+    .update(tables.session)
+    .set({ expiresAt: new Date(0) })
+    .where(own);
+  await expect(authorize(cookie)).rejects.toMatchObject(denied);
+});
 
 test("영속 스키마에서 비밀번호·TOTP로 로그인하고 동적 역할로 초대 후 취소한다", async () => {
   const headers = await loginWithTotp();

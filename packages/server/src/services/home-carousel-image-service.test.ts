@@ -1,6 +1,7 @@
 import sharp from "sharp";
 import { beforeEach, expect, it, vi } from "vitest";
 import { buildAbility } from "../auth/ability";
+import { buildDelegatedConsoleAbility } from "../auth/console-ability";
 
 const upload = vi.hoisted(() => vi.fn());
 vi.mock("../storage/upload-public-asset", () => ({ uploadPublicAsset: upload }));
@@ -48,6 +49,24 @@ it("형식 위조·손상·빈 파일·용량 초과는 storage 호출 전에 �
       code: "HOME_CAROUSEL_IMAGE_INVALID",
     });
   expect(upload).not.toHaveBeenCalled();
+});
+it("초안 편집 권한과 이미지 업로드 권한을 구분한다", async () => {
+  const png = await sharp({ create: { width: 2, height: 2, channels: 3, background: "black" } })
+    .png()
+    .toBuffer();
+  const file = new File([new Uint8Array(png)], "x.png", { type: "image/png" });
+  const read = vi.spyOn(file, "arrayBuffer");
+  const editor = buildDelegatedConsoleAbility({ HomeCarousel: ["read", "update"] });
+  await expect(
+    uploadHomeCarouselImage({ user: { id }, ability: editor }, file),
+  ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  expect(read).not.toHaveBeenCalled();
+  const uploader = buildDelegatedConsoleAbility({ HomeCarousel: ["read", "upload"] });
+  await expect(
+    uploadHomeCarouselImage({ user: { id }, ability: uploader }, file),
+  ).resolves.toMatchObject({ width: 2, height: 2 });
+  expect(read).toHaveBeenCalledOnce();
+  expect(upload).toHaveBeenCalledOnce();
 });
 it("비관리자는 이미지 byte를 읽기 전에 거절한다", async () => {
   const file = new File(["x"], "x.png", { type: "image/png" });
