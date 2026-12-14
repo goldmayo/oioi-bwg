@@ -405,6 +405,44 @@ DB 대상과 예상 version을 확인하고 한 번만 credential을 생성한�
 등록 허용 → QR 등록/확인 → 다음 OTP 로그인 → 등록 허용 false 복귀를 수행한다. 키를 바꾸지 않는다.
 이 로컬 절차는 운영 SSH target·migration·배포 적용 승인이 아니다.
 
+### Console 관리자 계정 이전 점검과 실행
+
+`pnpm console:transfer`는 위와 같은 로컬 Compose 운영자 설정만 사용한다. 운영 호스트에는 연결하지 않는다.
+먼저 [이전·회수 계약](../oioi-bwg-architecture-clean-v1/06-server-data-access-architecture.md#221-계정별-이전회수-2026-12-13)에 따라
+0016·0017과 앱 역할 권한을 확인한다. 대상 조직과 동적 역할은 미리 존재해야 한다. 고정 슈퍼 생성은 지원하지 않는다.
+
+입력 파일은 모두 실행자 소유의 0600 일반 파일로 단일 링크·최대 8 KiB다. 저장소에 커밋하지 않는다.
+
+- `operator.json`은 위의 로컬 DB 설정이다. 사유 파일은 공백을 제외하고 1~200자다.
+- `transfer-keys.json`은 `sourceKey`와 `targetKey`만 담는다. 전자는 기존 Console MFA 암호화 키,
+  후자는 이전 후 Better Auth에 동일한 문자열로 공급할 별도 비밀이다. 각각 32바이트의 서로 다른
+  Base64 값이어야 한다. 기존 계정 비밀번호·OTP·TOTP 원문은 파일에 넣지 않는다.
+- `transfer-plan.json`에는 승인된 배정만 넣는다. 아래 꺾쇠 부분은 실제 UUIDv7과 역할명으로 바꾸고
+  두 버전은 현재 MFA 버전에 맞춘다. 같은 대상은 한 번만 넣고 요청 ID와 사유는 승인 내역과 연결한다.
+
+```json
+{
+  "operatorId": "<실행 관리자 ID>",
+  "operatorVersion": 3,
+  "requestId": "<요청 ID>",
+  "assignments": [
+    { "accountId": "<대상 ID>", "mfaVersion": 2, "organizationId": "<조직 ID>", "roleId": "<역할 ID>", "role": "<역할명>" }
+  ]
+}
+```
+
+```bash
+pnpm console:transfer --config .local/operator.json --plan .local/transfer-plan.json --keys .local/transfer-keys.json
+pnpm console:transfer --config .local/operator.json --plan .local/transfer-plan.json --keys .local/transfer-keys.json --apply --confirm '<점검 결과의 confirm>' --reason-file .local/reason.txt
+```
+
+첫 명령은 쓰기 없이 `ready`와 `skipped` 건수를 보여준다. 문제가 있으면 `issues`의 사유별 건수를 확인하고
+수정 후 재점검한다. `confirm`은 DB 인스턴스·배정표·키 변경을 감지한다. 별도 승인 절차는 유지한다.
+두 번째 명령은 전체 사전 점검을 다시 수행한다. 처리할 계정이 있으면 TTY에서 운영자 본인의 이메일·
+비밀번호·TOTP를 숨김 입력한다. 성공하면 해당 OTP는 소모된다. 처리 중 실패하면 남은 계정은 중단하고
+이미 저장된 계정 수를 확인한다. 같은 배정표로 다시 점검하면 일치하는 완료 건은 건너뛴다.
+이전 이후에도 로그인 경로는 Auth.js로 유지한다.
+
 ### 상태와 로그
 
 ```bash

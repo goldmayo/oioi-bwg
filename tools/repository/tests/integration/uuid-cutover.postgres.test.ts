@@ -274,6 +274,8 @@ describe.sequential("UUID data-preserving cutover", () => {
     await expect(
       bootstrapConsoleAdminCredential(adminId, 9, email, password),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    // 이 격리 DB의 앱 권한은 레거시 테이블에만 부여했다. 0018 이후 기존 로그인은 등록 여부도 조회한다.
+    await owner`grant select on public.console_admin_registration to ${owner(decodeURIComponent(appUrl.username))}`;
     const pending = await setupConsoleMfa(email, password, key);
     const epoch = Math.floor(Date.now() / 1000);
     const token = generateSync({ secret: pending.secret, epoch });

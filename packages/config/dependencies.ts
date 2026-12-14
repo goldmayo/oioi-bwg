@@ -16,6 +16,7 @@ const rootToolEntries: Record<string, string> = {
   "scripts/generate-waveform.ts": "./cli/generate-waveform",
   "scripts/console-first-super.ts": "./cli/console-first-super",
   "scripts/console-admin-bootstrap.ts": "./cli/console-admin-bootstrap",
+  "scripts/console-admin-transfer.ts": "./cli/console-admin-transfer",
   "scripts/run-drizzle-migrations.ts": "./migration/uuid-cutover-map",
   "scripts/console-mfa-execution.ts": "./operator/execution",
   "scripts/console-mfa-operator-policy.ts": "./operator/policy",
