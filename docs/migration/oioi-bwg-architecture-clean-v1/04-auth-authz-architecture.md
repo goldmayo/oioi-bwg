@@ -1,10 +1,10 @@
 ---
 title: "Authentication / Authorization Architecture"
 document_id: "04"
-version: "1.12"
+version: "1.13"
 status: "active"
 authority: "architecture"
-updated_at: "2026-10-31"
+updated_at: "2026-12-13"
 depends_on:
   - "01"
   - "03"
@@ -21,7 +21,7 @@ tags:
   - "security"
 ---
 
-# oioi-bwg Authentication / Authorization Architecture v1.12
+# oioi-bwg Authentication / Authorization Architecture v1.13
 
 ## 1. 목적
 
@@ -242,6 +242,20 @@ P06-E의 공개 가입 접수 중단은 Domain AUTH-001을 따른다. Web의 가
 적용은 Console 운영 검증 이후의 별도 Promotion이며, 과거 이미지 복구 시에도 가입 차단을 유지한다.
 
 ---
+
+### 4.1.1. P12 캐러셀 API의 로컬 세션 검증 (2026-12-13)
+
+운영 로그인 전환 전에 요청별 권한 회수를 검증하기 위한 경로다. 기본 인증은 Auth.js로 유지한다.
+로컬 환경(`NEXT_PUBLIC_APP_ENV=local`)과 loopback Console origin에서만 서버에
+`CONSOLE_LOCAL_BETTER_AUTH_ORGANIZATION_ID`와 `CONSOLE_LOCAL_BETTER_AUTH_SECRET`을 함께 설정한다.
+이전·로그인에 사용한 전용 키를 주입하고 기존 Web·Console 인증 키나 MFA 암호화 키와 공유하지 않는다.
+두 값 중 하나만 있거나 환경이 잘못되면 거절한다. 검증을 끝내면 두 설정을 함께 제거한다.
+
+- 캐러셀 관리 API에서만 Better Auth 세션 쿠키를 읽는다. 서명 검증 후 세션·사용자·토큰·만료와
+  현재 계정·MFA 버전·활성 조직·멤버십·동적 역할을 같은 DB 조회에서 다시 대조한다.
+- 인증 실패는 401, 조직·멤버십·위임 권한 부족은 403이다. 기존 관리자 권한으로 대체하지 않는다.
+  권한을 요청마다 CASL로 구성한다. 조회가 필수이며 초안 저장과 업로드는 각각 위임한다.
+  공개·비공개 전환은 위임할 수 없다. 그 외 API와 로그인·화면 전환은 이 검증에 포함하지 않는다.
 
 ## 4.2. P08 Runner의 내부 상태 조회·결과 반영
 
@@ -502,7 +516,7 @@ export function buildAbilityRules(
 }
 ```
 
-이 함수가 authorization policy의 SSOT다.
+이 함수는 기존 계정 정책을 정의한다. P12의 사용자 정의 역할에 위 예시의 `manage all`을 상속하지 않는다.
 
 ---
 
@@ -1035,6 +1049,24 @@ schema는 `docs/migration/implementation/M5-AUTH-PREFLIGHT.md`가 확정한다.
 
 ---
 
+## 30.1 P12 Console 역할 위임 (v1.13, 2026-12-13)
+
+[Domain §4.5](../DOMAIN_SPECIFICATION.md#45-p12-console-역할과-권한-2026-12-13)에 따라
+운영자가 기존 권한 조합을 바꿀 수 있게 한다. §5와 §30의 단일 Account 역할은 전환 전 기준이다.
+
+- Better Auth Organization의 멤버십과 Dynamic Access Control이 사용자 정의 역할의 배정과
+  리소스별 행동 목록을 소유한다. 시스템 역할은 서버에서 검증한 멤버십으로만 구분한다.
+  클라이언트의 역할 문자열이나 플러그인의 기본 관리자 권한으로 승격할 수 없다.
+- 서버가 매 요청 지정 조직의 활성 멤버십·MFA와 최신 권한을 확인한다. 업무 서비스는 기존
+  RequestContext의 CASL Ability를 사용한다. JWT나 클라이언트의 정적 역할 검사를 권한 원본으로 쓰지 않는다.
+- 사용자 정의 역할에는 코드에 등록된 위임 가능 쌍만 허용한다. 누락되거나 잘못된 권한 묶음은
+  전체 거부한다. 조건과 필드 제한은 서버가 부여한다. DB에 CASL 규칙이나 조건식을 저장하지 않는다.
+- 캐러셀의 `HomeCarousel`에 `read`, `update`, `upload`를 위임한다. `update`는 초안 저장에
+  한정하며 `upload`와 함께 각각 `read`를 전제로 한다. `publish`, `unpublish`는 위임하지 않는다.
+- 인증 전환 전에는 기존 요청 경로만 유지한다. 전환 시 v1 규칙과 P12 규칙을 합치지 않는다.
+
+---
+
 # 31. v1에서 만들지 않는 Policy System
 
 다음은 도입하지 않는다.
@@ -1046,7 +1078,7 @@ policy version
 DB rule JSON editor
 condition placeholder substitution
 동적 rule release
-정책 무배포 변경
+위임 허용 범위·조건식의 무배포 변경
 자체 query-filter compiler
 자체 permission DSL
 ```
