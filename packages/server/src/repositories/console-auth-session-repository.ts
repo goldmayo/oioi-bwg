@@ -18,8 +18,13 @@ export async function revokeTransferredSessions(
     .where(and(eq(auth.account.userId, id), eq(auth.account.providerId, "credential")));
 }
 
-export async function findConsoleSessionFacts(db: DbExecutor, userId: string, sessionId: string) {
-  const { session, user, twoFactor } = auth;
+export async function findConsoleSessionFacts(
+  db: DbExecutor,
+  userId: string,
+  sessionId: string,
+  token?: string,
+) {
+  const { session, user, twoFactor, member, organizationRole } = auth;
   const [row] = await db
     .select({
       status: account.status,
@@ -29,14 +34,37 @@ export async function findConsoleSessionFacts(db: DbExecutor, userId: string, se
       sessionVersion: session.mfaVersion,
       enabled: user.twoFactorEnabled,
       verified: twoFactor.verified,
+      emailVerified: user.emailVerified,
+      organizationId: session.activeOrganizationId,
+      permission: organizationRole.permission,
     })
     .from(session)
     .innerJoin(account, eq(account.id, session.userId))
     .innerJoin(user, eq(user.id, account.id))
     .innerJoin(adminMfa, eq(adminMfa.accountId, account.id))
     .innerJoin(twoFactor, eq(twoFactor.userId, account.id))
+    // MFA 증명만 확인하는 호출에서도 조직이 없는 세션을 구분할 수 있게 한다.
+    .leftJoin(
+      member,
+      and(
+        eq(member.userId, session.userId),
+        eq(member.organizationId, session.activeOrganizationId),
+      ),
+    )
+    .leftJoin(
+      organizationRole,
+      and(
+        eq(organizationRole.organizationId, member.organizationId),
+        eq(organizationRole.role, member.role),
+      ),
+    )
     .where(
-      and(eq(session.id, sessionId), eq(session.userId, userId), gt(session.expiresAt, sql`now()`)),
+      and(
+        eq(session.id, sessionId),
+        eq(session.userId, userId),
+        token === undefined ? undefined : eq(session.token, token),
+        gt(session.expiresAt, sql`clock_timestamp()`),
+      ),
     );
   return row;
 }

@@ -243,6 +243,20 @@ P06-E의 공개 가입 접수 중단은 Domain AUTH-001을 따른다. Web의 가
 
 ---
 
+### 4.1.1. P12 캐러셀 API의 로컬 세션 검증 (2026-12-13)
+
+운영 로그인 전환 전에 요청별 권한 회수를 검증하기 위한 경로다. 기본 인증은 Auth.js로 유지한다.
+로컬 환경(`NEXT_PUBLIC_APP_ENV=local`)과 loopback Console origin에서만 서버에
+`CONSOLE_LOCAL_BETTER_AUTH_ORGANIZATION_ID`와 `CONSOLE_LOCAL_BETTER_AUTH_SECRET`을 함께 설정한다.
+이전·로그인에 사용한 전용 키를 주입하고 기존 Web·Console 인증 키나 MFA 암호화 키와 공유하지 않는다.
+두 값 중 하나만 있거나 환경이 잘못되면 거절한다. 검증을 끝내면 두 설정을 함께 제거한다.
+
+- 캐러셀 관리 API에서만 Better Auth 세션 쿠키를 읽는다. 서명 검증 후 세션·사용자·토큰·만료와
+  현재 계정·MFA 버전·활성 조직·멤버십·동적 역할을 같은 DB 조회에서 다시 대조한다.
+- 인증 실패는 401, 조직·멤버십·위임 권한 부족은 403이다. 기존 관리자 권한으로 대체하지 않는다.
+  권한을 요청마다 CASL로 구성한다. 조회가 필수이며 초안 저장과 업로드는 각각 위임한다.
+  공개·비공개 전환은 위임할 수 없다. 그 외 API와 로그인·화면 전환은 이 검증에 포함하지 않는다.
+
 ## 4.2. P08 Runner의 내부 상태 조회·결과 반영
 
 2026-10-28 P08 실행 연결의 첫 단위로 Console의 `GET /api/internal/waveform-jobs/{id}`와
