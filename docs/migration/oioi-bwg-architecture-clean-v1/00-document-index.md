@@ -57,7 +57,7 @@ migration / implementation plan
 | 03 | API / Error Architecture | 1.6 | active | HTTP / AppError / ApiError / error mapping |
 | 04 | Auth / Authz Architecture | 1.13 | active | Auth.js, RequestContext, CASL, Console MFA 회수, P08 내부 결과·로컬 operator 연결 인증, P12 역할 위임 |
 | 05 | Contract / Validation Architecture | 1.7 | active | Zod contract / DTO / boundary validation |
-| 06 | Server / Data Access Architecture | 1.2 | active | Service, Repository, Drizzle, transaction |
+| 06 | Server / Data Access Architecture | 1.3 | active | Service, Repository, Drizzle, transaction, Console 인증 저장소 |
 | 07 | Rendering / Query / Cache Architecture | 1.2 | active | RSC / Query / hydration / cache / retry 전략 |
 | 08 | Form / Client State Architecture | 1.0 | active | form / URL / local client state ownership |
 | 09 | Error UX / Observability Architecture | 1.5 | active | query/mutation error UX / logging / Sentry |

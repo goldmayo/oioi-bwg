@@ -1,10 +1,10 @@
 ---
 title: "Server / Data Access Architecture"
 document_id: "06"
-version: "1.2"
+version: "1.3"
 status: "active"
 authority: "architecture"
-updated_at: "2026-10-07"
+updated_at: "2026-12-13"
 depends_on:
   - "01"
   - "03"
@@ -20,7 +20,7 @@ tags:
   - "transaction"
 ---
 
-# oioi-bwg Server / Data Access Architecture v1.2
+# oioi-bwg Server / Data Access Architecture v1.3
 
 ## 1. 목적
 
@@ -124,6 +124,41 @@ root `drizzle/`을 유지한다. 추출은 SQL, constraint, pool 수치, transac
 변경하지 않는다. source package는 공통 Node 설정의 lib/types를 상속하고 모듈 해석만 `ESNext`/`Bundler`로
 설정한다. 별도 library build 없이 Next source transpilation으로 소비하므로 emitted Node ESM의
 확장자 규칙을 강제하지 않는다. Node 운영 스크립트의 공통 `NodeNext` 기본값은 유지한다.
+
+---
+
+## 2.2. Console 인증 저장소 (v1.3, 2026-12-13)
+
+P12 전환에서 기존 계정의 FK와 [AUTH-009](../DOMAIN_SPECIFICATION.md#auth-009-console-mfa-등록과-회수)를 보존한다.
+Better Auth의 [Drizzle 어댑터](https://better-auth.com/docs/adapters/drizzle)에는
+`consoleAuthSchema`만 전달해 도메인 `account`와 로그인 수단 `account`를 구분한다.
+
+- `console_auth_user.id`는 도메인 계정과 같은 UUIDv7 PK/FK다. 계정 생성 시 그 ID를 명시한다.
+  `console_auth_account`의 credential은 같은 사용자 UUID를 가리키며 공급자와 외부 식별자 쌍은 유일하다.
+- `session`의 MFA 버전이 비어 있으면 관리 권한을 부여하지 않는다. 전환 전에는 기존 `admin_mfa`가
+  버전과 사용 step의 원본이다. `two_factor`의 암호문과 잠금 정보만으로 접근을 허용하지 않는다.
+  `verification` 식별자는 챌린지 용도에 따라 달라지는 문자열이다.
+- `organization`별로 `member`의 사용자와 `organization_role`의 역할명은 각각 유일하다.
+  고정 역할도 있으므로 멤버와 `invitation`의 역할 유효성은 서비스에서 검증한다.
+  초대 유효성은 상태와 만료 시각을 함께 보고 발급·수락 시 재검사한다.
+- 기존 테이블 변경이나 계정 복제 없이 빈 테이블부터 추가한다. 실제 로그인·회수 전환과 데이터 이전은
+  [P12 계획](../implementation/console-guide-editor/P12-PLAN.md)의 별도 단계다.
+
+### 2.2.1. 계정별 이전·회수 (2026-12-13)
+
+운영자가 승인한 배정표를 서버에서 한 계정씩 처리한다. 호출자가 운영자 인증·승인과 키 공급을 책임진다.
+공개 요청에 이 서비스를 연결하지 않는다. 계정 ID·MFA 버전과 기존 조직의 동적 역할 ID·이름을 명시한다.
+고정 슈퍼관리자 생성은 이 경로에서 허용하지 않는다.
+
+- 암호 처리는 잠금 전에 끝내고 Account → credential → MFA를 잠가 원본 전체를 다시 대조한다.
+  역할을 공유 잠금으로 확인하고 사용자·로그인 수단·TOTP·멤버십·이전 완료 기록을 한 트랜잭션에서 저장한다.
+  같은 배정을 다시 요청하면 원본과 대상의 대응을 확인한다. 충돌·부분 이전은 덮어쓰지 않는다.
+- `console_auth_transfer`는 계정당 한 건이다. 운영자·요청·조직·역할 식별자와 역할명, MFA 버전,
+  이메일 확인·비밀번호 변경·이전 시각만 남긴다. 원본 삭제에 연동하지 않는다. 배포 전 0016·0017을
+  적용하고 런타임 역할 설정에서 해당 기록에 대한 앱의 SELECT·INSERT만 허용되는지 확인한다.
+- MFA 초기화와 계정 정지·복귀·역할 변경은 버전 증가와 함께 Better Auth 세션을 모두 삭제한다.
+  초기화하면 복제한 TOTP와 credential도 삭제한다. 재등록 이후에는 새 인증 수단을 별도 대조해야 한다.
+  세션 ID와 사용자 ID는 서버가 검증한 값만 받는다. MFA 증명 확인은 멤버십·업무 인가를 대신하지 않는다.
 
 ---
 

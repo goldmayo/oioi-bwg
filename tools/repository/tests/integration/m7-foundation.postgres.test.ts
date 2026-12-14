@@ -424,6 +424,16 @@ describe.sequential("M7 content, authorization, and persistence PostgreSQL regre
       "cheer_guide_publication",
       "account",
       "admin_mfa",
+      "console_auth_user",
+      "console_auth_account",
+      "console_auth_session",
+      "console_auth_verification",
+      "console_auth_two_factor",
+      "console_auth_organization",
+      "console_auth_member",
+      "console_auth_invitation",
+      "console_auth_organization_role",
+      "console_auth_transfer",
       "profile",
       "password_credential",
       "email_verification_challenge",
@@ -439,6 +449,12 @@ describe.sequential("M7 content, authorization, and persistence PostgreSQL regre
     `;
     expect(owners).toHaveLength(applicationObjects.length);
     expect(new Set(owners.map(({ owner }) => owner))).toEqual(new Set([runtimeMigratorRole]));
+    const [transfer] = await verificationSql`
+      select has_table_privilege(${runtimeAppRole}, 'public.console_auth_transfer', 'SELECT') as readable,
+             has_table_privilege(${runtimeAppRole}, 'public.console_auth_transfer', 'INSERT') as writable,
+             has_table_privilege(${runtimeAppRole}, 'public.console_auth_transfer', 'UPDATE, DELETE, TRUNCATE') as mutable
+    `;
+    expect(transfer).toEqual({ readable: true, writable: true, mutable: false });
 
     const [drizzleOwnership] = await verificationSql<
       { schema_owner: string; sequence_owner: string; table_owner: string }[]
@@ -498,7 +514,7 @@ describe.sequential("M7 content, authorization, and persistence PostgreSQL regre
     });
   });
 
-  test("applies tracked migrations 0000 through 0015 with exact hashes", async () => {
+  test("applies tracked migrations 0000 through 0017 with exact hashes", async () => {
     const journal = JSON.parse(readFileSync("drizzle/meta/_journal.json", "utf8")) as {
       entries: { tag: string }[];
     };
@@ -523,6 +539,8 @@ describe.sequential("M7 content, authorization, and persistence PostgreSQL regre
       "0013_operator_sessions",
       "0014_cheer_guide_working_snapshot",
       "0015_home_carousel",
+      "0016_console_auth",
+      "0017_console_auth_transfer",
     ]);
     expect(rows.map(({ hash }) => hash)).toEqual(
       journal.entries.map(({ tag }) =>
