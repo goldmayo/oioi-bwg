@@ -5,6 +5,7 @@ import type { AccountRole } from "../db/schema";
 import { AppError } from "../errors/app-error";
 import {
   incrementAdminMfaVersion,
+  isBootstrapSuper,
   lockConsoleAuthenticationFacts,
   resetAdminMfa,
 } from "../repositories/admin-mfa-repository";
@@ -18,7 +19,11 @@ import {
 export function resetConsoleMfa(accountId: string, expectedVersion: number | null) {
   return getDatabase().transaction(async (tx) => {
     const current = await lockConsoleAuthenticationFacts(tx, accountId);
-    if (!current.account || (current.mfa?.version ?? null) !== expectedVersion)
+    if (
+      !current.account ||
+      (current.mfa?.version ?? null) !== expectedVersion ||
+      (await isBootstrapSuper(tx, accountId))
+    )
       throw new AppError("FORBIDDEN");
     const rows = current.mfa
       ? await resetAdminMfa(tx, accountId, current.mfa.version)
@@ -45,6 +50,7 @@ export function changeConsoleAccountAccess(
     if (
       !current.account ||
       current.account.role !== expected.role ||
+      (await isBootstrapSuper(tx, accountId)) ||
       current.account.status !== expected.status ||
       (current.mfa?.version ?? null) !== expected.version ||
       ![expected.status, next.status].every(
@@ -69,7 +75,10 @@ export function changeConsoleAccountAccess(
 
 // Better Auth가 검증한 세션의 MFA 증명만 대조한다. 역할별 인가는 별도다.
 export async function hasCurrentConsoleMfa(userId: string, sessionId: string) {
-  const facts = await findConsoleSessionFacts(getDatabase(), userId, sessionId);
+  return isCurrentConsoleMfa(await findConsoleSessionFacts(getDatabase(), userId, sessionId));
+}
+
+export function isCurrentConsoleMfa(facts: Awaited<ReturnType<typeof findConsoleSessionFacts>>) {
   return (
     facts?.status === "ACTIVE" &&
     facts.role === "ADMIN" &&

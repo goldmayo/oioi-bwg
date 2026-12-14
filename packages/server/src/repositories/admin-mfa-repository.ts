@@ -3,7 +3,7 @@ import "server-only";
 import { and, eq, isNull, lt, or, sql } from "drizzle-orm";
 
 import type { DbExecutor } from "../db";
-import { account, adminMfa, passwordCredential } from "../db/schema";
+import { account, adminMfa, consoleAdminRegistration, passwordCredential } from "../db/schema";
 
 export function findAdminMfa(executor: DbExecutor, accountId: string) {
   return executor.query.adminMfa.findFirst({
@@ -23,7 +23,8 @@ export async function findConsoleAuthorizationFacts(executor: DbExecutor, accoun
     })
     .from(account)
     .innerJoin(adminMfa, eq(adminMfa.accountId, account.id))
-    .where(eq(account.id, accountId));
+    .leftJoin(consoleAdminRegistration, eq(account.id, consoleAdminRegistration.accountId))
+    .where(and(eq(account.id, accountId), isNull(consoleAdminRegistration.accountId)));
   return facts;
 }
 
@@ -45,6 +46,19 @@ export async function ensurePendingAdminMfa(
     })
     .returning();
   return pending;
+}
+
+export async function isBootstrapSuper(executor: DbExecutor, accountId: string) {
+  const [row] = await executor
+    .select({ id: consoleAdminRegistration.accountId })
+    .from(consoleAdminRegistration)
+    .where(
+      and(
+        eq(consoleAdminRegistration.accountId, accountId),
+        isNull(consoleAdminRegistration.invitationId),
+      ),
+    );
+  return !!row;
 }
 
 export function resetAdminMfa(executor: DbExecutor, accountId: string, expectedVersion: number) {

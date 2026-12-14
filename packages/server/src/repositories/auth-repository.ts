@@ -1,11 +1,11 @@
 import "server-only";
 
-import { eq } from "drizzle-orm";
+import { and, eq, notInArray } from "drizzle-orm";
 
 import type { DbExecutor } from "../db";
 import type { AccountRole, AccountStatus } from "../db/schema";
 import { isPostgresUniqueViolation } from "../db/postgres-error";
-import { account, passwordCredential, profile } from "../db/schema";
+import { account, consoleAdminRegistration, passwordCredential, profile } from "../db/schema";
 
 import {
   PasswordCredentialEmailConflictError,
@@ -75,7 +75,13 @@ export function findAuthorizationFactsByAccountId(executor: DbExecutor, accountI
 
 export function findConsolePasswordCredential(executor: DbExecutor, email: string) {
   return executor.query.passwordCredential.findFirst({
-    where: eq(passwordCredential.email, email),
+    where: and(
+      eq(passwordCredential.email, email),
+      notInArray(
+        passwordCredential.accountId,
+        executor.select({ id: consoleAdminRegistration.accountId }).from(consoleAdminRegistration),
+      ),
+    ),
     with: { account: true },
   });
 }

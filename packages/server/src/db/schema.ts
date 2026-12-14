@@ -309,6 +309,43 @@ export const consoleAuthTransfer = pgTable("console_auth_transfer", {
   createdAt: authCreatedAt(),
 });
 
+// 신규 계정의 인증 경계를 감사 로그 보존 기간과 분리한다. 최초 지정은 조직당 한 번뿐이다.
+export const consoleAdminRegistration = pgTable(
+  "console_admin_registration",
+  {
+    accountId: uuid("account_id").primaryKey(),
+    organizationId: uuid("organization_id").notNull(),
+    invitationId: uuid("invitation_id").unique(),
+    createdAt: authCreatedAt(),
+  },
+  (t) => [
+    uniqueIndex("console_admin_first_super")
+      .on(t.organizationId)
+      .where(sql`${t.invitationId} is null`),
+  ],
+);
+
+export const consoleAdminEvent = pgTable(
+  "console_admin_event",
+  {
+    id: authId(),
+    organizationId: uuid("organization_id").notNull(),
+    actorId: uuid("actor_id").notNull(),
+    action: text().notNull(),
+    targetId: uuid("target_id").notNull(),
+    role: text(),
+    actions: text().array(),
+    createdAt: authCreatedAt(),
+  },
+  (t) => [
+    index("console_admin_event_org_time").on(t.organizationId, t.createdAt),
+    check(
+      "console_admin_event_action",
+      sql`${t.action} in ('bootstrap','invite','cancel','accept','createRole','updateRole','deleteRole','assign','revoke')`,
+    ),
+  ],
+);
+
 export const profile = pgTable(
   "profile",
   {

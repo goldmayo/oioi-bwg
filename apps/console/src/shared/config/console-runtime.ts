@@ -1,3 +1,5 @@
+import { getAppEnvironment } from "./app-env";
+
 interface ConsoleEnvironment {
   [key: string]: string | undefined;
   CONSOLE_ORIGIN?: string;
@@ -34,6 +36,24 @@ export function getConsoleRuntimeConfig(env: ConsoleEnvironment = process.env) {
     throw new Error("Console requires its own CONSOLE_AUTH_SECRET of at least 32 characters");
   }
   return { origin, secret };
+}
+
+/** 전환 전 캐러셀과 관리자 계정의 로컬 검증 전용. 잘못된 설정으로 기존 관리자 세션을 허용하지 않는다. */
+export function getLocalConsoleSessionConfig(env: ConsoleEnvironment = process.env) {
+  const organizationId = env.CONSOLE_LOCAL_BETTER_AUTH_ORGANIZATION_ID;
+  const secret = env.CONSOLE_LOCAL_BETTER_AUTH_SECRET;
+  if (organizationId === undefined && secret === undefined) return null;
+  const baseURL = getConsoleOrigin(env);
+  if (
+    getAppEnvironment() !== "local" ||
+    !["127.0.0.1", "localhost", "[::1]"].includes(new URL(baseURL).hostname) ||
+    !organizationId ||
+    !secret ||
+    secret.length < 32 ||
+    [env.CONSOLE_AUTH_SECRET, env.AUTH_SECRET, env.CONSOLE_MFA_ENCRYPTION_KEY].includes(secret)
+  )
+    throw new Error("Invalid local Console session configuration");
+  return { organizationId, secret, baseURL };
 }
 
 /** 공개 전 제한된 등록만 명시적으로 열며 오타/누락은 닫힘으로 처리한다. */

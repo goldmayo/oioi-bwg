@@ -1,0 +1,250 @@
+import { randomBytes } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { generateSync } from "otplib";
+import { afterAll, afterEach, expect, test, vi } from "vitest";
+import { manageConsoleAdmins } from "../../src/services/console-admin-management";
+import {
+  beginConsoleLogin,
+  completeConsoleLogin,
+  logoutConsoleAdmin,
+} from "../../src/services/console-login-service";
+import { encryptAdminMfaSecret } from "../../src/auth/admin-mfa-crypto";
+import { generateAdminMfaSecret } from "../../src/auth/admin-mfa-totp";
+import { consolePassword } from "../../src/auth/console-credential-migration";
+import { getDatabase } from "../../src/db";
+import { createEntityId } from "../../src/db/entity-id";
+import {
+  account,
+  adminMfa,
+  consoleAdminEvent,
+  consoleAuthSchema as auth,
+  passwordCredential,
+} from "../../src/db/schema";
+import * as repo from "../../src/repositories/console-admin-repository";
+import { findConsolePasswordCredential } from "../../src/repositories/auth-repository";
+import { findConsoleAuthorizationFacts } from "../../src/repositories/admin-mfa-repository";
+import {
+  issueFirstSuper,
+  beginAdminEnrollment,
+  completeAdminEnrollment,
+} from "../../src/services/console-admin-enrollment";
+import {
+  changeConsoleAccountAccess,
+  resetConsoleMfa,
+} from "../../src/services/console-mfa-revocation-service";
+
+const url = new URL(process.env.DATABASE_URL ?? "http://invalid");
+if (
+  !["postgres:", "postgresql:"].includes(url.protocol) ||
+  url.search ||
+  !["localhost", "127.0.0.1"].includes(url.hostname) ||
+  !/^\/oioi_m7_test_[a-z0-9_]+$/.test(url.pathname)
+)
+  throw new Error("Refusing non-isolated database");
+const db = getDatabase();
+afterAll(() => db.$client.end());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+const denied = { code: "FORBIDDEN" };
+const password = randomBytes(10).toString("hex") + "Aa1!";
+const hash = consolePassword.hash(password);
+const address = () => createEntityId() + "@example.invalid";
+
+async function setup() {
+  const id = createEntityId(),
+    email = address(),
+    seed = generateAdminMfaSecret(),
+    recipient = address();
+  const config = {
+    baseURL: "http://localhost:3001",
+    organizationId: createEntityId(),
+    secret: randomBytes(32).toString("hex"),
+    mfaKey: randomBytes(32),
+  };
+  const now = new Date().toISOString();
+  await db.insert(account).values({ id, role: "ADMIN", status: "ACTIVE" });
+  await db.insert(passwordCredential).values({
+    accountId: id,
+    email,
+    passwordHash: await hash,
+    emailVerifiedAt: now,
+    passwordChangedAt: now,
+  });
+  await db.insert(adminMfa).values({
+    accountId: id,
+    version: 1,
+    lastUsedStep: 1,
+    enabledAt: now,
+    encryptedSecret: encryptAdminMfaSecret(id, seed, config.mfaKey),
+  });
+  let token = "";
+  await issueFirstSuper(
+    config,
+    { email, password, otp: generateSync({ secret: seed }) },
+    recipient,
+    async (to, value) => {
+      expect(to).toBe(recipient);
+      token = value;
+    },
+  );
+  const enroll = await beginAdminEnrollment(config, token);
+  const finish = (otp = generateSync({ secret: enroll.secret })) =>
+    completeAdminEnrollment(config, token, { ...enroll, password, otp });
+  return { config, token, recipient, finish, seed: enroll.secret };
+}
+
+test("최초 등록의 링크·MFA·경합을 확인하고 기존 관리자 로그인과 마지막 슈퍼 회수를 막는다", async () => {
+  const { config, token, recipient, finish } = await setup();
+  await expect(beginAdminEnrollment(config, token + "x")).rejects.toMatchObject(denied);
+  await expect(finish("invalid")).rejects.toMatchObject(denied);
+  expect(await db.$count(auth.user, eq(auth.user.email, recipient))).toBe(0);
+  const results = await Promise.allSettled([finish(), finish()]);
+  expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+  const id = results.find((r) => r.status === "fulfilled")!.value.accountId;
+  await expect(beginAdminEnrollment(config, token)).rejects.toMatchObject(denied);
+  expect(await findConsolePasswordCredential(db, recipient)).toBeUndefined();
+  expect(await findConsoleAuthorizationFacts(db, id)).toBeUndefined();
+  expect(await db.$count(consoleAdminEvent, eq(consoleAdminEvent.targetId, id))).toBe(1);
+  await expect(resetConsoleMfa(id, 1)).rejects.toMatchObject(denied);
+  await expect(
+    changeConsoleAccountAccess(
+      id,
+      { role: "ADMIN", status: "ACTIVE", version: 1 },
+      { role: "ADMIN", status: "SUSPENDED" },
+    ),
+  ).rejects.toMatchObject(denied);
+});
+
+test("감사 기록에 실패하면 계정과 등록 증명 소모를 함께 되돌린다", async () => {
+  const { recipient, finish } = await setup();
+  const spy = vi.spyOn(repo, "recordAdminEvent").mockRejectedValueOnce(new Error("private sql"));
+  try {
+    await expect(finish()).rejects.toThrow(/^CONSOLE_ADMIN_OPERATION_FAILED$/);
+  } finally {
+    spy.mockRestore();
+  }
+  expect(await db.$count(auth.user, eq(auth.user.email, recipient))).toBe(0);
+  await finish();
+});
+
+async function management() {
+  const { config, finish, seed, recipient } = await setup();
+  const { accountId } = await finish();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const login = async (email: string, secret: string) => {
+    vi.setSystemTime(Date.now() + 30000);
+    const challenge = await beginConsoleLogin(config, email, password);
+    const value = challenge.slice(challenge.indexOf("=") + 1).split(";")[0]!;
+    const session = await completeConsoleLogin(config, value, generateSync({ secret }));
+    return session.split(";")[0]!;
+  };
+  const cookie = await login(recipient, seed);
+  const deliveries: string[] = [];
+  const deliver = async (_email: string, token: string) => {
+    deliveries.push(token);
+  };
+  const run = (cmd: Parameters<typeof manageConsoleAdmins>[2], session = cookie, send = deliver) =>
+    manageConsoleAdmins(config, session, cmd, send);
+  return { config, accountId, run, login, deliveries, cookie };
+}
+const role = "editor";
+const create = {
+  action: "createRole",
+  role,
+  permission: { HomeCarousel: ["read"] },
+} satisfies Parameters<typeof manageConsoleAdmins>[2];
+
+test("슈퍼 인증 후 초대 수락, 역할 변경, 배정, 회수와 삭제를 검증한다", async () => {
+  const { config, accountId, run, login, deliveries } = await management();
+  const email = address();
+  await run(create);
+  await expect(run({ ...create, role: "SUPER_ADMIN" })).rejects.toMatchObject(denied);
+  await expect(run({ action: "revoke", userId: accountId })).rejects.toMatchObject(denied);
+  await run({ action: "invite", email, role });
+  await expect(run({ action: "deleteRole", role })).rejects.toMatchObject(denied);
+  const token = deliveries[0]!;
+  const challenge = await beginAdminEnrollment(config, token);
+  const { accountId: userId } = await completeAdminEnrollment(config, token, {
+    ...challenge,
+    password,
+    otp: generateSync({ secret: challenge.secret }),
+  });
+  const cookie = await login(email, challenge.secret);
+  await expect(run({ action: "list" }, cookie)).rejects.toMatchObject(denied);
+  await expect(run({ action: "deleteRole", role })).rejects.toMatchObject(denied);
+  await run({ action: "updateRole", role, permission: { HomeCarousel: ["read", "update"] } });
+  await run({ ...create, role: "admin" });
+  await run({ action: "assign", userId, role: "admin" });
+  await run({ action: "deleteRole", role });
+  await run({ action: "revoke", userId });
+  expect(await db.$count(auth.session, eq(auth.session.userId, userId))).toBe(0);
+  await run({ action: "assign", userId, role: "admin" });
+  const list = await run({ action: "list" });
+  expect(list).toMatchObject({
+    members: expect.arrayContaining([
+      expect.objectContaining({ userId, role: "admin", email: expect.stringContaining("***") }),
+    ]),
+    invitations: [],
+  });
+  expect(JSON.stringify(list)).not.toContain(email);
+});
+
+test("최근 MFA 시간이 지나면 조회만 허용하고 로그아웃 후에는 같은 쿠키로도 조회할 수 없다", async () => {
+  const { config, run, cookie } = await management();
+  vi.setSystemTime(Date.now() + 16 * 60 * 1000);
+  await expect(run(create)).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
+  await expect(run({ action: "list" })).resolves.toMatchObject({ roles: [] });
+  await logoutConsoleAdmin(config, cookie);
+  await expect(run({ action: "list" })).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
+});
+
+test("초대자의 MFA가 회수되면 남은 초대와 기존 관리 세션을 모두 거절한다", async () => {
+  const { config, accountId, run, deliveries } = await management();
+  await run(create);
+  await run({ action: "invite", role, email: address() });
+  const token = deliveries[0]!;
+  const enrollment = await beginAdminEnrollment(config, token);
+  await db.update(adminMfa).set({ version: 2 }).where(eq(adminMfa.accountId, accountId));
+  await expect(run({ action: "list" })).rejects.toMatchObject(denied);
+  await expect(
+    completeAdminEnrollment(config, token, {
+      ...enrollment,
+      password,
+      otp: generateSync({ secret: enrollment.secret }),
+    }),
+  ).rejects.toMatchObject(denied);
+});
+
+test("역할 및 초대 감사 실패를 롤백하고 취소된 등록을 차단한다", async () => {
+  const { config, run, deliveries } = await management();
+  const fail = () => vi.spyOn(repo, "recordAdminEvent").mockRejectedValueOnce(new Error("private"));
+  fail();
+  await expect(run(create)).rejects.toThrow("CONSOLE_ADMIN_OPERATION_FAILED");
+  await run(create);
+  const invite = { action: "invite", role, email: address() } as const;
+  fail();
+  await expect(run(invite)).rejects.toThrow("CONSOLE_ADMIN_OPERATION_FAILED");
+  expect(deliveries).toHaveLength(0);
+  const failed = await run(invite, undefined, async () => {
+    throw new Error("mail failed");
+  });
+  expect(failed).toMatchObject({ delivery: "failed" });
+  if (!("targetId" in failed) || !failed.targetId) throw new Error("missing invitation");
+  const result = await run({ action: "resend", invitationId: failed.targetId });
+  if (!("targetId" in result) || !result.targetId) throw new Error("missing invitation");
+  await run({ action: "resend", invitationId: failed.targetId });
+  await expect(beginAdminEnrollment(config, deliveries[0]!)).rejects.toMatchObject(denied);
+  const token = deliveries[1]!;
+  const enrollment = await beginAdminEnrollment(config, token);
+  await run({ action: "cancel", invitationId: result.targetId });
+  await expect(
+    completeAdminEnrollment(config, token, {
+      ...enrollment,
+      password,
+      otp: generateSync({ secret: enrollment.secret }),
+    }),
+  ).rejects.toMatchObject(denied);
+  await run({ action: "deleteRole", role });
+});

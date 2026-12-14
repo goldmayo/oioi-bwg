@@ -243,6 +243,29 @@ P06-E의 공개 가입 접수 중단은 Domain AUTH-001을 따른다. Web의 가
 
 ---
 
+### 4.1.1. P12 캐러셀 API의 로컬 세션 검증 (2026-12-13)
+
+운영 로그인 전환 전에 요청별 권한 회수를 검증하기 위한 경로다. 기본 인증은 Auth.js로 유지한다.
+로컬 환경(`NEXT_PUBLIC_APP_ENV=local`)과 loopback Console origin에서만 서버에
+`CONSOLE_LOCAL_BETTER_AUTH_ORGANIZATION_ID`와 `CONSOLE_LOCAL_BETTER_AUTH_SECRET`을 함께 설정한다.
+이전·로그인에 사용한 전용 키를 주입하고 기존 Web·Console 인증 키나 MFA 암호화 키와 공유하지 않는다.
+두 값 중 하나만 있거나 환경이 잘못되면 거절한다. 검증을 끝내면 두 설정을 함께 제거한다.
+
+- 캐러셀 관리 API는 Better Auth 세션 쿠키를 읽는다. 서명 검증 후 세션·사용자·토큰·만료와
+  현재 계정·MFA 버전·활성 조직·멤버십·동적 역할을 같은 DB 조회에서 다시 대조한다.
+- 인증 실패는 401, 조직·멤버십·위임 권한 부족은 403이다. 기존 관리자 권한으로 대체하지 않는다.
+  권한을 요청마다 CASL로 구성한다. 조회가 필수이며 초안 저장과 업로드는 각각 위임한다.
+  공개·비공개 전환은 위임할 수 없다.
+
+2026-12-14 변경으로 같은 로컬 설정에서 최초 등록부터 위임까지 확인할 수 있다.
+`/admin-invite`에서 링크의 fragment를 읽고 주소에서 제거한다. 비밀번호와 인증기 등록 후
+`/admin-access`에서 다음 TOTP로 로그인한다. 기존 Auth.js 로그인은 유지한다.
+`/api/admin/access`는 등록·로그인·로그아웃을 담당하며 로그인 도전과 세션 쿠키를 분리한다.
+`/admin-accounts`의 목록과 변경은 `/api/admin/accounts`에서 매번 현재 슈퍼 권한을 확인한다.
+로컬 검증에서는 마지막 MFA 로그인 후 15분을 넘기면 변경 전에 다시 로그인한다. 운영 기한은 미확정이다.
+두 API는 응답을 캐시하지 않는다. 변경 요청은 Origin과 JSON 본문 4 KiB 제한을 검사한다.
+설정과 실행 방법은 [등록과 위임 관리](06-server-data-access-architecture.md#222-최초-슈퍼관리자와-위임-관리-2026-12-14)에 둔다.
+
 ## 4.2. P08 Runner의 내부 상태 조회·결과 반영
 
 2026-10-28 P08 실행 연결의 첫 단위로 Console의 `GET /api/internal/waveform-jobs/{id}`와
