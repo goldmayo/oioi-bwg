@@ -21,9 +21,12 @@ import {
 } from "../repositories/home-carousel-repository";
 import { getPublicAssetBaseUrl } from "../storage/upload-public-asset";
 
-function requireAdmin(ctx: RequestContext) {
+function requireCarouselAccess(
+  ctx: RequestContext,
+  action: "read" | "update" | "publish" | "unpublish",
+) {
   requireUser(ctx);
-  if (ctx.ability.cannot("manage", "all")) throw new AppError("FORBIDDEN");
+  if (ctx.ability.cannot(action, "HomeCarousel")) throw new AppError("FORBIDDEN");
 }
 
 function validateImages(items: { image: HomeCarouselImage }[]) {
@@ -54,7 +57,7 @@ function mapAdmin(row: Awaited<ReturnType<typeof findHomeCarousel>>): AdminHomeC
 }
 
 export async function getAdminHomeCarousel(ctx: RequestContext) {
-  requireAdmin(ctx);
+  requireCarouselAccess(ctx, "read");
   return mapAdmin(await findHomeCarousel(getDatabase()));
 }
 
@@ -71,7 +74,7 @@ export async function saveAdminHomeCarouselDraft(
   ctx: RequestContext,
   input: SaveHomeCarouselDraft,
 ) {
-  requireAdmin(ctx);
+  requireCarouselAccess(ctx, "update");
   const db = getDatabase();
   const current = mapAdmin(await findHomeCarousel(db));
   if (current.lockVersion !== input.expectedLockVersion)
@@ -90,7 +93,7 @@ export async function publishAdminHomeCarousel(
   ctx: RequestContext,
   input: HomeCarouselVersionInput,
 ) {
-  requireAdmin(ctx);
+  requireCarouselAccess(ctx, "publish");
   const db = getDatabase();
   const current = mapAdmin(await findHomeCarousel(db));
   if (current.lockVersion !== input.expectedLockVersion)
@@ -107,7 +110,7 @@ export async function unpublishAdminHomeCarousel(
   ctx: RequestContext,
   input: HomeCarouselVersionInput,
 ) {
-  requireAdmin(ctx);
+  requireCarouselAccess(ctx, "unpublish");
   const db = getDatabase();
   const current = mapAdmin(await findHomeCarousel(db));
   if (current.lockVersion !== input.expectedLockVersion)
