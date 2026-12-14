@@ -1,0 +1,85 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+
+import { ApiError } from "@/shared/api/http-errors";
+
+import { AdminAccounts } from "./AdminAccounts";
+
+const { send, load } = vi.hoisted(() => ({ send: vi.fn(), load: vi.fn() }));
+vi.mock("@/shared/model/useMediaQuery", () => ({ useMediaQuery: () => false }));
+vi.mock("@/entities/console-admin", () => ({
+  adminOverviewOptions: () => ({ queryKey: ["admins"], queryFn: load, retry: false }),
+  useAdminCommand: () => ({ mutateAsync: send }),
+  logoutAdmin: vi.fn(),
+}));
+const id = "019a0170-0000-7000-8000-000000000001";
+const overview = {
+  members: [
+    { userId: id, email: "a***@example.com", role: "editor" },
+    { userId: "super", email: "s***@example.com", role: "super_admin" },
+  ],
+  roles: [{ id, role: "editor", actions: ["read"] }],
+  invitations: [
+    { id, email: "i***@example.com", role: "editor", expiresAt: "2027-01-01T00:00:00.000Z" },
+  ],
+};
+function show() {
+  load.mockResolvedValue(overview);
+  send.mockResolvedValue({ targetId: id });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <AdminAccounts />
+    </QueryClientProvider>,
+  );
+}
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+
+it("슈퍼 관리자를 보호하고 회수 확인 전에 변경을 보내지 않는다", async () => {
+  show();
+  const row = (await screen.findByText("보호됨")).closest("tr")!;
+  expect(within(row).queryByRole("button")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "회수" }));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getByText(/a\*\*\*@example.com/)).toBeTruthy();
+  expect(send).not.toHaveBeenCalled();
+  fireEvent.click(dialog.getByRole("button", { name: "역할 회수" }));
+  await waitFor(() => expect(send).toHaveBeenCalledWith({ action: "revoke", userId: id }));
+});
+
+it("역할에 조회 권한을 유지하고 사용 중인 역할의 삭제를 막는다", async () => {
+  show();
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: /역할/ }), { button: 0 });
+  expect(screen.getByText("사용 중")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "삭제" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "수정" }));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getByLabelText("조회 (필수)").hasAttribute("disabled")).toBe(true);
+  fireEvent.click(dialog.getByLabelText("초안 저장"));
+  fireEvent.click(dialog.getByRole("button", { name: "권한 수정" }));
+  await waitFor(() =>
+    expect(send).toHaveBeenCalledWith({
+      action: "updateRole",
+      role: "editor",
+      permission: { HomeCarousel: ["read", "update"] },
+    }),
+  );
+});
+
+it("재발송은 마스킹된 이메일 대신 초대 ID로 요청한다", async () => {
+  show();
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: /초대 대기/ }), { button: 0 });
+  fireEvent.click(screen.getByRole("button", { name: "재발송" }));
+  fireEvent.click(screen.getByRole("button", { name: "초대 재발송" }));
+  await waitFor(() => expect(send).toHaveBeenCalledWith({ action: "resend", invitationId: id }));
+});
+
+it("조회가 거절되면 관리 동작을 표시하지 않는다", async () => {
+  load.mockRejectedValueOnce(new ApiError(403, { code: "FORBIDDEN", message: "거절" }));
+  show();
+  expect((await screen.findByRole("alert")).textContent).toContain("슈퍼 관리자");
+  expect(screen.queryByRole("tablist")).toBeNull();
+});

@@ -12,6 +12,7 @@
     "./album": "./src/album.ts",
     "./authorization": "./src/authorization.ts",
     "./console-mfa": "./src/console-mfa.ts",
+    "./console-admin": "./src/console-admin.ts",
     "./error": "./src/error.ts",
     "./signup": "./src/signup.ts",
     "./song": "./src/song.ts",
