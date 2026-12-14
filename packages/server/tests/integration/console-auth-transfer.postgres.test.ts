@@ -19,7 +19,10 @@ import {
   passwordCredential,
 } from "../../src/db/schema";
 import * as repo from "../../src/repositories/console-auth-transfer-repository";
-import { transferConsoleAdmin } from "../../src/services/console-auth-transfer-service";
+import {
+  preflightConsoleAdmin,
+  transferConsoleAdmin,
+} from "../../src/services/console-auth-transfer-service";
 import { resetConsoleMfa } from "../../src/services/console-mfa-revocation-service";
 
 const url = new URL(process.env.DATABASE_URL ?? "http://invalid");
@@ -54,7 +57,8 @@ async function fixture() {
     organizationId,
     role,
     roleId,
-    operatorId: createEntityId(),
+    operatorId: accountId,
+    operatorVersion: 3,
     requestId: createEntityId(),
     mfaVersion: 3,
   };
@@ -153,7 +157,18 @@ test("이미 다른 사용자가 점유한 이메일을 덮어쓰지 않는다",
   const owner = createEntityId();
   await db.insert(account).values({ id: owner, role: "USER", status: "ACTIVE" });
   await db.insert(tables.user).values({ id: owner, email, name: owner });
+  await expect(preflightConsoleAdmin(assignment, keys)).rejects.toThrow("TRANSFER_CONFLICT");
   await expect(transferConsoleAdmin(assignment, keys)).rejects.toThrow(/^TRANSFER_WRITE_FAILED$/);
   expect(await db.$count(tables.user, eq(tables.user.id, owner))).toBe(1);
   expect(await db.$count(consoleAuthTransfer, eq(consoleAuthTransfer.accountId, id))).toBe(0);
+});
+
+test("사전 점검 이후 운영자 MFA가 회수되면 대상 계정도 이전하지 않는다", async () => {
+  const operator = await fixture();
+  const { assignment, keys, accountId } = await fixture();
+  const approved = { ...assignment, operatorId: operator.accountId };
+  expect(await preflightConsoleAdmin(approved, keys)).toBe("ready");
+  await resetConsoleMfa(operator.accountId, 3);
+  await expect(transferConsoleAdmin(approved, keys)).rejects.toThrow("OPERATOR_REJECTED");
+  expect(await db.$count(tables.user, eq(tables.user.id, accountId))).toBe(0);
 });
