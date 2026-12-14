@@ -495,10 +495,15 @@ Production DB를 test target으로 사용하지 않는다.
 현재 migration 브랜치와 CI/CD 계약:
 
 ```text
-feature/* → PR → main (통합, 배포 없음)
+feature/* (독립 이슈) → PR → main (통합, 배포 없음)
+feature/* (하위 이슈) → 같은 epic/*에 로컬 통합 → Epic PR → main (통합, 배포 없음)
 main → Promotion PR → production (OCI Development 배포 대상)
 ```
 
+2026-12-14 [#495](https://github.com/goldmayo/oioi-bwg/issues/495)에서 일반 기능 PR에 Epic 통합 경로를 추가했다.
+하위 작업은 [AGENTS §2](../../../AGENTS.md#2-브랜치와-변경-절차)에 따라 검토하고 같은 Epic에 합친다.
+현재 `epic/*`를 대상으로 PR을 열면 전체 검증으로 분류된다. 기본값은 하위 PR 없이 Epic에서
+`main`으로 한 번에 PR을 올리는 것이다. 최종 PR에는 기존 strict·squash·필수 verify와 배포 분리를 적용한다.
 2026-11-03 사용자 결정으로 작업 중 Draft PR과 병합 전 Ready PR을 분리한다.
 2026-12-12부터 Draft는 push와 같은 검사를 두 번 실행하지 않도록 잠금 파일 고정 설치 후
 `pnpm verify --dry-run`으로 변경 범위와 명령을 산출하고 `pnpm exec turbo boundaries`를 실행한다.
