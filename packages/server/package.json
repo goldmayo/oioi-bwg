@@ -34,6 +34,7 @@
     "./services/console-mfa-service": "./src/services/console-mfa-service.ts",
     "./services/console-login-service": "./src/services/console-login-service.ts",
     "./services/console-admin-bootstrap-service": "./src/services/console-admin-bootstrap-service.ts",
+    "./services/console-admin-enrollment": "./src/services/console-admin-enrollment.ts",
     "./services/console-auth-transfer-service": "./src/services/console-auth-transfer-service.ts",
     "./services/console-mfa-revocation-service": "./src/services/console-mfa-revocation-service.ts",
     "./services/console-request-authorization": "./src/services/console-request-authorization.ts",

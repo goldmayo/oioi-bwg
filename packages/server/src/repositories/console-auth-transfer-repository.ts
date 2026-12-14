@@ -86,6 +86,15 @@ export async function insertConsoleTransfer(
   record: typeof consoleAuthTransfer.$inferInsert,
   data: { email: string; passwordHash: string; secret: string; backupCodes: string },
 ) {
+  await insertConsoleIdentity(tx, record, data);
+  await tx.insert(consoleAuthTransfer).values(record);
+}
+
+export async function insertConsoleIdentity(
+  tx: Transaction,
+  record: { accountId: string; organizationId: string; role: string },
+  data: { email: string; passwordHash: string; secret: string; backupCodes: string },
+) {
   const { accountId: userId, organizationId, role } = record;
   await tx.insert(auth.user).values({
     id: userId,
@@ -101,5 +110,4 @@ export async function insertConsoleTransfer(
     .insert(auth.twoFactor)
     .values({ userId, verified: true, secret: data.secret, backupCodes: data.backupCodes });
   await tx.insert(auth.member).values({ userId, organizationId, role });
-  await tx.insert(consoleAuthTransfer).values(record);
 }
