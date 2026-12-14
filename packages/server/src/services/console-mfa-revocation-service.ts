@@ -75,7 +75,10 @@ export function changeConsoleAccountAccess(
 
 // Better Auth가 검증한 세션의 MFA 증명만 대조한다. 역할별 인가는 별도다.
 export async function hasCurrentConsoleMfa(userId: string, sessionId: string) {
-  const facts = await findConsoleSessionFacts(getDatabase(), userId, sessionId);
+  return isCurrentConsoleMfa(await findConsoleSessionFacts(getDatabase(), userId, sessionId));
+}
+
+export function isCurrentConsoleMfa(facts: Awaited<ReturnType<typeof findConsoleSessionFacts>>) {
   return (
     facts?.status === "ACTIVE" &&
     facts.role === "ADMIN" &&
