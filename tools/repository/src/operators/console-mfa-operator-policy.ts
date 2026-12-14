@@ -63,7 +63,7 @@ export function parseOperatorArguments(args: string[]) {
     : { ...base, command: "mfa-reset" as const };
 }
 
-function readProtectedOperatorFile(file: string) {
+export function readProtectedOperatorFile(file: string) {
   let fd: number | undefined;
   try {
     if (!process.getuid) throw new Error();
