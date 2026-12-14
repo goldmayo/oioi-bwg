@@ -4,7 +4,7 @@ import postgres, { type TransactionSql } from "postgres";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 const PRODUCTION_ACK = "I_UNDERSTAND_THIS_CHANGES_DATABASE_ROLES";
-const TRANSFER_LOG = "console_auth_transfer";
+const APPEND_ONLY = ["console_auth_transfer", "console_admin_registration", "console_admin_event"];
 const APPLICATION_TABLES = [
   "album",
   "song",
@@ -31,7 +31,7 @@ const APPLICATION_TABLES = [
   "console_auth_member",
   "console_auth_invitation",
   "console_auth_organization_role",
-  TRANSFER_LOG,
+  ...APPEND_ONLY,
   "operator_session",
   "profile",
   "password_credential",
@@ -169,9 +169,9 @@ export async function configurePostgresRuntimeRoles({
       await transferSequence(sql, "drizzle", DRIZZLE_SEQUENCE, migratorRole);
 
       for (const table of APPLICATION_TABLES) {
-        if (table === TRANSFER_LOG) {
-          await sql`revoke update, delete, truncate on table public.console_auth_transfer from ${sql(appRole)}`;
-          await sql`grant select, insert on table public.console_auth_transfer to ${sql(appRole)}`;
+        if (APPEND_ONLY.includes(table)) {
+          await sql`revoke update, delete, truncate on table public.${sql(table)} from ${sql(appRole)}`;
+          await sql`grant select, insert on table public.${sql(table)} to ${sql(appRole)}`;
           continue;
         }
         await sql`
@@ -257,7 +257,7 @@ export async function configurePostgresRuntimeRoles({
             has_table_privilege(current_user, ${qualifiedName}, 'update') as can_update,
             has_table_privilege(current_user, ${qualifiedName}, 'delete') as can_delete
         `;
-        const mutable = table !== TRANSFER_LOG;
+        const mutable = !APPEND_ONLY.includes(table);
         if (
           !privileges?.can_select ||
           !privileges.can_insert ||

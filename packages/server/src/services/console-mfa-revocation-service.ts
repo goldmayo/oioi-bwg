@@ -5,6 +5,7 @@ import type { AccountRole } from "../db/schema";
 import { AppError } from "../errors/app-error";
 import {
   incrementAdminMfaVersion,
+  isBootstrapSuper,
   lockConsoleAuthenticationFacts,
   resetAdminMfa,
 } from "../repositories/admin-mfa-repository";
@@ -18,7 +19,11 @@ import {
 export function resetConsoleMfa(accountId: string, expectedVersion: number | null) {
   return getDatabase().transaction(async (tx) => {
     const current = await lockConsoleAuthenticationFacts(tx, accountId);
-    if (!current.account || (current.mfa?.version ?? null) !== expectedVersion)
+    if (
+      !current.account ||
+      (current.mfa?.version ?? null) !== expectedVersion ||
+      (await isBootstrapSuper(tx, accountId))
+    )
       throw new AppError("FORBIDDEN");
     const rows = current.mfa
       ? await resetAdminMfa(tx, accountId, current.mfa.version)
@@ -45,6 +50,7 @@ export function changeConsoleAccountAccess(
     if (
       !current.account ||
       current.account.role !== expected.role ||
+      (await isBootstrapSuper(tx, accountId)) ||
       current.account.status !== expected.status ||
       (current.mfa?.version ?? null) !== expected.version ||
       ![expected.status, next.status].every(
