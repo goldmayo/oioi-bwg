@@ -2,9 +2,11 @@ import { redirect } from "next/navigation";
 
 import { LazyLoginForm } from "@/features/auth";
 
+import { rethrowAdminPageError } from "@/server/auth/admin-page-context";
 import { getRequestContext } from "@/server/auth/request-context";
 
 import {
+  getLocalConsoleSessionConfig,
   isConsoleMfaEnrollmentEnabled,
   isConsoleOperatorEnabled,
 } from "@/shared/config/console-runtime";
@@ -19,7 +21,11 @@ export default async function AdminLoginPage({
 }) {
   const { code, next } = await searchParams;
   const destination = next === "operator" && isConsoleOperatorEnabled() ? "operator" : "admin";
-  const context = await getRequestContext();
+  const context = await getRequestContext().catch(rethrowAdminPageError);
+  if (getLocalConsoleSessionConfig()) {
+    if (context.user) redirect(destination === "operator" ? "/operator-connect" : "/");
+    redirect(destination === "operator" ? "/admin-access?next=operator" : "/admin-access");
+  }
   if (context.user) redirect(destination === "operator" ? "/operator-connect" : "/admin");
 
   return (

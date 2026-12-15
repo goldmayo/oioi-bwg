@@ -62,7 +62,7 @@ it("역할에 조회 권한을 유지하고 사용 중인 역할의 삭제를 �
   expect(screen.queryByRole("button", { name: "삭제" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "수정" }));
   const dialog = within(screen.getByRole("dialog"));
-  expect(dialog.getByLabelText("조회 (필수)").hasAttribute("disabled")).toBe(true);
+  expect((dialog.getByLabelText("홈 캐러셀 조회") as HTMLInputElement).checked).toBe(true);
   fireEvent.click(dialog.getByLabelText("초안 저장"));
   fireEvent.click(dialog.getByRole("button", { name: "권한 수정" }));
   await waitFor(() =>
@@ -70,6 +70,28 @@ it("역할에 조회 권한을 유지하고 사용 중인 역할의 삭제를 �
       action: "updateRole",
       role: "editor",
       permission: { HomeCarousel: ["read", "update"] },
+    }),
+  );
+});
+
+it("파형 전용 역할에서 캐러셀 권한을 제외하고 빈 권한은 막는다", async () => {
+  show();
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: /역할/ }), { button: 0 });
+  fireEvent.click(screen.getByRole("button", { name: "수정" }));
+  const dialog = within(screen.getByRole("dialog"));
+  fireEvent.click(dialog.getByLabelText("홈 캐러셀 조회"));
+  expect(dialog.getByLabelText("초안 저장").hasAttribute("disabled")).toBe(true);
+  const save = dialog.getByRole("button", { name: "권한 수정" });
+  fireEvent.click(save);
+  expect((await dialog.findByRole("alert")).textContent).toContain("하나 이상");
+  expect(send).not.toHaveBeenCalled();
+  fireEvent.click(dialog.getByLabelText(/파형 조회/));
+  fireEvent.click(save);
+  await waitFor(() =>
+    expect(send).toHaveBeenCalledWith({
+      action: "updateRole",
+      role: "editor",
+      permission: { WaveformSource: ["read", "register"] },
     }),
   );
 });

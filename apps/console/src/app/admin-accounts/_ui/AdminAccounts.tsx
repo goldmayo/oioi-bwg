@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { LogOut, Plus, UserPlus } from "lucide-react";
+import { Plus, UserPlus } from "lucide-react";
 import { Tabs } from "radix-ui";
-import { toast } from "sonner";
 
-import { type AdminOverview, adminOverviewOptions, logoutAdmin } from "@/entities/console-admin";
+import { ConsoleLogoutButton } from "@/features/auth";
+
+import { type AdminOverview, adminOverviewOptions } from "@/entities/console-admin";
 
 import { ApiError } from "@/shared/api/http-errors";
 import { AppLogo } from "@/shared/ui/app-logo";
@@ -24,17 +24,6 @@ const sections = [
 
 export function AdminAccounts() {
   const overview = useQuery(adminOverviewOptions());
-  const [leaving, setLeaving] = useState(false);
-  async function logout() {
-    setLeaving(true);
-    try {
-      await logoutAdmin();
-      window.location.replace("/admin-access");
-    } catch {
-      setLeaving(false);
-      toast.error("로그아웃하지 못했습니다. 다시 시도해 주세요.");
-    }
-  }
   const status = overview.error instanceof ApiError ? overview.error.status : undefined;
   return (
     <div className="bg-background min-h-dvh font-sans">
@@ -44,10 +33,7 @@ export function AdminAccounts() {
             <AppLogo />
             <span className="text-sm font-medium">Console</span>
           </div>
-          <Button variant="ghost" disabled={leaving} onClick={logout}>
-            <LogOut aria-hidden="true" />
-            로그아웃
-          </Button>
+          <ConsoleLogoutButton />
         </div>
       </header>
       <main className="mx-auto max-w-5xl space-y-6 px-4 py-6 md:px-8 md:py-9">
@@ -104,7 +90,7 @@ function Overview({ data }: { data: AdminOverview }) {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-muted-foreground min-w-40 flex-1 text-sm">
               {key === "roles"
-                ? "역할별로 홈 캐러셀 권한을 설정합니다."
+                ? "역할별로 홈 캐러셀과 파형 작업 권한을 설정합니다."
                 : key === "invitations"
                   ? "초대 만료 시각은 한국 시간 기준입니다."
                   : "슈퍼 관리자의 역할은 변경하거나 회수할 수 없습니다."}
