@@ -1,7 +1,7 @@
 ---
 title: "Server / Data Access Architecture"
 document_id: "06"
-version: "1.5"
+version: "1.6"
 status: "active"
 authority: "architecture"
 updated_at: "2026-12-15"
@@ -20,7 +20,7 @@ tags:
   - "transaction"
 ---
 
-# oioi-bwg Server / Data Access Architecture v1.5
+# oioi-bwg Server / Data Access Architecture v1.6
 
 ## 1. 목적
 
@@ -254,6 +254,20 @@ P12 서버 검증 단계다. `0018_console_admin_access` 적용 후 런타임 �
    재발급에는 새 증빙 ID와 새 파일명이 필요하다.
 4. 운영 사용은 #502에서 별도 승인한다. 지정된 호스트의 개인별 실행 계정과 제한된 DB·비밀 접근,
    운영자 식별·감사 보존과 마지막 슈퍼 복구 리허설을 확인하기 전에는 로컬 제한을 풀지 않는다.
+
+### 2.2.4. Console 전환과 중단
+
+v1.6 (2026-12-15, #502)에서 계정별 이전과 별개로 Console 전체의 세션을 회수한다.
+조직 ID는 최초 슈퍼관리자의 준비 상태를 확인하는 데 사용한다. 회수 대상은 모든 조직이다.
+전환은 최초 등록·계정·로그인 수단·인증기·멤버십을 대조한다. 접근 상실 시에도 중단 회수는 허용한다.
+
+1. [로컬 실행 도구](../implementation/LOCAL-DEVELOPMENT-ENVIRONMENT.md#console-전체-세션-회수)는
+   보호된 DB 대상과 모드, 조직, 대상 상태를 확인값에 묶는다. 실행 시 잠금을 즉시 얻지 못하거나
+   점검 이후 상태가 달라지면 중단한다. 실행 전 유입 요청과 작업자를 멈춘다.
+2. 서비스의 단일 트랜잭션에서 세션·로그인 증명·Operator 연결을 삭제하고 활성 푸시 연결을 해제한다.
+   오류 시 전체를 롤백한다. 초대·복구 승인, 계정·인증기 및 사용한 OTP 이력은 보존한다.
+3. DB 회수만으로 기존 Auth.js JWT는 폐기되지 않는다. 승인된 호스트에서 기존 서명 키를 교체한다.
+   인증기 암호화에 쓰는 Better Auth 키는 이전 때 사용한 값을 유지한다.
 
 # 3. Repository는 둔다
 
