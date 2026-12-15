@@ -61,14 +61,12 @@ async function setup(organizationId: string) {
   };
   await db.insert(account).values({ id, role: "ADMIN", status: "ACTIVE" });
   await bootstrapConsoleAdminCredential(id, null, email, password);
-  await db
-    .insert(adminMfa)
-    .values({
-      accountId: id,
-      encryptedSecret: encryptAdminMfaSecret(id, seed, config.mfaKey),
-      enabledAt: new Date().toISOString(),
-      lastUsedStep: 1,
-    });
+  await db.insert(adminMfa).values({
+    accountId: id,
+    encryptedSecret: encryptAdminMfaSecret(id, seed, config.mfaKey),
+    enabledAt: new Date().toISOString(),
+    lastUsedStep: 1,
+  });
   let token = "";
   await issueFirstSuper(
     config,
@@ -137,15 +135,13 @@ test("전환 전 일괄 폐기는 대상을 다시 확인하고 기존 로그인
   const operator = await createOperatorGrant();
   await createOperatorGrant(new Date(), organizationId);
   const fid = createEntityId();
-  await db
-    .insert(pushInstallation)
-    .values({
-      fid,
-      accountId: userId,
-      mfaVersion: 1,
-      expiresAt: expiresAt.toISOString(),
-      bindingVersion: 2147483647,
-    });
+  await db.insert(pushInstallation).values({
+    fid,
+    accountId: userId,
+    mfaVersion: 1,
+    expiresAt: expiresAt.toISOString(),
+    bindingVersion: 2147483647,
+  });
   const current = () => db.$count(auth.session, eq(auth.session.userId, userId));
   const check = async () => JSON.parse((await run("cutover")).output);
   const initial = await check();
