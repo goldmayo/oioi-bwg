@@ -1,11 +1,27 @@
 import { getDatabase } from "@oioi-bwg/server/db";
-import { AppError } from "@oioi-bwg/server/errors/app-error";
 import {
   changeConsoleAccountAccess,
   resetConsoleMfa,
 } from "@oioi-bwg/server/services/console-mfa-revocation-service";
 
 import { OperatorError, parseOperatorArguments } from "./console-mfa-operator-policy";
+import { verifyOperatorDatabaseTarget } from "./console-database-target";
+
+export async function executeHostAccess(input: unknown, serverStartedAt: string) {
+  if (
+    process.env.CONSOLE_AUTH_MODE !== "disabled" ||
+    process.env.CONSOLE_MFA_ENROLLMENT_ENABLED !== "false"
+  )
+    throw new OperatorError("INVALID_REQUEST");
+  const { executeAccess } = await import("./console-oci-access");
+  const target = { name: "oioibawige", role: "oioi_app", serverStartedAt };
+  const db = getDatabase();
+  try {
+    return await executeAccess(db, target, input);
+  } finally {
+    await db.$client.end();
+  }
+}
 
 export async function executeOperatorRequest(
   request: ReturnType<typeof parseOperatorArguments>,
@@ -36,32 +52,6 @@ export async function executeOperatorRequest(
   }
 }
 
-export function operatorFailure(error: unknown) {
-  return error instanceof OperatorError
-    ? error.code
-    : error instanceof AppError && error.code === "FORBIDDEN"
-      ? "STATE_CHANGED"
-      : "OPERATION_FAILED";
-}
+export { operatorFailure } from "./console-mfa-operator-policy";
 
-export async function verifyOperatorDatabaseTarget(
-  database: ReturnType<typeof getDatabase>,
-  config: { name: string; role: string; serverStartedAt: string },
-) {
-  const [identity] = await database.$client`select current_database() as name, current_user as role,
-      extract(epoch from pg_catalog.pg_postmaster_start_time())::text as started,
-      current_setting('server_version_num')::integer / 10000 as major,
-      rolsuper or rolcreatedb or rolcreaterole or rolreplication or rolbypassrls as privileged,
-      pg_catalog.pg_has_role(current_user, (select relowner from pg_class where oid='public.admin_mfa'::regclass), 'MEMBER') as owner
-      from pg_roles where rolname=current_user`;
-  if (
-    !identity ||
-    identity.name !== config.name ||
-    identity.role !== config.role ||
-    identity.started !== config.serverStartedAt ||
-    identity.major !== 17 ||
-    identity.privileged ||
-    identity.owner
-  )
-    throw new OperatorError("DATABASE_TARGET_REJECTED");
-}
+export { verifyOperatorDatabaseTarget };

@@ -13,6 +13,8 @@ const output = await build({
   platform: "node",
   target: "node22",
   format: "cjs",
+  // 컨테이너에 포함된 동일 아키텍처의 네이티브 모듈을 사용한다.
+  external: ["argon2"],
   conditions: ["react-server"],
   metafile: true,
 });

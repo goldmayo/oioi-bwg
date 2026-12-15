@@ -568,7 +568,8 @@ root 보호 경로에 백업한다. GA4를 지원하는 materializer와 두 입�
 2. [이전·복구 절차](../../docs/migration/implementation/LOCAL-DEVELOPMENT-ENVIRONMENT.md#계정-이전-중단과-복구-리허설)와
    운영 계정 대조 및 구세션 회수 완료를 확인한다. 기존 Auth.js JWT가 다시 유효해지지 않도록
    `CONSOLE_AUTH_SECRET`은 새 버전으로 교체하고 복구 시에도 과거 버전을 주입하지 않는다.
-   로컬 전용 CLI의 제한을 해제하지 않는다. 승인된 호스트 실행 절차가 없으면 중단한다.
+   로컬 전용 CLI의 제한을 해제하지 않는다. [호스트 실행 경로](#101-p12-인증-관리-명령)의 설치와
+   격리 등록·복구 경로를 사전 승인하고 검증하지 못했으면 중단한다.
    운영 Console의 `CONSOLE_ORIGIN`은 HTTPS와
    루프백 외 호스트를 사용한다. 대상 조직 ID는 소문자 UUIDv7이다. 전용 Vault에는 이전 시 사용한
    `targetKey`와 같은 32바이트 표준 Base64 문자열을 둔다. Web·기존 Console 인증·MFA 키와 분리하며
@@ -681,6 +682,44 @@ attempt에 사유·변경 인자를 기록하고 파일과 디렉터리를 fsync
 READ ONLY로 대조해 실제 결과를 판단한다. 요청 내용을 바꾸어 자동 재시도하거나 version을 되돌리지 않는다.
 MFA reset은 암호문을 폐기하므로 새 등록이 필요하다. 이전 JWT 401·실제 OTP 재등록·새 로그인·등록 재차단·
 관리 CRUD 검증을 마친 뒤 공개 접근을 복원한다. 설치/호출 자체가 D 완료를 뜻하지 않는다.
+
+### 10.1. P12 인증 관리 명령
+
+[#504](https://github.com/goldmayo/oioi-bwg/issues/504)는 위 개인 운영자의 실행 절차와 배포 잠금,
+호스트·컨테이너·DB 식별, 외부 접근 차단 및 감사 파일을 재사용한다. 운영 설치와 실제 계정 처리는
+별도 승인한다. 로컬 명령의 DB 제한은 유지한다. 신규 명령은 외부 접근을 닫고 `disabled` 배포를
+확인한 상태에서만 실행한다. 이때 수락 화면도 차단된다. 발급 전에 [#505](https://github.com/goldmayo/oioi-bwg/issues/505)의
+격리 수락·복구 절차와 유효 시간 내 전달 가능 여부를 확인한다. 검증되지 않으면 발급을 중단한다.
+
+1. §10의 검토·설치 대상은 같은 소스의 launcher와 bundle이다. 작업자는 컨테이너의
+   `/app/node_modules/.pnpm/node_modules/argon2`를 사용한다. 실제 대상 이미지에서 네이티브 모듈 로드와
+   지정 계정의 실행 권한을 점검한다. 설치·키 공급을 CI나 배포 계정에서 수행하지 않는다.
+2. 기존 요청의 `args`를 아래 `action` 하나로 교체하고 `approvalReference`와 `reason`을 유지한다.
+   개인 소유 0600 JSON은 8 KiB 이하다. 승인 참조와 사유는 감사에 남으므로 비밀을 넣지 않는다.
+3. 승인자가 §10의 root 설정에 `access` 객체를 추가한다. 조직 UUIDv7 `organizationId`,
+   검토한 요청 파일 **원문 바이트**의 `requestSha256`, 이전 대상 키의 표준 Base64 문자열에서
+   끝 개행을 제외한 `targetKeySha256`만 넣는다. 해시는 소문자 64자리다. 점검과 적용은 별개로
+   승인한다. 이 객체가 있으면 기존 명령은 거부하고 없으면 신규 명령을 거부한다.
+4. 최초 등록·복구·이전에만 승인된 별도 키를 `/etc/oioibawige/console-operator-target.key`에
+   root 소유 0600 단일 일반 파일로 일시 공급한다. DB 자격과 기존 MFA 키는 대상 컨테이너에서만
+   읽는다. 전체 회수에는 키 파일이 필요 없다. 종료 후 임시 키 파일과 승인 설정을 회수하고
+   전환 시 동일한 대상 키를 Vault에서 공급한다.
+
+| action.command | 점검과 적용 |
+| --- | --- |
+| `first-super` | `apply: true`. 비공개 터미널에서 신규 주소를 두 번 입력하고 기존 관리자의 이메일·비밀번호·TOTP를 확인한다. |
+| `admin-recovery` | 사전 본인 확인과 증빙 확보 후 `apply: true`, `identityVerified: true`, `accountId`, `expectedVersion`, 증빙 UUIDv7 `requestId`를 준다. 대상 UUID를 터미널에서 재확인한다. |
+| `admin-transfer` | [배정표](../../docs/migration/implementation/LOCAL-DEVELOPMENT-ENVIRONMENT.md#console-관리자-계정-이전-점검과-실행)를 `plan`으로 넣고 `apply: false`로 점검한다. 전체 명단 대조 후 같은 계획에 `apply: true`, 점검 결과의 `confirm`을 넣고 운영자 인증을 진행한다. |
+| `auth-cutover` | `mode`는 `cutover` 또는 `abort`다. `apply: false`로 점검하고 전체 조직 회수 범위와 건수를 대조한다. 적용 요청에는 `apply: true`, `allConsole: true`, 같은 모드에서 받은 `confirm`이 모두 필요하다. |
+
+점검은 §10의 고정 호출에서 `--apply`를 `--check`로 바꾼다. 실제 변경에는 요청의 적용 표시와
+launcher의 `--apply`가 모두 필요하다. 점검은 반복 가능하며 적용 요청은 한 번만 접수한다.
+승인 파일을 바꿔 재실행하기 전에 불확실한 결과나 부분 이전 건을 대조한다.
+
+발급 성공 시 `linkFile`은 실행자 소유의 전용 디렉터리 아래 0600 파일 경로다. 본인에게 안전하게
+전달한 직후 파일과 빈 디렉터리를 폐기한다. 링크는 자동 발송되지 않는다. 발급 후 전달 실패도
+이미 승인 상태가 바뀌었을 수 있으므로 재발급 전에 감사 기록을 확인한다. 등록·복구 승인 만료는
+파일을 자동 삭제하지 않는다. 공유 터미널·입력 녹화 환경을 사용하지 않는다.
 
 ## 11. P08 Runner 설치와 시작 분리
 
