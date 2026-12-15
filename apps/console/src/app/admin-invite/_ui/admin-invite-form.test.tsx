@@ -9,7 +9,11 @@ const { beginEnrollment, finishEnrollment, toDataURL } = vi.hoisted(() => ({
   finishEnrollment: vi.fn(),
   toDataURL: vi.fn(),
 }));
-vi.mock("@/entities/console-admin", () => ({ beginEnrollment, finishEnrollment }));
+vi.mock("@/entities/console-admin", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/entities/console-admin")>()),
+  beginEnrollment,
+  finishEnrollment,
+}));
 vi.mock("qrcode", () => ({ default: { toDataURL } }));
 
 const token = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa." + "b".repeat(43);

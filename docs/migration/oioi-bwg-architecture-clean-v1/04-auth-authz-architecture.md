@@ -1,10 +1,10 @@
 ---
 title: "Authentication / Authorization Architecture"
 document_id: "04"
-version: "1.13"
+version: "1.14"
 status: "active"
 authority: "architecture"
-updated_at: "2026-12-13"
+updated_at: "2026-12-15"
 depends_on:
   - "01"
   - "03"
@@ -21,7 +21,7 @@ tags:
   - "security"
 ---
 
-# oioi-bwg Authentication / Authorization Architecture v1.13
+# oioi-bwg Authentication / Authorization Architecture v1.14
 
 ## 1. 목적
 
@@ -265,6 +265,21 @@ P06-E의 공개 가입 접수 중단은 Domain AUTH-001을 따른다. Web의 가
 로컬 검증에서는 마지막 MFA 로그인 후 15분을 넘기면 변경 전에 다시 로그인한다. 운영 기한은 미확정이다.
 두 API는 응답을 캐시하지 않는다. 변경 요청은 Origin과 JSON 본문 4 KiB 제한을 검사한다.
 설정과 실행 방법은 [등록과 위임 관리](06-server-data-access-architecture.md#222-최초-슈퍼관리자와-위임-관리-2026-12-14)에 둔다.
+
+### 관리자 인증기 복구 (2026-12-15, #499)
+
+로컬 Better Auth 등록 경계에서만 [보호된 CLI](06-server-data-access-architecture.md#223-인증기-분실-복구)로
+승인을 발급한다. 공개 발급 API는 없다. `/admin-recover`는 링크 fragment를 읽은 즉시 주소에서 지우고
+`/api/admin/access`에서 기존 Origin·시도 제한·캐시 금지를 적용한다.
+
+1. 승인은 발급부터 10분 동안 유효하다. 새 승인으로 이전 링크와 진행 중인 등록을 폐기한다.
+2. `recover`는 일회용 링크와 현재 비밀번호를 확인하고 증명을 새 등록 키·서명에 묶는다.
+   이때부터 같은 링크로 등록 키를 다시 볼 수 없다. 화면은 응답의 만료 시각에 QR과 수동 등록 키를
+   지운다. 최종 만료 판정은 DB 시각을 따른다. 창을 닫거나 기한이 지나면 새 승인이 필요하다.
+3. `replaceMfa`는 동일 증명과 새 인증기 코드를 확인한다. 계정·조직·멤버십·비밀번호·인증기 상태가
+   달라지면 거부한다. 일회성 증명 소모, 두 인증 저장소의 키 교체와 첫 코드 소모, 버전 증가,
+   Better Auth 세션 삭제와 완료 감사를 함께 커밋한다. 실패하면 모두 되돌린다.
+   응답은 세션 쿠키 없이 204이며 다음 코드로 로그인한다.
 
 ## 4.2. P08 Runner의 내부 상태 조회·결과 반영
 

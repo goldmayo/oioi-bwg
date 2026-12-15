@@ -1,10 +1,10 @@
 ---
 title: "Server / Data Access Architecture"
 document_id: "06"
-version: "1.3"
+version: "1.4"
 status: "active"
 authority: "architecture"
-updated_at: "2026-12-13"
+updated_at: "2026-12-15"
 depends_on:
   - "01"
   - "03"
@@ -20,7 +20,7 @@ tags:
   - "transaction"
 ---
 
-# oioi-bwg Server / Data Access Architecture v1.3
+# oioi-bwg Server / Data Access Architecture v1.4
 
 ## 1. 목적
 
@@ -221,6 +221,33 @@ P12 서버 검증 단계다. `0018_console_admin_access` 적용 후 런타임 �
    일반 초대·재발급은 Console 서버의 `CONSOLE_LOCAL_INVITATION_DIR`에 별도 파일로 기록한다.
    실행자 소유의 비공개 디렉터리 절대 경로(권한 `0700`)가 필요하다. 메일은 전송하지 않는다.
    링크 파일은 권한 `0600`으로 생성한다. 사용 후 폐기하고 로그·화면 캡처·공유 폴더에 남기지 않는다.
+
+### 2.2.3. 인증기 분실 복구
+
+2026-12-15 [#499](https://github.com/goldmayo/oioi-bwg/issues/499)에서 로컬 Compose 전용 절차를 추가했다.
+`0019_console_admin_recovery`는 기존 감사 테이블에 운영자 UID와 복구 요청 ID를 추가한다.
+발급에는 OS 실행자 UID, 완료에는 본인 계정 ID를 기록한다. 같은 요청 ID는 단계별 한 번만 허용한다.
+기존 감사 행의 주체 제약과 읽기·추가 전용 권한은 유지한다.
+
+1. 지정 운영자가 사전에 등록한 연락 경로로 요청자에게 직접 연락하고 별도 신원 자료와 대상 계정을
+   대조한다. 확인한 운영자·시각·대상·확인 방법·사유를 접근이 제한된 기록에 남기고 그 기록의
+   UUIDv7을 사용한다. 확인할 수 없으면 중단한다. CLI는 확인 선언을 요구하며 증빙의 진위를 자동 판정하지 않는다.
+2. §2.2.2의 로컬 설정·키와 실행자 전용 사유 파일을 준비한다. 대상 계정 UUID와 현재 MFA 버전을
+   대조한 뒤 터미널에서 동일한 계정 UUID를 다시 입력한다.
+
+   ```bash
+   mkdir -m 700 .local/recover
+   pnpm console:recover --local-compose --apply --identity-verified \
+     --config .local/operator.json --keys .local/keys.json --reason-file .local/reason.txt \
+     --account-id "$ACCOUNT_ID" --expected-version "$MFA_VERSION" --request-id "$REQUEST_ID" \
+     --link-file .local/recover/link.txt
+   ```
+
+3. 새 파일에만 기록한 링크를 확인한 본인에게 안전하게 전달하고 파일을 폐기한다. 공유 폴더·로그·이슈에
+   넣지 않는다. 본인이 비밀번호를 입력하고 새 인증기를 등록한다. 운영자는 비밀번호·QR·OTP를 받지 않는다.
+   재발급에는 새 증빙 ID와 새 파일명이 필요하다.
+4. 운영 사용은 #502에서 별도 승인한다. 지정된 호스트의 개인별 실행 계정과 제한된 DB·비밀 접근,
+   운영자 식별·감사 보존과 마지막 슈퍼 복구 리허설을 확인하기 전에는 로컬 제한을 풀지 않는다.
 
 # 3. Repository는 둔다
 
