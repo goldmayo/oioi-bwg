@@ -1,5 +1,90 @@
 # 현재·보류 작업
 
+## 개발 흐름
+
+[새 작업 목록](https://github.com/goldmayo/oioi-bwg/issues) · [새 이슈](https://github.com/goldmayo/oioi-bwg/issues/new/choose) · [브랜치 규칙](../AGENTS.md#2-브랜치와-변경-절차) · [검증 규칙](../AGENTS.md#8-검증과-도구) · [배포 런북 §21](migration/oioi-bwg-architecture-clean-v1/12-deployment-migration-runbook.md#21-cicd)
+
+2026-12-14부터 새 작업은 GitHub 이슈에서 추적한다. 기존 작업을 재개할 때는 아래 표와 열린 PR을 먼저 대조한다.
+이미 진행 중인 작업과 담당자가 있으면 이어서 작업한다. 새로 이관한 행은 링크와 고유 근거만 남긴다.
+
+```mermaid
+flowchart TD
+  A["요청과 기존 이슈 확인"] --> B{"Epic 소속인가?"}
+  B -->|예| E["최신 main → epic/bwg-500-admin-access"]
+  E --> T["Epic → feature/bwg-500/bwg-512-invite"]
+  T --> C["구현 → 관련 검증 → 리팩터링 → 커밋"]
+  C --> I["검토 후 같은 Epic에 로컬 병합"]
+  I -->|다음 하위 이슈| T
+  I -->|통합 완료| P["최신 main 반영 · 묶어서 push"]
+  B -->|단독 또는 운영 긴급 수정| U["최신 main → feature/bwg-495-ticket-workflow"]
+  U --> W["구현 · 검증 · 리팩터링 · 커밋"]
+  W --> P
+  P -->|보완 필요| D["같은 브랜치에서 보완 · 열린 PR은 Draft"]
+  D --> P
+  P -->|검토 완료| R["main 대상 PR 하나 · Ready"]
+  R --> V{"최종 커밋 verify 성공?"}
+  V -->|코드 수정 필요| D
+  V -->|승인과 보호 조건 충족| M["Squash → main · 이슈 종료 확인"]
+  M --> H{"배포 승인?"}
+  H -->|대기| S["통합 완료 · 배포 보류"]
+  H -->|승인| Q["main → production · Promotion PR"]
+  Q --> G{"verify · promotion · 동일 후보 확인?"}
+  G -->|실패| X["중단 · 원인 해소 후 재검증"]
+  G -->|성공| L["Merge commit → OCI 배포"]
+  L --> Y{"상태와 핵심 흐름 정상?"}
+  Y -->|예| Z["배포 근거 기록 · 운영 수용 확인"]
+  Y -->|아니요| K["복구 상태 판정 · DB 별도 확인"]
+```
+
+### 티켓 하나를 끝까지 추적하기
+
+이슈 제목은 업무 내용만 쓴다. GitHub가 부여한 번호 앞에 프로젝트 식별자를 붙인다.
+아래 500과 512는 예시다. 이슈 종료는 GitHub 번호로 제어하고 `BWG-번호`는 검색에 쓴다.
+
+| 위치 | 예시 |
+| --- | --- |
+| 상위 이슈와 하위 이슈 | 관리자 계정 전환 #500 → 초대 수락 #512 |
+| 하위 커밋 | `feat(console): 초대 수락 구현 (BWG-512)` |
+| Epic PR 제목 | `feat(console): 관리자 계정 전환 (BWG-500)` |
+| Epic PR 본문 | `Refs #500` 아래에 `BWG-512`와 `Closes #512` 및 검증 근거를 함께 기록 |
+| 병합 후 검색 | GitHub에서 `is:pr in:title,body "BWG-512"`, 로컬에서 `git log --grep=BWG-512` |
+
+### 상황별로 결정하기
+
+| 상황 | 브랜치와 PR | 확인할 사항 |
+| --- | --- | --- |
+| Epic 시작 | 최신 main → `epic/bwg-500-admin-access` | 하위 이슈와 통합 완료 조건을 먼저 정한다. |
+| Epic 소속 Feature·Task·Bug | `epic/bwg-500-admin-access` → `feature/bwg-500/bwg-512-invite` → 같은 Epic | 담당자가 검토·로컬 병합한다. 하위 PR을 열지 않고 하위 이슈에 커밋과 검증 결과를 연결한다. |
+| 진행 중인 기능의 작은 수정 | 해당 작업 브랜치에서 계속한다. | 별도 수용 조건이 없다면 체크리스트에 포함한다. |
+| 독립 Feature·Task·Bug | 최신 main → `feature/bwg-495-ticket-workflow` 같은 브랜치 → main PR | 독립 작업에는 별도 Epic을 만들지 않는다. |
+| 병렬 작업 | 같은 Epic의 최신 통합 커밋에서 각각 분기한다. | 담당 파일·계약을 공유하고 통합 담당자는 순차 병합한다. 선행 작업이 필요하면 Epic에 반영된 뒤 분기한다. |
+| Epic 완료 | 최신 main을 반영한 `epic/* → main` PR 하나 | 이슈별 검증·리뷰 순서를 남긴다. 이미 쌓인 기존 PR은 선행 squash 후 중복분을 대조하고 순서대로 병합한다. |
+| 리뷰 수정·CI 실패 | 같은 PR과 브랜치를 유지한다. 코드 수정 전 Draft로 되돌린다. | 실패한 작업의 로그를 먼저 확인한다. 환경 문제는 원인 해소 후 실패한 작업부터 다시 실행한다. 커밋이 바뀌면 최종 SHA의 검증을 확인한다. |
+| main 선행 변경 | 담당 브랜치에 최신 main을 반영한다. | 공용 계약·등록 목록·문서의 양쪽 변경을 확인한다. 기존 필수 검증을 우회하지 않는다. |
+| 운영 긴급 수정 | 최신 main → Bug 브랜치 → main → 승인된 Promotion | 기존 Epic을 기다리지 않는다. 미출시 변경이 함께 배포될 범위를 먼저 검토하고 수정된 main을 관련 Epic에도 반영한다. production 직접 수정은 금지한다. |
+| 배포 | 승인된 `main → production` Promotion만 merge commit으로 병합 | 같은 소스·트리의 검증 근거와 후보 digest, 필요한 마이그레이션·권한·복구 준비를 대조한다. |
+| 장애·롤백 | 배포 런북에 따라 직전 정상 조합을 복구한다. 소스 수정·revert는 별도 PR | Web·Console 이미지와 환경·설정 조합을 확인한다. 종료 코드 20은 후보 실패 후 복구 성공, 21·중단·남은 pending-pair는 재시도 중단 후 복구 확인이 필요하다. DB 복구는 별도 판단한다. |
+
+### 한 기능을 따라가기
+
+예를 들어 ‘관리자 온보딩’ Epic 아래 ‘초대 링크를 받아 관리자 등록을 완료한다’ Feature를 둔다.
+발급 API, 수락 화면, MFA, 만료·재사용 거절 테스트와 리팩터링은 그 이슈의 체크리스트다.
+역할 편집도 같은 Epic의 별도 Feature로 둔다. 두 기능 모두 Epic에 통합한 뒤 한 번에 main 검증을 받는다.
+현재 CI에서 Epic 대상 PR은 전체 검증 경로다. 하위 PR을 만들면 그만큼 CI가 늘어난다.
+push 훅은 유지하며, 로컬 문서 생략은 `feature/*`에서만 적용된다. 실패·추가 수정·기준 변경은 재검증한다.
+
+- 커밋에는 단계별 의도를 남긴다. push 직전 같은 검사 묶음을 수동으로 반복하지 않는다.
+- Draft의 `partial verify`는 검사 범위를 확인한다. Ready는 변경에 따라 문서·UI·전체 검증을 거친다.
+  인증·DB 변경은 전체 검증 대상이다. 필수 `verify` 성공과 병합 승인을 각각 확인한다.
+- 실례로 [Task #495](https://github.com/goldmayo/oioi-bwg/issues/495)는 단독 문서 작업이다.
+  전환 전 분기한 `feature/495-ticket-workflow`를 보존하고 [PR #496](https://github.com/goldmayo/oioi-bwg/pull/496) 제목 끝에
+  `(BWG-495)`, 본문에 `Closes #495`를 적는다.
+- 세션 인계 시 이슈에 현재 PR·브랜치, 마지막 검증 SHA, 미해결 사항과 다음 행동을 연결한다.
+  운영 수용이 남았다면 해당 이슈를 열어 둔다. Git 태그는 배포 확정 시 기존 `vX.Y.Z` 형식을 따른다.
+  마일스톤·태그를 만들거나 main에 병합하는 동작만으로 배포가 시작되지는 않는다.
+
+## 전환 전 기록
+
 상태 기준: 2026-11-04. 최초 인계 목록의 source는 `migration_main@e93ae610169e4ce0e9b7f1a75a9a02cbf179d46f`이며
 당시 운영 재조회 결과는 아니었다. UUID 행은 2026-10-26 #264의 실제 운영 적용·재조회,
 사용자 운영 등록 완료 보고와 로컬 개발 DB의 실제 전환 결과로 추가 갱신했다.
@@ -7,7 +92,7 @@
 **P06 A~F 종료 / P07 운영 적용·배포 완료**다. 공지·업데이트·안내/약관의 DB 조회와 확정 시안도
 2026-10-27 [Promotion #285](https://github.com/goldmayo/oioi-bwg/pull/285)로 운영 반영했다.
 [배포 결과](migration/implementation/console-guide-editor/P07-RESULT.md#2026-10-27-최신-앱-promotion과-운영-수용-확인)가 최종 근거다.
-이 문서가 현재·보류 작업의 유일한 목록이다. 상세 설계·명령·검증은 링크한 소유 문서에서 관리한다.
+아래는 전환 이전에 관리하던 목록이다. 상세 설계·명령·검증은 링크한 소유 문서에서 관리한다.
 상태·우선순위 결정은 사용자, 실행·근거 갱신은 해당 작업 담당자가 맡는다.
 
 문서 부채 정리의 최종 근거는 [정리 결과](migration/implementation/DOCUMENTATION-CLEANUP-RESULT.md)에 남겼다.
@@ -106,7 +191,7 @@ P07과 P08은 독립이다. 2026-10-29 사용자 지시로 P09의 UI·저장 JSO
 
 ## 이전 TODO 대조
 
-이 표는 오래된 지시의 처리 기록이다. 살아 있는 작업은 위 목록에만 유지한다.
+이 표는 오래된 지시의 처리 기록이다. 재개 여부는 이슈와 기존 미이관 항목을 대조한다.
 원문은 [TODO 고정본](https://github.com/goldmayo/oioi-bwg/blob/e93ae610169e4ce0e9b7f1a75a9a02cbf179d46f/docs/TODO_TICKETS.md)이다.
 
 | 이전 항목                                       | 판정                            | 근거와 처리                                                                                                                                                                                                                                   |
@@ -124,5 +209,4 @@ P07과 P08은 독립이다. 2026-10-29 사용자 지시로 P09의 UI·저장 JSO
 
 ## 종료할 때
 
-[AGENTS §9](../AGENTS.md#9-문서-및-변경-원칙)의 종료 규칙을 따른다. 해당 행의 상태·다음 행동·완료
-조건·근거를 갱신하고 완료 항목은 최종 근거에 연결한 뒤 목록에서 제거한다. 상세 규칙을 이곳에 복제하지 않는다.
+[AGENTS §9](../AGENTS.md#9-문서-및-변경-원칙)에 따라 이슈에 최종 PR과 남은 수용 조건을 연결한다.
