@@ -18,7 +18,13 @@ import {
 } from "../../src/db/schema";
 import * as repo from "../../src/repositories/console-login-repository";
 import { transferConsoleAdmin } from "../../src/services/console-auth-transfer-service";
-import { beginConsoleLogin, completeConsoleLogin } from "../../src/services/console-login-service";
+import {
+  beginConsoleLogin,
+  completeConsoleLogin,
+  logoutConsoleAdmin,
+} from "../../src/services/console-login-service";
+import { bindPushInstallation } from "../../src/repositories/push-installation-repository";
+import { pushInstallation } from "../../src/db/schema";
 import {
   changeConsoleAccountAccess,
   hasCurrentConsoleMfa,
@@ -127,7 +133,10 @@ test("비밀번호 단계에는 세션이 없고 TOTP 성공 시 실제 step, �
     database: drizzleAdapter(db, { provider: "pg", schema: tables }),
   });
   const headers = new Headers({ cookie: line.split(";")[0]! });
-  const result = await auth.api.getSession({ headers });
+  const result = await auth.api.getSession({ headers, query: { disableRefresh: true } });
+  expect(
+    result!.session.expiresAt.getTime() - result!.session.createdAt.getTime(),
+  ).toBeLessThanOrEqual(8 * 3600_000 + 1000);
   expect(result?.user.id).toBe(id);
   expect(await hasCurrentConsoleMfa(id, result!.session.id)).toBe(true);
   expect((await mfa())?.lastUsedStep).toBe(Math.floor(epoch / 30));
@@ -139,6 +148,28 @@ test("비밀번호 단계에는 세션이 없고 TOTP 성공 시 실제 step, �
   await expect(finish(challenge)).rejects.toMatchObject(denied);
   await resetConsoleMfa(id, 3);
   expect(await auth.api.getSession({ headers })).toBeNull();
+});
+
+test("로그아웃은 세션·진행 중 로그인·해당 브라우저의 푸시 등록을 함께 폐기한다", async () => {
+  const { config, id, start, finish, count } = await fixture();
+  const cookie = (await finish(await start())).split(";")[0]!;
+  const pending = await start();
+  const push = await bindPushInstallation(db, {
+    fid: "c" + createEntityId().replaceAll("-", ""),
+    accountId: id,
+    mfaVersion: 3,
+    expiresAt: new Date(Date.now() + 600000).toISOString(),
+  });
+  await logoutConsoleAdmin(config, cookie, push.id, pending);
+  expect(await count()).toBe(0);
+  const [row] = await db
+    .select({ enabled: pushInstallation.enabled })
+    .from(pushInstallation)
+    .where(eq(pushInstallation.id, push.id));
+  expect(row?.enabled).toBe(false);
+  vi.spyOn(repo, "readLoginFacts");
+  await expect(finish(pending)).rejects.toMatchObject(denied);
+  expect(repo.readLoginFacts).not.toHaveBeenCalled();
 });
 
 test("서로 다른 두 챌린지가 같은 TOTP로 경합해도 세션은 하나만 커밋된다", async () => {

@@ -468,8 +468,33 @@ pnpm console:transfer --config .local/operator.json --plan .local/transfer-plan.
    [이전·세션 테스트](../../../packages/server/tests/integration/console-auth-transfer.postgres.test.ts)는
    계정 단위 롤백, 과거 세션·진행 중 로그인·OTP 재사용 거부와 복구 후 권한을 확인한다.
 
-운영 명단 전수 대조, Auth.js 진입점 폐쇄와 기존 JWT 일괄 무효화는 별도 승인 대상인
-[#502](https://github.com/goldmayo/oioi-bwg/issues/502)에서 확인한다.
+#### Console 전체 세션 회수
+
+로컬 Compose 전용이다. 위 절의 계정 대조를 마치고 Console 요청과 작업자를 중지한다.
+아래 점검은 읽기 전용이다. 조직은 최초 슈퍼관리자 확인에만 쓰며 **전체 조직**이 회수 대상이다.
+
+```bash
+pnpm console:cutover --config .local/operator.json --organization-id "$ORG_ID" --mode cutover
+```
+
+대상 DB와 `superReady`, 세션·로그인 증명·Operator·푸시 건수를 확인한다. 준비 상태는
+실제 비밀번호·인증기 로그인 성공을 보장하지 않는다. 점검 결과의 `confirm`과 운영자 전용
+사유 파일을 사용한다. 중단 시에는 두 명령의 모드 모두 `abort`로 바꿔 처음부터 점검한다.
+중단은 슈퍼관리자가 잠겨도 가능하다.
+
+```bash
+pnpm console:cutover --config .local/operator.json --organization-id "$ORG_ID" --mode cutover \
+  --apply --all-console --confirm "$CONFIRM" --reason-file .local/reason.txt
+```
+
+오류나 대상 변경 시 유입을 막은 채 원인을 해소하고 다시 점검한다. 성공 후 회수 건수가
+모두 0인지 확인한다. 기존 JWT는 별도로 `CONSOLE_AUTH_SECRET`을 교체해야 무효화된다.
+이전 시 사용한 Better Auth 키는 유지한다. 중단 시에도 과거 키·세션·OTP 이력을 복원하지 않는다.
+
+운영은 [#502](https://github.com/goldmayo/oioi-bwg/issues/502)에서 호스트 실행 권한과 감사 기록,
+명단과 키 공급, 마지막 슈퍼관리자 복구를 승인한 뒤 [배포 절차](../../../ops/oci/README.md#924-console-인증-전환과-전용-키)를 따른다.
+로그인·MFA·역할 제한·구세션 거절·Operator 재승인 중 하나라도 실패하면 접근을 중단한다.
+운영 수용과 보관·파기 조건을 확인한 뒤 기존 인증 자료와 의존성을 별도로 정리한다.
 
 ### 상태와 로그
 
@@ -680,6 +705,10 @@ Console에서 확인하며 CLI가 새 곡을 만들지 않는다. 기존 schema�
 확인하고, 서로 다르면 기본 보존 정책을 따른다. Queue enqueue·서버 음원 fetch·가사/Cue·공개 상태 변경은 하지 않는다.
 
 ### 브라우저·Rust 실제 통합 검증
+
+인증 전환 리허설은 아래 빌드 후 `--operator-smoke` 명령에 `OIOI_OPERATOR_CUTOVER=1`을 추가한다.
+기존 Rust 실행 파일과 격리 설정, 합성 파형으로 재승인·조회·등록·재개·로그아웃을 검사한다.
+운영 쓰기는 별도 승인한 대상에서만 수행한다. 아래 음원 생성 설명은 기본 모드에 해당한다.
 
 Console 선택 다운로드와 operator 인증·등록 API 변경을 함께 포함한 로컬 checkout에서
 Console을 빌드하고 실행한다. Docker Desktop의 고정 worker image와 Linux/WSL Rust CLI 실행

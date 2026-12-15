@@ -1,7 +1,7 @@
 ---
 title: "Authentication / Authorization Architecture"
 document_id: "04"
-version: "1.15"
+version: "1.16"
 status: "active"
 authority: "architecture"
 updated_at: "2026-12-15"
@@ -21,7 +21,7 @@ tags:
   - "security"
 ---
 
-# oioi-bwg Authentication / Authorization Architecture v1.15
+# oioi-bwg Authentication / Authorization Architecture v1.16
 
 ## 1. 목적
 
@@ -259,12 +259,28 @@ P06-E의 공개 가입 접수 중단은 Domain AUTH-001을 따른다. Web의 가
 
 2026-12-14 변경으로 같은 로컬 설정에서 최초 등록부터 위임까지 확인할 수 있다.
 `/admin-invite`에서 링크의 fragment를 읽고 주소에서 제거한다. 비밀번호와 인증기 등록 후
-`/admin-access`에서 다음 TOTP로 로그인한다. 기존 Auth.js 로그인은 유지한다.
+`/admin-access`에서 다음 TOTP로 로그인한다. 당시 유지한 기존 로그인은 v1.16부터 아래 모드로 분리한다.
 `/api/admin/access`는 등록·로그인·로그아웃을 담당하며 로그인 도전과 세션 쿠키를 분리한다.
 `/admin-accounts`의 목록과 변경은 `/api/admin/accounts`에서 매번 현재 슈퍼 권한을 확인한다.
 로컬 검증에서는 마지막 MFA 로그인 후 15분을 넘기면 변경 전에 다시 로그인한다. 운영 기한은 미확정이다.
 두 API는 응답을 캐시하지 않는다. 변경 요청은 Origin과 JSON 본문 4 KiB 제한을 검사한다.
 설정과 실행 방법은 [등록과 위임 관리](06-server-data-access-architecture.md#222-최초-슈퍼관리자와-위임-관리-2026-12-14)에 둔다.
+
+### 4.1.2. Console 인증 전환 (v1.16, 2026-12-15, #502)
+
+전환 중 이전 인증으로 권한 검사를 우회하지 않도록 요청마다 한 경로만 선택한다.
+Web 인증에는 적용하지 않는다. [배포 설정과 순서](../../../ops/oci/README.md#924-console-인증-전환과-전용-키)를 따른다.
+
+- 전환 관련 설정을 전혀 주지 않은 기존 배포만 Auth.js를 사용한다. §4.1.1의 로컬 설정도
+  Better Auth만 허용한다. 신규 설정과 혼용하거나 일부만 설정하면 인증과 readiness를 거부한다.
+- `CONSOLE_AUTH_MODE=disabled`는 관리 화면과 API에 503을 반환한다. 로그인 안내 조회와
+  정상 설정·DB 연결을 확인하는 readiness는 유지한다. 외부 접근과 작업자 중단은 별도로 확인한다.
+- `better-auth`에서는 기존 로그인 진입 시 `/admin-access`로 보낸다. Operator 연결 목적만 유지한다.
+  Auth.js 처리기와 이전 MFA 등록 API는 404를 반환하고 서버 액션에서도 기존 인증을 차단한다.
+  §4.1.1과 §30.1의 요청별 권한 판정을 적용한다. 로그인 세션은 갱신 없이 최대 8시간 유지한다.
+  재로그인·로그아웃 시 현재 세션과 연결된 푸시 수신을 해제하고 로그아웃 시 진행 중인 로그인 증명도 폐기한다.
+- [일괄 회수](06-server-data-access-architecture.md#224-console-전환과-중단)와 기존 JWT 서명 키 교체를
+  모두 확인한다. 복구 시에도 폐기한 세션과 키를 되살리지 않는다. 운영 전환과 기존 자료 파기는 별도 승인한다.
 
 ### 관리자 인증기 복구 (2026-12-15, #499)
 

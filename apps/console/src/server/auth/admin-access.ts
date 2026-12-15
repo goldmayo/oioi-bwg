@@ -8,12 +8,12 @@ import { entityIdSchema } from "@oioi-bwg/contracts/entity-id";
 import { AppError } from "@oioi-bwg/server/errors/app-error";
 
 import { getAppEnvironment } from "@/shared/config/app-env";
-import { getConsoleOrigin, getLocalConsoleSessionConfig } from "@/shared/config/console-runtime";
+import { getConsoleOrigin, getConsoleSessionConfig } from "@/shared/config/console-runtime";
 
 import { getConsoleMfaKey } from "./authenticate-console";
 
 export function adminAccessConfig() {
-  const config = getLocalConsoleSessionConfig();
+  const config = getConsoleSessionConfig();
   if (!config) return null;
   return {
     ...config,

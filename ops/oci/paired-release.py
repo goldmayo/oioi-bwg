@@ -235,7 +235,8 @@ def deploy(digests, encoded):
                 materializer.materialize(app, public, mapping, snapshot / (app + '.env'))
         web = materializer.read_env(snapshot / 'web.env')
         console = materializer.read_env(snapshot / 'console.env')
-        require(web['AUTH_SECRET'] not in {console['CONSOLE_AUTH_SECRET'], console['CONSOLE_MFA_ENCRYPTION_KEY']})
+        require(web['AUTH_SECRET'] not in {console['CONSOLE_AUTH_SECRET'], console['CONSOLE_MFA_ENCRYPTION_KEY'],
+                                           console.get('CONSOLE_BETTER_AUTH_SECRET')})
         require(web['DATABASE_URL'] == console['DATABASE_URL'])
         require(bool(gid) == (console.get('CONSOLE_WAVEFORM_RUNNER_ENABLED') == 'true'))
         require(web['AUTH_SECRET'] != console.get('CONSOLE_WAVEFORM_RUNNER_TOKEN'))

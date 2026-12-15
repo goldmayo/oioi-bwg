@@ -3,6 +3,7 @@ import {
   enrollmentSchema,
   recoverySetupSchema,
 } from "@oioi-bwg/contracts/console-admin";
+import { entityIdSchema } from "@oioi-bwg/contracts/entity-id";
 import { AppError } from "@oioi-bwg/server/errors/app-error";
 import {
   beginAdminEnrollment,
@@ -24,15 +25,22 @@ import { ConsoleMfaRateLimited, reserveConsoleMfaAttempt } from "@/server/auth/c
 import { jsonResponse, toErrorResponse } from "@/server/http/api-response";
 import { readBoundedJsonBody } from "@/server/http/bounded-json-body";
 import { assertConsoleOrigin } from "@/server/http/console-origin";
+import { PUSH_INSTALLATION_COOKIE } from "@/server/notifications/push-cookie";
 
 // 서명 검증에는 Better Auth가 발급한 URL 인코딩 상태의 쿠키 값이 필요하다.
-function challengeValue(cookie: string | null, name: string) {
+function cookieValue(cookie: string | null, name: string) {
   const matches = cookie
     ?.split(";")
     .map((part) => part.trim())
     .filter((part) => part.startsWith(name + "="));
-  if (matches?.length !== 1) throw new AppError("UNAUTHENTICATED");
+  if (matches?.length !== 1) return undefined;
   return matches[0]!.slice(name.length + 1);
+}
+
+function challengeValue(cookie: string | null, name: string) {
+  const pending = cookieValue(cookie, name);
+  if (!pending) throw new AppError("UNAUTHENTICATED");
+  return pending;
 }
 
 async function handle(request: Request) {
@@ -42,6 +50,9 @@ async function handle(request: Request) {
   const body = adminAccessSchema.parse(await readBoundedJsonBody(request, 4096));
   const names = consoleCookieNames(config.baseURL);
   const cookie = request.headers.get("cookie");
+  const installationId = entityIdSchema.safeParse(
+    cookieValue(cookie, PUSH_INSTALLATION_COOKIE),
+  ).data;
   const empty = new Response(null, { status: 204 });
   const clear = (name: string) =>
     empty.headers.append(
@@ -51,7 +62,8 @@ async function handle(request: Request) {
         (config.baseURL.startsWith("https:") ? "; Secure" : ""),
     );
   if (body.action === "logout") {
-    await logoutConsoleAdmin(config, cookie);
+    await logoutConsoleAdmin(config, cookie, installationId, cookieValue(cookie, names.challenge));
+    clear(PUSH_INSTALLATION_COOKIE);
     clear(names.session);
     clear(names.challenge);
     return empty;
@@ -87,7 +99,11 @@ async function handle(request: Request) {
       );
       break;
     case "verify":
-      empty.headers.append("Set-Cookie", await completeConsoleLogin(config, key, body.otp));
+      empty.headers.append(
+        "Set-Cookie",
+        await completeConsoleLogin(config, key, body.otp, { cookie, installationId }),
+      );
+      clear(PUSH_INSTALLATION_COOKIE);
       clear(names.challenge);
   }
   await refund();

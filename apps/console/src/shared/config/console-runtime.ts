@@ -1,3 +1,5 @@
+import { entityIdSchema } from "@oioi-bwg/contracts/entity-id";
+
 import { getAppEnvironment } from "./app-env";
 
 interface ConsoleEnvironment {
@@ -38,22 +40,84 @@ export function getConsoleRuntimeConfig(env: ConsoleEnvironment = process.env) {
   return { origin, secret };
 }
 
-/** 전환 전 Console의 로컬 검증 전용. 잘못된 설정으로 기존 관리자 세션을 허용하지 않는다. */
-export function getLocalConsoleSessionConfig(env: ConsoleEnvironment = process.env) {
-  const organizationId = env.CONSOLE_LOCAL_BETTER_AUTH_ORGANIZATION_ID;
-  const secret = env.CONSOLE_LOCAL_BETTER_AUTH_SECRET;
-  if (organizationId === undefined && secret === undefined) return null;
-  const baseURL = getConsoleOrigin(env);
+/** 기존 배포에서 전환 설정이 하나도 없을 때만 Auth.js를 허용한다. */
+export function isLegacyConsoleAuthEnabled(env: ConsoleEnvironment = process.env) {
+  return (
+    env.CONSOLE_AUTH_MODE === undefined &&
+    env.CONSOLE_BETTER_AUTH_ORGANIZATION_ID === undefined &&
+    env.CONSOLE_BETTER_AUTH_SECRET === undefined &&
+    env.CONSOLE_LOCAL_BETTER_AUTH_ORGANIZATION_ID === undefined &&
+    env.CONSOLE_LOCAL_BETTER_AUTH_SECRET === undefined
+  );
+}
+
+function validKey(value: string | undefined): value is string {
+  if (value?.length !== 44) return false;
+  try {
+    const decoded = atob(value);
+    return decoded.length === 32 && btoa(decoded) === value;
+  } catch {
+    return false;
+  }
+}
+
+export function getConsoleAuthMode(env: ConsoleEnvironment = process.env) {
+  if (isLegacyConsoleAuthEnabled(env)) return { mode: "legacy" } as const;
+  const localId = env.CONSOLE_LOCAL_BETTER_AUTH_ORGANIZATION_ID;
+  const localSecret = env.CONSOLE_LOCAL_BETTER_AUTH_SECRET;
+  const rehearsal = localId !== undefined || localSecret !== undefined;
+  const mode = env.CONSOLE_AUTH_MODE;
+  const id = env.CONSOLE_BETTER_AUTH_ORGANIZATION_ID;
+  const key = env.CONSOLE_BETTER_AUTH_SECRET;
+  const invalid = new Error("Invalid Console authentication configuration");
   if (
-    getAppEnvironment() !== "local" ||
-    !["127.0.0.1", "localhost", "[::1]"].includes(new URL(baseURL).hostname) ||
+    mode === "disabled" &&
+    !rehearsal &&
+    id === undefined &&
+    key === undefined &&
+    !isConsoleMfaEnrollmentEnabled(env)
+  )
+    return { mode: "disabled" } as const;
+  const baseURL = getConsoleOrigin(env);
+  const url = new URL(baseURL);
+  const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
+  const local = getAppEnvironment() === "local" && loopback;
+  const organizationId = rehearsal ? localId : id;
+  const secret = rehearsal ? localSecret : key;
+  if (
     !organizationId ||
+    entityIdSchema.safeParse(organizationId).data !== organizationId ||
     !secret ||
-    secret.length < 32 ||
     [env.CONSOLE_AUTH_SECRET, env.AUTH_SECRET, env.CONSOLE_MFA_ENCRYPTION_KEY].includes(secret)
   )
-    throw new Error("Invalid local Console session configuration");
-  return { organizationId, secret, baseURL };
+    throw invalid;
+  if (rehearsal) {
+    if (!local || mode !== undefined || id !== undefined || key !== undefined || secret.length < 32)
+      throw invalid;
+  } else {
+    const production =
+      getAppEnvironment() === "production" && !loopback && url.protocol === "https:";
+    const mfa = env.CONSOLE_MFA_ENCRYPTION_KEY;
+    if (
+      mode !== "better-auth" ||
+      !env.CONSOLE_ORIGIN ||
+      !(local || production) ||
+      !validKey(secret) ||
+      !validKey(mfa) ||
+      mfa === env.CONSOLE_AUTH_SECRET ||
+      mfa === env.AUTH_SECRET ||
+      isConsoleMfaEnrollmentEnabled(env)
+    )
+      throw invalid;
+    getConsoleRuntimeConfig(env);
+  }
+  return { mode: "better-auth", config: { organizationId, secret, baseURL } } as const;
+}
+
+export function getConsoleSessionConfig(env: ConsoleEnvironment = process.env) {
+  const auth = getConsoleAuthMode(env);
+  if (auth.mode === "disabled") throw new Error("Console authentication disabled");
+  return auth.mode === "better-auth" ? auth.config : null;
 }
 
 /** 공개 전 제한된 등록만 명시적으로 열며 오타/누락은 닫힘으로 처리한다. */

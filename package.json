@@ -27,6 +27,7 @@
     "console:recover": "node --conditions=react-server --import tsx scripts/console-admin-recovery.ts",
     "console:bootstrap": "node --conditions=react-server --import tsx scripts/console-admin-bootstrap.ts",
     "console:transfer": "node --conditions=react-server --import tsx scripts/console-admin-transfer.ts",
+    "console:cutover": "node --conditions=react-server --import tsx scripts/console-auth-cutover.ts",
     "test:coverage": "vitest run --coverage",
     "test:integration:postgres": "tsx scripts/run-postgres-integration-tests.ts",
     "test:integration:postgres:local": "docker compose -f compose.dev.yml up -d --wait postgres && tsx scripts/run-postgres-integration-tests.ts --local",

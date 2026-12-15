@@ -37,6 +37,9 @@ describe("Console readiness", () => {
   });
 
   it.each<[string, string | undefined]>([
+    ["CONSOLE_AUTH_MODE", "better-auth"],
+    ["CONSOLE_AUTH_MODE", "bad"],
+    ["CONSOLE_BETTER_AUTH_SECRET", "orphan"],
     ["CONSOLE_AUTH_SECRET", ""],
     ["CONSOLE_AUTH_SECRET", "different-web-readiness-test-only-secret"],
     ["CONSOLE_MFA_ENCRYPTION_KEY", ""],

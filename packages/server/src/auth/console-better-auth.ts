@@ -34,6 +34,11 @@ function forTransaction(tx: Transaction, config: ConsoleLoginConfig, expectedHas
     secret: config.secret,
     logger: { disabled: true },
     advanced: { cookiePrefix: "oioi-console", database: { generateId: createEntityId } },
+    session: {
+      expiresIn: 8 * 60 * 60,
+      disableSessionRefresh: true,
+      cookieCache: { enabled: false },
+    },
     database: drizzleAdapter(tx, { provider: "pg", schema: consoleAuthSchema, transaction: false }),
     emailAndPassword: {
       enabled: true,

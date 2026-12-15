@@ -15,13 +15,18 @@ import QRCode from "qrcode";
 import { getConsoleMfaKey } from "@/server/auth/authenticate-console";
 import { ConsoleMfaRateLimited, reserveConsoleMfaAttempt } from "@/server/auth/console-mfa-limiter";
 
-import { isConsoleMfaEnrollmentEnabled } from "@/shared/config/console-runtime";
+import {
+  isConsoleMfaEnrollmentEnabled,
+  isLegacyConsoleAuthEnabled,
+} from "@/shared/config/console-runtime";
 import { readRequestObservation } from "@/shared/lib/observability-correlation";
 
 import { jsonResponse, parseJsonRequest, toErrorResponse } from "./api-response";
 
 /** 두 등록 HTTP 경계만 공유한다. 관리 context/JWT를 생성하거나 신뢰하지 않는다. */
 export async function handleConsoleMfaEnrollment(request: Request, operation: "setup" | "confirm") {
+  if (!isLegacyConsoleAuthEnabled())
+    return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
   let response: Response;
   try {
     const input = await parseJsonRequest<ConsoleMfaSetup | ConsoleMfaConfirm>(
