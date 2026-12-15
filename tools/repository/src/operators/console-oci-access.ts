@@ -3,11 +3,15 @@ import { entityIdSchema } from "@oioi-bwg/contracts/entity-id";
 import { requestSignupOtpSchema } from "@oioi-bwg/contracts/signup";
 import { parseAdminMfaKey } from "@oioi-bwg/server/auth/admin-mfa-crypto";
 import type { getDatabase } from "@oioi-bwg/server/db";
-import { issueFirstSuper } from "@oioi-bwg/server/services/console-admin-enrollment";
+import {
+  consoleBootstrapStatus,
+  issueFirstSuper,
+} from "@oioi-bwg/server/services/console-admin-enrollment";
 import { issueAdminRecovery } from "@oioi-bwg/server/services/console-admin-recovery";
 import { consoleAuthCutover } from "@oioi-bwg/server/services/console-auth-cutover-service";
 import { OperatorError } from "./console-mfa-operator-policy";
 import { verifyOperatorDatabaseTarget } from "./console-operator-runtime";
+import { executeRecipient, recipientAction } from "./console-recipient";
 import { executeTransfer, transferPlanSchema } from "./console-transfer-execution";
 
 const credentials = z.strictObject({
@@ -18,6 +22,8 @@ const credentials = z.strictObject({
 const confirm = z.string().regex(/^[a-f0-9]{64}$/);
 const mode = z.enum(["cutover", "abort"]);
 const actionSchema = z.union([
+  recipientAction,
+  z.strictObject({ command: z.literal("bootstrap-status"), apply: z.literal(false) }),
   z.strictObject({ command: z.literal("auth-cutover"), mode, apply: z.literal(false) }),
   z.strictObject({
     command: z.literal("auth-cutover"),
@@ -51,6 +57,7 @@ const accessSchema = z.strictObject({
   organizationId: entityIdSchema,
   operatorUid: z.int().min(1000).max(2147483647),
   action: actionSchema,
+  private: z.unknown().optional(),
   targetKey: z.string().optional(),
   credentials: credentials.optional(),
   recipient: requestSignupOtpSchema.shape.email.optional(),
@@ -79,11 +86,18 @@ export async function executeAccess(
   } = result.data;
   const first = action.command === "first-super";
   if (
+    ("recipientUid" in action
+      ? action.recipientUid === operatorUid || result.data.private === undefined
+      : result.data.private !== undefined) ||
     first !== !!recipient ||
     (first || (action.command === "admin-transfer" && action.apply)) !== !!actor
   )
     throw new OperatorError("INVALID_REQUEST");
   await verifyOperatorDatabaseTarget(db, target);
+  if (action.command === "bootstrap-status") {
+    if (targetKey !== undefined) throw new OperatorError("INVALID_REQUEST");
+    return { success: true, state: await consoleBootstrapStatus(organizationId) };
+  }
   if (action.command === "auth-cutover") {
     if (targetKey !== undefined) throw new OperatorError("INVALID_REQUEST");
     return consoleAuthCutover(db, {
@@ -129,6 +143,7 @@ export async function executeAccess(
   )
     throw new OperatorError("INVALID_REQUEST");
   const config = { organizationId, secret: targetKey, mfaKey: sourceKey, baseURL };
+  if ("recipientUid" in action) return executeRecipient(config, action, result.data.private);
   let token: string | undefined;
   const deliver = async (value: string) => {
     token = value;
