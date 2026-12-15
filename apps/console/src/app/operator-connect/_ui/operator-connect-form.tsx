@@ -9,7 +9,7 @@ import {
 } from "@oioi-bwg/contracts/operator-auth";
 import Link from "next/link";
 
-import { ConsoleLogoutButton } from "@/features/auth";
+import { ConsoleLogoutButton } from "@/features/console-logout";
 
 import { captureClientErrorOnce } from "@/shared/api/capture-client-error";
 import { http } from "@/shared/api/http-client";

@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Plus, UserPlus } from "lucide-react";
 import { Tabs } from "radix-ui";
 
-import { ConsoleLogoutButton } from "@/features/auth";
+import { ConsoleLogoutButton } from "@/features/console-logout";
 
 import { type AdminOverview, adminOverviewOptions } from "@/entities/console-admin";
 
