@@ -39,11 +39,11 @@ export async function readTransferRole(
 ) {
   const table = auth.organizationRole;
   const query = tx
-    .select({ role: table.role })
+    .select({ role: table.role, permission: table.permission })
     .from(table)
     .where(and(eq(table.organizationId, organizationId), eq(table.id, roleId)));
   const [row] = await (lock ? query.for("share") : query);
-  return row?.role;
+  return row;
 }
 
 export async function transferUserExists(tx: Transaction, id: string, email: string) {

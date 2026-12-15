@@ -443,6 +443,34 @@ pnpm console:transfer --config .local/operator.json --plan .local/transfer-plan.
 이미 저장된 계정 수를 확인한다. 같은 배정표로 다시 점검하면 일치하는 완료 건은 건너뛴다.
 이전 이후에도 로그인 경로는 Auth.js로 유지한다.
 
+#### 계정 이전 중단과 복구 리허설
+
+로컬 Compose PostgreSQL 17이 실행 중이면 저장소 루트에서
+`pnpm exec tsx scripts/run-postgres-integration-tests.ts --local`을 실행한다.
+러너가 격리 DB를 만들고 종료 시 정리한다. 테스트는 합성 계정을 사용한다.
+
+1. **대상 대조** — 승인된 명단의 UUID 집합과 배정표를 양방향으로 대조한다. CLI는 제출된 배정만
+   검사하므로 명단에서 통째로 빠진 계정은 건수만으로 발견할 수 없다. 중복·누락, 이메일 충돌,
+   미지원 해시, MFA 복호화 실패 또는 조직·역할·위임 권한 불일치가 있으면 실행을 중단한다.
+2. **실행 중 실패** — 신규 인증 경로를 열지 않는다. 실패한 계정의 사용자·로그인 수단·인증기·멤버십·
+   완료 기록은 함께 롤백된다. 이전에 커밋한 계정과 운영자가 소모한 OTP는 유지한다.
+   원인을 해결하고 명단 전체를 다시 점검한다. 배정·운영자·키가 바뀌면 승인과 확인값을 다시 받는다.
+   완료 기록 삭제나 강제 덮어쓰기로 충돌을 해소하지 않는다.
+3. **재시도** — 전체 명단에서 완료 건은 `skipped`, 남은 건은 `ready`로 대조한다.
+   재실행 후 최종 점검에서 `ready=0`, `skipped=total`과 승인 명단의 일치를 확인한다.
+   [실제 CLI 테스트](../../../tools/repository/tests/integration/console-admin-transfer.postgres.test.ts)는
+   세 계정 중 두 번째 역할의 권한 변경으로 중단하고, 첫 건은 보존한 채 나머지 두 건을 재승인한다.
+4. **접근 복구** — 슈퍼관리자 접근 상실, 권한 초과, 세션 회수 실패 시 전환을 멈추고 로그인 진입을 차단한다.
+   영향받은 일반 계정은 보호된 운영자 경로에서 정지해 세션을 회수한다. 원본과 대상의 자격·역할 및
+   회수 이력을 대조한다. 이전 인증이 최소 권한을 보장할 수 없는 계정은 정지 상태를 유지한다.
+   승인 후 복귀하고, 인증기 분실 시 [인증기를 교체](../oioi-bwg-architecture-clean-v1/06-server-data-access-architecture.md#223-인증기-분실-복구)한 뒤
+   새 OTP로만 로그인한다. MFA 버전·사용한 step·감사 이력은 과거 상태로 복원하지 않는다.
+   [이전·세션 테스트](../../../packages/server/tests/integration/console-auth-transfer.postgres.test.ts)는
+   계정 단위 롤백, 과거 세션·진행 중 로그인·OTP 재사용 거부와 복구 후 권한을 확인한다.
+
+운영 명단 전수 대조, Auth.js 진입점 폐쇄와 기존 JWT 일괄 무효화는 별도 승인 대상인
+[#502](https://github.com/goldmayo/oioi-bwg/issues/502)에서 확인한다.
+
 ### 상태와 로그
 
 ```bash

@@ -1,7 +1,7 @@
 ---
 title: "Server / Data Access Architecture"
 document_id: "06"
-version: "1.4"
+version: "1.5"
 status: "active"
 authority: "architecture"
 updated_at: "2026-12-15"
@@ -20,7 +20,7 @@ tags:
   - "transaction"
 ---
 
-# oioi-bwg Server / Data Access Architecture v1.4
+# oioi-bwg Server / Data Access Architecture v1.5
 
 ## 1. 목적
 
@@ -177,6 +177,12 @@ Better Auth 어댑터에 전달하고, 커밋이 끝난 뒤에만 해당 단계�
 역할과 이메일 충돌, 이미 저장된 TOTP의 복호화·일치를 확인한다. 점검 결과는 권한 증명이 아니다.
 실행 직전 호출자가 운영자 본인을 인증하고 서비스는 계정별 트랜잭션에서 운영자와 대상 Account를
 UUID 순으로 잠근 후 자격과 원본을 재대조한다. 한 계정의 실패로 앞서 커밋한 계정을 되돌리지 않는다.
+
+v1.5 (2026-12-15, [#501](https://github.com/goldmayo/oioi-bwg/issues/501))에서 점검과 실행의 판정 기준을 맞췄다.
+역할 ID·이름이 일치해도 [요청 인가](04-auth-authz-architecture.md#301-p12-console-역할-위임-v113-2026-12-13)에서
+거절할 권한 묶음이면 이전을 중단한다. 이미 완료한 계정은 두 경로 모두 잠금을 해제한 후 조회한 스냅샷의
+TOTP를 원본과 대조해야 건너뛸 수 있다. 원본이나 대상이 달라졌을 때 완료 기록을 갱신해 맞추지 않는다.
+[중단·재시도·복구 절차](../implementation/LOCAL-DEVELOPMENT-ENVIRONMENT.md#계정-이전-중단과-복구-리허설)를 따른다.
 
 ---
 

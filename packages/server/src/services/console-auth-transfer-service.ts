@@ -6,6 +6,7 @@ import { requestSignupOtpSchema } from "@oioi-bwg/contracts/signup";
 import argon2 from "argon2";
 import { symmetricDecrypt, symmetricEncrypt } from "better-auth/crypto";
 
+import { readDelegatedAbility } from "../auth/console-ability";
 import { reencryptConsoleTotp } from "../auth/console-credential-migration";
 import { getDatabase } from "../db";
 import {
@@ -96,7 +97,7 @@ async function runTransfer(assignment: Assignment, keys: Keys, mode: "apply" | "
     throw new TransferError("INVALID_CREDENTIAL");
   }
 
-  return db
+  const result = await db
     .transaction(
       async (tx) => {
         if (apply && operatorId !== accountId)
@@ -114,7 +115,8 @@ async function runTransfer(assignment: Assignment, keys: Keys, mode: "apply" | "
         )
           throw new TransferError("OPERATOR_REJECTED");
         const assigned = await readTransferRole(tx, organizationId, roleId, apply);
-        if (!assigned || assigned !== role) throw new TransferError("INVALID_ROLE");
+        if (assigned?.role !== role || !readDelegatedAbility(role, assigned.permission))
+          throw new TransferError("INVALID_ROLE");
         const previous = await readCompletedTransfer(tx, accountId, apply);
         if (previous) {
           const { record, target } = previous;
@@ -130,8 +132,7 @@ async function runTransfer(assignment: Assignment, keys: Keys, mode: "apply" | "
             target.role !== role
           )
             throw new TransferError("TRANSFER_CONFLICT");
-          if (!apply) await compareTotp(target.secret, secret, keys.targetKey);
-          return "skipped" as const;
+          return { storedSecret: target.secret };
         }
         if (!apply) {
           if (await transferUserExists(tx, accountId, email))
@@ -161,4 +162,8 @@ async function runTransfer(assignment: Assignment, keys: Keys, mode: "apply" | "
       if (error instanceof TransferError) throw error;
       throw new TransferError(apply ? "TRANSFER_WRITE_FAILED" : "TRANSFER_READ_FAILED");
     });
+  if (typeof result === "string") return result;
+  // 이미 완료한 계정은 쓰기 없이 동일 스냅샷의 증명을 잠금 밖에서 대조한다.
+  await compareTotp(result.storedSecret, secret, keys.targetKey);
+  return "skipped" as const;
 }
