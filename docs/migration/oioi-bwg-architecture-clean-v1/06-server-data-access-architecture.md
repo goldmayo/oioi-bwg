@@ -1,10 +1,10 @@
 ---
 title: "Server / Data Access Architecture"
 document_id: "06"
-version: "1.6"
+version: "1.7"
 status: "active"
 authority: "architecture"
-updated_at: "2026-12-15"
+updated_at: "2026-12-16"
 depends_on:
   - "01"
   - "03"
@@ -20,7 +20,7 @@ tags:
   - "transaction"
 ---
 
-# oioi-bwg Server / Data Access Architecture v1.6
+# oioi-bwg Server / Data Access Architecture v1.7
 
 ## 1. 목적
 
@@ -268,6 +268,15 @@ v1.6 (2026-12-15, #502)에서 계정별 이전과 별개로 Console 전체의 �
    오류 시 전체를 롤백한다. 초대·복구 승인, 계정·인증기 및 사용한 OTP 이력은 보존한다.
 3. DB 회수만으로 기존 Auth.js JWT는 폐기되지 않는다. 승인된 호스트에서 기존 서명 키를 교체한다.
    인증기 암호화에 쓰는 Better Auth 키는 이전 때 사용한 값을 유지한다.
+
+### 2.2.5. 호스트 운영자 진입점
+
+v1.7 (2026-12-16, #504)에서 §2.2.1~4의 로컬 전용 제한을 유지하면서 P06-D의
+[개인 운영자 경로](../../../ops/oci/README.md#101-p12-인증-관리-명령)를 추가한다.
+개인 실행자·대상·승인 요청을 고정하고 인증 중단 상태에서만 허용한다. 최초 등록·복구·이전·회수는
+각 서비스의 기존 트랜잭션과 검증을 사용한다. 이전의 점검·확인값 검증·계정별 처리는 두 CLI가 공유한다.
+복구 승인의 UID는 호스트에서 검증한 실행자에게 귀속된다. 기밀 입력과 승인 링크를 요청 인자와
+감사 기록에서 분리한다. 격리된 수락 화면과 호스트 설치·실계정 처리는 별도 검증·승인 대상이다.
 
 # 3. Repository는 둔다
 
