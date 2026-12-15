@@ -60,16 +60,23 @@ export async function sendEmail(email: OutboundEmail): Promise<EmailDeliveryResu
   }
   if (mode !== "oci") throw new Error("EMAIL_DELIVERY_MODE must be dev or oci");
 
-  const client = await getClient();
+  return submitEmail(await getClient(), email, {
+    compartmentId: required("OCI_EMAIL_COMPARTMENT_OCID"),
+    senderAddress: {
+      email: required("OCI_EMAIL_SENDER_ADDRESS"),
+      name: process.env.OCI_EMAIL_SENDER_NAME,
+    },
+  });
+}
+
+export async function submitEmail(
+  client: oci.emaildataplane.EmailDPClient,
+  email: OutboundEmail,
+  sender: oci.emaildataplane.models.SubmitEmailDetails["sender"],
+): Promise<EmailDeliveryResult> {
   const response = await client.submitEmail({
     submitEmailDetails: {
-      sender: {
-        compartmentId: required("OCI_EMAIL_COMPARTMENT_OCID"),
-        senderAddress: {
-          email: required("OCI_EMAIL_SENDER_ADDRESS"),
-          name: process.env.OCI_EMAIL_SENDER_NAME,
-        },
-      },
+      sender,
       recipients: { to: [{ email: email.to }] },
       subject: email.subject,
       bodyText: email.text,
@@ -78,7 +85,7 @@ export async function sendEmail(email: OutboundEmail): Promise<EmailDeliveryResu
   });
 
   return {
-    mode,
+    mode: "oci",
     messageId: response.emailSubmittedResponse.messageId,
     envelopeId: response.emailSubmittedResponse.envelopeId,
     suppressedRecipients: response.emailSubmittedResponse.suppressedRecipients.map(

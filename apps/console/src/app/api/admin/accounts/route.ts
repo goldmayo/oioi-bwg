@@ -6,7 +6,7 @@ import {
 import { AppError } from "@oioi-bwg/server/errors/app-error";
 import { manageConsoleAdmins } from "@oioi-bwg/server/services/console-admin-management";
 
-import { adminAccessConfig, localInvitationDelivery } from "@/server/auth/admin-access";
+import { adminAccessConfig, adminInvitationDelivery } from "@/server/auth/admin-access";
 import { jsonResponse, toErrorResponse } from "@/server/http/api-response";
 import { readBoundedJsonBody } from "@/server/http/bounded-json-body";
 import { assertConsoleHost, assertConsoleOrigin } from "@/server/http/console-origin";
@@ -26,7 +26,7 @@ async function handle(request: Request) {
     config,
     cookie,
     input,
-    localInvitationDelivery(config.baseURL),
+    adminInvitationDelivery(config.baseURL),
   );
   return read
     ? jsonResponse(adminOverviewSchema, result)

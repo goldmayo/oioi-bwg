@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { generateSync } from "otplib";
 import { afterAll, afterEach, expect, test, vi } from "vitest";
 import { manageConsoleAdmins } from "../../src/services/console-admin-management";
+import { createConsoleRequestAuthorization } from "../../src/services/console-request-authorization";
 import {
   beginConsoleLogin,
   completeConsoleLogin,
@@ -166,15 +167,26 @@ test("슈퍼 인증 후 초대 수락, 역할 변경, 배정, 회수와 삭제�
   await expect(run({ action: "deleteRole", role })).rejects.toMatchObject(denied);
   const token = deliveries[0]!;
   const challenge = await beginAdminEnrollment(config, token);
+  await run({ action: "updateRole", role, permission: { HomeCarousel: ["read", "update"] } });
   const { accountId: userId } = await completeAdminEnrollment(config, token, {
     ...challenge,
     password,
     otp: generateSync({ secret: challenge.secret }),
   });
+  await expect(beginAdminEnrollment(config, token)).rejects.toMatchObject(denied);
   const cookie = await login(email, challenge.secret);
+  const { context } = await createConsoleRequestAuthorization(config)(cookie);
+  expect(context.ability.can("update", "HomeCarousel")).toBe(true);
+  expect(context.ability.can("upload", "HomeCarousel")).toBe(false);
   await expect(run({ action: "list" }, cookie)).rejects.toMatchObject(denied);
   await expect(run({ action: "deleteRole", role })).rejects.toMatchObject(denied);
-  await run({ action: "updateRole", role, permission: { HomeCarousel: ["read", "update"] } });
+  await run({ ...create, action: "updateRole" });
+  expect(
+    (await createConsoleRequestAuthorization(config)(cookie)).context.ability.can(
+      "update",
+      "HomeCarousel",
+    ),
+  ).toBe(false);
   await run({ ...create, role: "admin" });
   await run({ action: "assign", userId, role: "admin" });
   await run({ action: "deleteRole", role });
@@ -189,6 +201,28 @@ test("슈퍼 인증 후 초대 수락, 역할 변경, 배정, 회수와 삭제�
     invitations: [],
   });
   expect(JSON.stringify(list)).not.toContain(email);
+});
+
+test("등록 중 만료된 초대로는 계정을 만들 수 없다", async () => {
+  const { config, run, deliveries } = await management();
+  const email = address();
+  await run(create);
+  const result = await run({ action: "invite", email, role });
+  if (!("targetId" in result) || !result.targetId) throw new Error("missing invitation");
+  const token = deliveries[0]!;
+  const enrollment = await beginAdminEnrollment(config, token);
+  await db
+    .update(auth.invitation)
+    .set({ expiresAt: new Date(0) })
+    .where(eq(auth.invitation.id, result.targetId));
+  await expect(
+    completeAdminEnrollment(config, token, {
+      ...enrollment,
+      password,
+      otp: generateSync({ secret: enrollment.secret }),
+    }),
+  ).rejects.toMatchObject(denied);
+  expect(await db.$count(auth.user, eq(auth.user.email, email))).toBe(0);
 });
 
 test("최근 MFA 시간이 지나면 조회만 허용하고 로그아웃 후에는 같은 쿠키로도 조회할 수 없다", async () => {

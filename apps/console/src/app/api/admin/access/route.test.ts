@@ -7,7 +7,7 @@ import { POST } from "./route";
 const { config, manage } = vi.hoisted(() => ({ config: vi.fn(), manage: vi.fn() }));
 vi.mock("@/server/auth/admin-access", () => ({
   adminAccessConfig: config,
-  localInvitationDelivery: () => vi.fn(),
+  adminInvitationDelivery: () => vi.fn(),
 }));
 vi.mock("@oioi-bwg/server/services/console-admin-management", () => ({
   manageConsoleAdmins: manage,
