@@ -1,9 +1,14 @@
 import "server-only";
 
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
 
 import type { DbExecutor, Transaction } from "../db";
-import { account, adminMfa, consoleAuthSchema as auth } from "../db/schema";
+import {
+  account,
+  adminMfa,
+  consoleAdminRegistration as registration,
+  consoleAuthSchema as auth,
+} from "../db/schema";
 
 export async function revokeTransferredSessions(
   tx: Transaction,
@@ -36,6 +41,8 @@ export async function findConsoleSessionFacts(
       verified: twoFactor.verified,
       emailVerified: user.emailVerified,
       organizationId: session.activeOrganizationId,
+      memberRole: member.role,
+      firstSuperId: registration.accountId,
       permission: organizationRole.permission,
     })
     .from(session)
@@ -49,6 +56,14 @@ export async function findConsoleSessionFacts(
       and(
         eq(member.userId, session.userId),
         eq(member.organizationId, session.activeOrganizationId),
+      ),
+    )
+    .leftJoin(
+      registration,
+      and(
+        eq(registration.organizationId, member.organizationId),
+        eq(registration.accountId, member.userId),
+        isNull(registration.invitationId),
       ),
     )
     .leftJoin(

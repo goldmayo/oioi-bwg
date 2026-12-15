@@ -13,6 +13,9 @@ it.each([
   { HomeCarousel: ["read"], Account: ["suspend"] },
   { HomeCarousel: ["read"], ac: ["create"] },
   { HomeCarousel: ["read"], role: "SUPER_ADMIN" },
+  { WaveformSource: ["register"] },
+  { WaveformSource: ["read", "read"] },
+  { HomeCarousel: ["read"], WaveformSource: ["read", "manage"] },
 ])("유효하지 않은 역할 묶음은 전체를 거부한다 (%j)", (permission) => {
   expect(buildDelegatedConsoleAbility(permission).rules).toEqual([]);
 });
