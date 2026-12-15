@@ -1,6 +1,6 @@
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { config, proxy } from "./proxy";
 import {
@@ -10,6 +10,34 @@ import {
 } from "./shared/lib/observability-correlation";
 const id = "48be30fa-1441-4dc9-8ffa-9b618ec32652";
 describe("Console request observation ingress", () => {
+  it("전환 중에는 로그인 점검 안내만 열며 구성 오류 시 모든 관리 경로를 닫는다", ({
+    onTestFinished,
+  }) => {
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    const request = (path: string, method = "GET") =>
+      proxy(new NextRequest("http://localhost" + path, { method }));
+    vi.stubEnv("CONSOLE_AUTH_MODE", "disabled");
+    expect(request("/admin-login").status).toBe(200);
+    expect(request("/admin-login", "POST").status).toBe(503);
+    for (const url of [
+      "/",
+      "/admin",
+      "/admin-access",
+      "/admin-accounts",
+      "/admin-invite",
+      "/admin-recover",
+      "/api/auth/ability",
+      "/api/admin/access",
+      "/api/operator/auth/device",
+    ]) {
+      expect(unstable_doesMiddlewareMatch({ config, url })).toBe(true);
+      expect(request(url).status).toBe(503);
+    }
+    vi.stubEnv("CONSOLE_AUTH_MODE", "better-auth");
+    expect(request("/admin-login").status).toBe(503);
+  });
   it("replaces caller IDs and forwards a fixed template without raw path/query", () => {
     const request = new NextRequest("http://localhost/admin/edit/private-slug?token=private", {
       headers: {

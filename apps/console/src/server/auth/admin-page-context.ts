@@ -5,13 +5,13 @@ import { forbidden, redirect } from "next/navigation";
 
 import { logAuthRejection } from "@/server/observability/auth-rejection-logger";
 
-import { getLocalConsoleSessionConfig } from "@/shared/config/console-runtime";
+import { getConsoleSessionConfig } from "@/shared/config/console-runtime";
 
 import { getRequestAuthorization, type RequestAuthorization } from "./request-context";
 
 function requestLogin(authorization?: RequestAuthorization): never {
   logAuthRejection(authorization, "login_redirect_requested", "admin-rsc");
-  redirect(getLocalConsoleSessionConfig() ? "/admin-access" : "/admin-login");
+  redirect(getConsoleSessionConfig() ? "/admin-access" : "/admin-login");
 }
 
 /** 레이아웃 진입만으로 업무 권한을 부여하지 않는다. 각 페이지가 서비스 호출 전에 다시 검사한다. */

@@ -4,10 +4,7 @@ import { connection } from "next/server";
 import { rethrowAdminPageError } from "@/server/auth/admin-page-context";
 import { getRequestAuthorization } from "@/server/auth/request-context";
 
-import {
-  getLocalConsoleSessionConfig,
-  isConsoleOperatorEnabled,
-} from "@/shared/config/console-runtime";
+import { getConsoleSessionConfig, isConsoleOperatorEnabled } from "@/shared/config/console-runtime";
 
 import { OperatorConnectForm } from "./_ui/operator-connect-form";
 
@@ -18,7 +15,7 @@ export default async function OperatorConnectPage() {
   const auth = await getRequestAuthorization().catch(rethrowAdminPageError);
   if (!auth.context.user || !auth.mfaVersion)
     redirect(
-      getLocalConsoleSessionConfig() ? "/admin-access?next=operator" : "/admin-login?next=operator",
+      getConsoleSessionConfig() ? "/admin-access?next=operator" : "/admin-login?next=operator",
     );
   const { ability } = auth.context;
   if (ability.cannot("read", "WaveformSource") || ability.cannot("register", "WaveformSource"))

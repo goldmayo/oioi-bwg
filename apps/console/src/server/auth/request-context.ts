@@ -8,7 +8,7 @@ import { headers } from "next/headers";
 
 import { getRequestObservation } from "@/server/observability/request-observation";
 
-import { getLocalConsoleSessionConfig } from "@/shared/config/console-runtime";
+import { getConsoleSessionConfig } from "@/shared/config/console-runtime";
 import type { RequestObservation } from "@/shared/lib/observability-correlation";
 export type {
   AuthenticatedRequestContext,
@@ -65,7 +65,7 @@ function guestAuthorization(
 
 async function loadRequestAuthorization(): Promise<RequestAuthorization> {
   const observation = await getRequestObservation();
-  const config = getLocalConsoleSessionConfig();
+  const config = getConsoleSessionConfig();
   if (config) {
     const { createConsoleRequestAuthorization } =
       await import("@oioi-bwg/server/services/console-request-authorization");

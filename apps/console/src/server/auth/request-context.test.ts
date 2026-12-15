@@ -32,10 +32,13 @@ const mockedFindFacts = vi.mocked(findConsoleAuthorizationFacts);
 describe("getRequestContext", () => {
   it("Better Auth에서 세션과 권한이 거절되면 Auth.js로 대체하지 않는다", async () => {
     mockedAuth.mockClear();
-    vi.stubEnv("NEXT_PUBLIC_APP_ENV", "local");
-    vi.stubEnv("CONSOLE_ORIGIN", "http://127.0.0.1:3001");
-    vi.stubEnv("CONSOLE_LOCAL_BETTER_AUTH_ORGANIZATION_ID", "019a0170-0000-7000-8000-000000000001");
-    vi.stubEnv("CONSOLE_LOCAL_BETTER_AUTH_SECRET", "x".repeat(32));
+    vi.stubEnv("NEXT_PUBLIC_APP_ENV", "production");
+    vi.stubEnv("CONSOLE_ORIGIN", "https://console.example.test");
+    vi.stubEnv("CONSOLE_AUTH_MODE", "better-auth");
+    vi.stubEnv("CONSOLE_AUTH_SECRET", "a".repeat(45));
+    vi.stubEnv("CONSOLE_MFA_ENCRYPTION_KEY", btoa("m".repeat(32)));
+    vi.stubEnv("CONSOLE_BETTER_AUTH_ORGANIZATION_ID", "019a0170-0000-7000-8000-000000000001");
+    vi.stubEnv("CONSOLE_BETTER_AUTH_SECRET", btoa("x".repeat(32)));
     try {
       authorize.mockRejectedValueOnce(new AppError("UNAUTHENTICATED"));
       expect((await getRequestContext()).user).toBeNull();

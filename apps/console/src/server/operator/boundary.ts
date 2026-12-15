@@ -7,10 +7,7 @@ import { authorizeOperatorToken } from "@oioi-bwg/server/services/operator-auth-
 
 import { getConsoleClientIp } from "@/server/auth/console-mfa-limiter";
 
-import {
-  getLocalConsoleSessionConfig,
-  isConsoleOperatorEnabled,
-} from "@/shared/config/console-runtime";
+import { getConsoleSessionConfig, isConsoleOperatorEnabled } from "@/shared/config/console-runtime";
 
 const quotas = {
   create: [5, 60000],
@@ -47,7 +44,7 @@ export function assertOperatorEnabled() {
   if (!isConsoleOperatorEnabled()) throw new AppError("FORBIDDEN");
 }
 export function operatorOrganizationId() {
-  return getLocalConsoleSessionConfig()?.organizationId ?? null;
+  return getConsoleSessionConfig()?.organizationId ?? null;
 }
 export function authorizeOperatorRequest(request: Request) {
   return authorizeOperatorToken(getOperatorToken(request), new Date(), operatorOrganizationId());

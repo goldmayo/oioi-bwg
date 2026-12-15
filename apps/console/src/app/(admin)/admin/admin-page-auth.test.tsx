@@ -15,7 +15,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getAdminWorkspaceAuthorization } from "@/server/auth/admin-page-context";
 import { getRequestContext } from "@/server/auth/request-context";
 
-import { getLocalConsoleSessionConfig } from "@/shared/config/console-runtime";
+import { getConsoleSessionConfig } from "@/shared/config/console-runtime";
 
 import AdminAlbumsPage from "./albums/page";
 import GuideEditPage from "./cheer-guides/[id]/edit/page";
@@ -38,7 +38,7 @@ vi.mock("@/server/auth/request-context", () => {
 });
 vi.mock("@/shared/config/console-runtime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/shared/config/console-runtime")>()),
-  getLocalConsoleSessionConfig: vi.fn(),
+  getConsoleSessionConfig: vi.fn(),
 }));
 vi.mock("@/features/auth", () => ({
   authAbilityQueryKeys: { ability: () => ["auth", "ability"] },
@@ -109,7 +109,7 @@ beforeEach(() => {
 });
 
 it("새 인증이 활성화된 요청의 세션 만료 시 관리자 로그인으로 보낸다", async () => {
-  vi.mocked(getLocalConsoleSessionConfig).mockReturnValueOnce({
+  vi.mocked(getConsoleSessionConfig).mockReturnValueOnce({
     baseURL: "http://localhost",
     organizationId: "organization",
     secret: "fixture",
