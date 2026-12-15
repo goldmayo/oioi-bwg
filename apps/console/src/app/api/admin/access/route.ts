@@ -1,9 +1,17 @@
-import { adminAccessSchema, enrollmentSchema } from "@oioi-bwg/contracts/console-admin";
+import {
+  adminAccessSchema,
+  enrollmentSchema,
+  recoverySetupSchema,
+} from "@oioi-bwg/contracts/console-admin";
 import { AppError } from "@oioi-bwg/server/errors/app-error";
 import {
   beginAdminEnrollment,
   completeAdminEnrollment,
 } from "@oioi-bwg/server/services/console-admin-enrollment";
+import {
+  beginAdminRecovery,
+  completeAdminRecovery,
+} from "@oioi-bwg/server/services/console-admin-recovery";
 import {
   beginConsoleLogin,
   completeConsoleLogin,
@@ -57,6 +65,15 @@ async function handle(request: Request) {
   const refund = await reserveConsoleMfaAttempt(key, request.headers);
   let response = empty;
   switch (body.action) {
+    case "recover":
+      response = jsonResponse(
+        recoverySetupSchema,
+        await beginAdminRecovery(config, body.token, body.password),
+      );
+      break;
+    case "replaceMfa":
+      await completeAdminRecovery(config, body.token, body);
+      break;
     case "enroll":
       response = jsonResponse(enrollmentSchema, await beginAdminEnrollment(config, body.token));
       break;

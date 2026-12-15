@@ -12,7 +12,14 @@ export const enrollmentSchema = z.strictObject({
   secret: z.string().regex(/^[A-Z2-7]{32}$/),
   signature: z.string().regex(/^[a-zA-Z0-9_-]{43}$/),
 });
+export const recoverySetupSchema = enrollmentSchema.extend({ expiresAt: z.iso.datetime() });
 export const adminAccessSchema = z.discriminatedUnion("action", [
+  z.strictObject({
+    action: z.literal("recover"),
+    token,
+    password: consoleMfaSetupSchema.shape.password,
+  }),
+  z.strictObject({ action: z.literal("replaceMfa"), token, ...enrollmentSchema.shape, otp }),
   z.strictObject({ action: z.literal("enroll"), token }),
   z.strictObject({
     action: z.literal("complete"),
