@@ -62,7 +62,7 @@ migration / implementation plan
 | 08 | Form / Client State Architecture | 1.0 | active | form / URL / local client state ownership |
 | 09 | Error UX / Observability Architecture | 1.5 | active | query/mutation error UX / logging / Sentry |
 | 10 | Testing Architecture | 1.32 | active | unit / integration / component / E2E strategy, 테스트 추가·생략 기준, 로컬 영향 범위와 테스트 환경 분리 |
-| 11 | Content / i18n / Assets / Runtime Architecture | 1.14 | active | locale / content / assets / env / runtime |
+| 11 | Content / i18n / Assets / Runtime Architecture | 1.15 | active | locale / content / assets / env / runtime |
 | 12 | Deployment / Migration Runbook | 1.36 | active | migration phases / test infra / Docker / OCI / rollback |
 
 ---

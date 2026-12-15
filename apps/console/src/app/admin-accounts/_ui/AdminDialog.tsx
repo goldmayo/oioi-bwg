@@ -37,7 +37,7 @@ const copy = {
   createRole: ["역할 만들기", "홈 캐러셀에서 허용할 작업을 선택합니다.", "역할을 만들었습니다."],
   updateRole: [
     "권한 수정",
-    "이 역할을 사용하는 모든 관리자에게 변경한 권한이 적용됩니다.",
+    "기존 관리자와 초대를 수락할 관리자에게 변경한 권한이 적용됩니다.",
     "역할 권한을 변경했습니다.",
   ],
   deleteRole: ["역할 삭제", "이 역할을 삭제하면 되돌릴 수 없습니다.", "역할을 삭제했습니다."],
@@ -164,7 +164,9 @@ function ActionForm({
     try {
       const result = await mutation.mutateAsync(parsed.data);
       if (result.delivery === "failed")
-        toast.error("초대장을 만들었지만 전달하지 못했습니다. 초대 대기에서 재발송해 주세요.");
+        toast.error(
+          "초대장을 만들었지만 전달 여부를 확인할 수 없습니다. 초대 대기에서 재발송해 주세요.",
+        );
       else toast.success(success);
       close();
     } catch (error) {
