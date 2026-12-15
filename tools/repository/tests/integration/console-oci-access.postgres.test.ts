@@ -94,7 +94,13 @@ test("호스트 작업자는 최초 등록과 복구에 같은 조직을 사용�
     const action = { command, apply: true, recipientUid, grantId: token.split(".")[0] };
     const recovery = command === "accept-recovery";
     const setup = await run(action, { step: "begin", token, ...(recovery && { password }) });
-    if (!setup.success || !("secret" in setup) || !setup.secret)
+    if (
+      !setup.success ||
+      !("secret" in setup) ||
+      typeof setup.secret !== "string" ||
+      !("signature" in setup) ||
+      typeof setup.signature !== "string"
+    )
       throw new Error("Expected MFA setup");
     const { secret, signature } = setup;
     const complete = () =>
@@ -156,7 +162,8 @@ test("호스트 작업자는 최초 등록과 복구에 같은 조직을 사용�
     },
     { step: "role", email: recipient, password, otp: generateSync({ secret: original }) },
   );
-  if (!prepared.success || !("roleId" in prepared)) throw new Error("Expected a prepared role");
+  if (!prepared.success || !("roleId" in prepared) || typeof prepared.roleId !== "string")
+    throw new Error("Expected a prepared role");
   const transfer = (organization: string) =>
     run({
       command: "admin-transfer",
