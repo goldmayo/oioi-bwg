@@ -1,5 +1,14 @@
 import type { getDatabase } from "@oioi-bwg/server/db";
+import { AppError } from "@oioi-bwg/server/errors/app-error";
 import { OperatorError } from "./console-mfa-operator-policy";
+
+export function operatorFailure(error: unknown) {
+  return error instanceof OperatorError
+    ? error.code
+    : error instanceof AppError && error.code === "FORBIDDEN"
+      ? "STATE_CHANGED"
+      : "OPERATION_FAILED";
+}
 
 export async function verifyOperatorDatabaseTarget(
   database: ReturnType<typeof getDatabase>,
