@@ -4,12 +4,15 @@ import { resolve } from "node:path";
 
 import { expect, test } from "vitest";
 
-test("host operator guards reject unsafe requests without contacting a VM", () => {
-  const result = spawnSync("python3", ["-I", "-B", "tests/ops/console-operator-fixture.py"], {
-    encoding: "utf8",
-  });
-  expect(result.status, result.stderr).toBe(0);
-});
+test.each(["operator", "recipient"])(
+  "host %s guards reject unsafe requests without contacting a VM",
+  (name) => {
+    const result = spawnSync("python3", ["-I", "-B", `tests/ops/console-${name}-fixture.py`], {
+      encoding: "utf8",
+    });
+    expect(result.status, result.stderr).toBe(0);
+  },
+);
 
 test("standalone worker loads through the host protocol and rejects untrusted targets", () => {
   const build = spawnSync(process.execPath, ["scripts/build-console-operator.mjs"], {
@@ -28,6 +31,7 @@ test("standalone worker loads through the host protocol and rejects untrusted ta
   );
   expect(loader.status, loader.stderr).toBe(0);
   const code = readFileSync(".local/console-operator/console-operator.cjs");
+  expect(code.length).toBeLessThanOrEqual(8_000_000);
   const request = {
     scope: "oci-console",
     serverStartedAt: "1234567890.000000",
