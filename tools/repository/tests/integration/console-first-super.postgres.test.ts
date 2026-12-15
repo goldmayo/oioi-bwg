@@ -21,7 +21,11 @@ import { getDatabase } from "@oioi-bwg/server/db";
 import { createEntityId } from "@oioi-bwg/server/db/entity-id";
 import { account, adminMfa, consoleAuthSchema as auth } from "@oioi-bwg/server/db/schema";
 import { bootstrapConsoleAdminCredential } from "@oioi-bwg/server/services/console-admin-bootstrap-service";
-import { beginAdminEnrollment } from "@oioi-bwg/server/services/console-admin-enrollment";
+import {
+  beginAdminEnrollment,
+  completeAdminEnrollment,
+} from "@oioi-bwg/server/services/console-admin-enrollment";
+import { beginAdminRecovery } from "@oioi-bwg/server/services/console-admin-recovery";
 import { runInTerminal } from "./operator-terminal";
 
 const url = new URL(process.env.DATABASE_URL ?? "http://invalid");
@@ -46,7 +50,7 @@ function file(name: string, data: unknown) {
   return target;
 }
 
-test("최초 슈퍼 등록은 보호된 터미널에서만 승인하고 링크는 새 로컬 파일 한 곳에 저장한다", async () => {
+test("최초 슈퍼 등록과 인증기 분실 복구는 보호된 터미널과 새 로컬 파일만 사용한다", async () => {
   const id = createEntityId();
   const email = id + "@example.invalid",
     recipient = createEntityId() + "@example.invalid";
@@ -80,21 +84,16 @@ test("최초 슈퍼 등록은 보호된 터미널에서만 승인하고 링크�
   });
   const reason = file("reason", "approved-first-super");
   const output = path.join(dir, "link");
+  const command = [process.execPath, "--conditions=react-server", "--import", "tsx"];
+  const local = ["--config", config, "--keys", keys, "--local-compose"];
   const args = [
-    process.execPath,
-    "--conditions=react-server",
-    "--import",
-    "tsx",
+    ...command,
     "scripts/console-first-super.ts",
-    "--config",
-    config,
+    ...local,
     "--reason-file",
     reason,
-    "--keys",
-    keys,
     "--link-file",
     output,
-    "--local-compose",
   ];
   expect((await runInTerminal(args, [])).exit).not.toBe(0);
   args.push("--apply");
@@ -123,13 +122,62 @@ test("최초 슈퍼 등록은 보호된 터미널에서만 승인하고 링크�
   expect(link.origin + link.pathname + link.search).toBe(baseURL + "/admin-invite");
   const token = new URLSearchParams(link.hash.slice(1)).get("token")!;
   expect(Boolean(token)).toBe(true);
-  const result = await beginAdminEnrollment({ organizationId, secret, mfaKey, baseURL }, token);
+  const admin = { organizationId, secret, mfaKey, baseURL };
+  const result = await beginAdminEnrollment(admin, token);
   expect(Boolean(result.secret)).toBe(true);
   expect(await db.$count(auth.user, eq(auth.user.email, recipient))).toBe(0);
   const retry = await runInTerminal(args, []);
   expect(retry.exit).not.toBe(0);
   expect(readFileSync(output, "utf8").trim() === link.href).toBe(true);
+  const { accountId } = await completeAdminEnrollment(admin, token, {
+    ...result,
+    password,
+    otp: generateSync({ secret: result.secret }),
+  });
+  const recoveryFile = path.join(dir, "recovery");
+  const recover = [
+    ...command,
+    "scripts/console-admin-recovery.ts",
+    ...local,
+    "--apply",
+    "--reason-file",
+    file("recovery-reason", "approved-recovery"),
+    "--account-id",
+    accountId,
+    "--expected-version",
+    "1",
+    "--request-id",
+    createEntityId(),
+    "--link-file",
+    recoveryFile,
+  ];
+  expect((await runInTerminal(recover, [])).exit).not.toBe(0);
+  recover.push("--identity-verified");
+  const confirm = (id: string) => runInTerminal(recover, [["Confirm account UUID (hidden): ", id]]);
+  const mismatch = await confirm(id);
+  expect(mismatch.exit).not.toBe(0);
+  expect(existsSync(recoveryFile)).toBe(false);
+  const issued = await confirm(accountId);
+  expect(issued.exit).toBe(0);
+  expect(statSync(recoveryFile).mode & 0o7777).toBe(0o600);
+  const recovery = new URL(readFileSync(recoveryFile, "utf8").trim());
+  expect(recovery.origin + recovery.pathname + recovery.search).toBe(baseURL + "/admin-recover");
+  const proof = new URLSearchParams(recovery.hash.slice(1)).get("token")!;
+  expect(Boolean(proof)).toBe(true);
+  unlinkSync(recoveryFile);
+  const duplicate = await confirm(accountId);
+  expect(duplicate.exit).not.toBe(0);
+  expect(existsSync(recoveryFile)).toBe(false);
+  const setup = await beginAdminRecovery(admin, proof, password);
+  expect(Boolean(setup.secret)).toBe(true);
+  const terminal = [success, failure, retry, mismatch, issued, duplicate]
+    .map((r) => r.output)
+    .join("");
   for (const value of [
+    accountId,
+    proof,
+    setup.secret,
+    "approved-recovery",
     token,
     recipient,
     email,
@@ -141,5 +189,5 @@ test("최초 슈퍼 등록은 보호된 터미널에서만 승인하고 링크�
     mfaKey.toString("base64"),
     "approved-first-super",
   ])
-    expect((success.output + failure.output + retry.output).includes(value)).toBe(false);
+    expect(terminal.includes(value)).toBe(false);
 }, 60000);

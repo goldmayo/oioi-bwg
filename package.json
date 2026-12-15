@@ -24,6 +24,7 @@
     "build:console-operator": "node scripts/build-console-operator.mjs",
     "console:mfa": "node --conditions=react-server --import tsx scripts/console-mfa-operator.ts",
     "console:first-super": "node --conditions=react-server --import tsx scripts/console-first-super.ts",
+    "console:recover": "node --conditions=react-server --import tsx scripts/console-admin-recovery.ts",
     "console:bootstrap": "node --conditions=react-server --import tsx scripts/console-admin-bootstrap.ts",
     "console:transfer": "node --conditions=react-server --import tsx scripts/console-admin-transfer.ts",
     "test:coverage": "vitest run --coverage",
