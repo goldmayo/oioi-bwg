@@ -2,9 +2,8 @@ import "server-only";
 
 import { entityIdSchema } from "@oioi-bwg/contracts/entity-id";
 
-import { delegatedRoleName } from "@oioi-bwg/contracts/console-admin";
 import {
-  buildDelegatedConsoleAbility,
+  readDelegatedAbility,
   buildSuperAdminAbility,
   createOperatorContext,
 } from "../auth/console-ability";
@@ -28,23 +27,10 @@ async function authorize(
   const ability =
     facts.memberRole === "super_admin" && facts.firstSuperId === userId
       ? buildSuperAdminAbility()
-      : delegatedAbility(facts.memberRole, facts.permission);
+      : readDelegatedAbility(facts.memberRole, facts.permission);
+  if (!ability) throw new AppError("FORBIDDEN");
   const context: AuthenticatedRequestContext = { user: { id: userId }, ability };
   return { context, mfaVersion: facts.version, consoleSession: { id, organizationId } };
-}
-
-function delegatedAbility(role: string, permission: string | null) {
-  const name = delegatedRoleName.safeParse(role);
-  if (!permission || !name.success || name.data !== role) throw new AppError("FORBIDDEN");
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(permission);
-  } catch {
-    throw new AppError("FORBIDDEN");
-  }
-  const ability = buildDelegatedConsoleAbility(parsed);
-  if (!ability.rules.length) throw new AppError("FORBIDDEN");
-  return ability;
 }
 
 export async function authorizeOperatorAccount(
