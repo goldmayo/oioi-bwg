@@ -562,21 +562,50 @@ root 보호 경로에 백업한다. GA4를 지원하는 materializer와 두 입�
 | `disabled` | 두 신규 항목 모두 생략 | 인증 중단. `/admin-login`은 중단 안내를 표시한다. |
 | `better-auth` | 공개 설정의 `CONSOLE_BETTER_AUTH_ORGANIZATION_ID`와 비밀 매핑의 `CONSOLE_BETTER_AUTH_SECRET` 필수 | Better Auth만 허용. `/admin-login`은 `/admin-access`로 이동한다. |
 
-1. 전환을 지원하는 이미지와 호스트 스크립트를 확인하고 유지보수 중 외부 접근을 닫는다.
-   `disabled`를 적용한 정상 배포에서 인증 중단을 확인한다. 이전 배포의 이미지와 env를 자동 복원하므로
-   전환 직전의 성공 배포가 인증 중단 상태여야 한다. `/readyz` 통과만으로 접근 차단을 판정하지 않는다.
+각 모드 변경은 [정상 Promotion](../../docs/migration/oioi-bwg-architecture-clean-v1/12-deployment-migration-runbook.md#21-cicd)으로 진행한다.
+성공한 후보의 재실행은 현재 baseline과 맞지 않는다. 다음 단계는 직전 수용 근거와 다음 승인 조건을
+반영한 실제 변경을 main에서 검증한 뒤 새 후보를 준비한다. 두 앱의 digest는 계획이 허용할 때만 재사용한다.
+단계별로 source·tree, 두 digest와 build source, 직전 receipt와 후보 ID, 보호된 설정 버전, 성공 receipt를
+대조한다. 중단용 변경과 승인 담당자를 전환 전에 준비한다. 후보가 준비되지 않으면 접근을 열지 않는다.
+
+1. **중단 배포 전**에 전환을 지원하는 이미지와 #506 호스트 helper를 확인한다. Console 외부 HTTP·HTTPS 403,
+   작업자 중지와 진행 중인 요청 종료를 확인한다. 기존 Auth.js에서 첫 `disabled`로 들어갈 때
+   `CONSOLE_AUTH_SECRET`을 새 버전으로 교체한다. 이 배포의 스냅샷이 이후 자동 복귀 대상이다.
+   기존 MFA 암호화 키를 보존한다. Console의 `/api/auth/session`과 `/admin-access`가 모두 503이고
+   로그인 안내, Web과 Console의 health·readiness 및 smoke가 정상이어야 다음 단계로 진행한다.
 2. [이전·복구 절차](../../docs/migration/implementation/LOCAL-DEVELOPMENT-ENVIRONMENT.md#계정-이전-중단과-복구-리허설)와
-   운영 계정 대조 및 구세션 회수 완료를 확인한다. 기존 Auth.js JWT가 다시 유효해지지 않도록
-   `CONSOLE_AUTH_SECRET`은 새 버전으로 교체하고 복구 시에도 과거 버전을 주입하지 않는다.
+   운영 계정 대조 후 §10.1의 `auth-cutover`를 `cutover`로 점검·승인·적용한다. 다시 점검해
+   슈퍼 준비와 모든 조직의 세션·로그인 증명·Operator·활성 푸시 연결 회수 완료를 확인한다.
+   새 서명 키와 기존 MFA 키는 전환·복귀 내내 유지한다. 과거 키를 다시 주입하지 않는다.
    로컬 전용 CLI의 제한을 해제하지 않는다. [호스트 실행 경로](#101-p12-인증-관리-명령)의 설치와
    격리 등록·복구 경로를 사전 승인하고 검증하지 못했으면 중단한다.
    운영 Console의 `CONSOLE_ORIGIN`은 HTTPS와
    루프백 외 호스트를 사용한다. 대상 조직 ID는 소문자 UUIDv7이다. 전용 Vault에는 이전 시 사용한
    `targetKey`와 같은 32바이트 표준 Base64 문자열을 둔다. Web·기존 Console 인증·MFA 키와 분리하며
    승인된 Secret OCID에만 읽기 권한을 부여한다. Web 환경에 이 설정을 넣지 않는다.
-3. `better-auth`와 조직 ID, 전용 Secret OCID 매핑을 함께 적용한다. 관리자 로그인·MFA·권한·기존 세션
-   거절과 Rust Operator 재승인을 검증한 뒤 접근을 재개한다. 실패 시 접근을 계속 차단하고 중단 상태를
-   확인한다. 모드 삭제로 Auth.js를 다시 열거나 폐기된 세션·키를 복원하지 않는다.
+3. **전환 배포 시** `better-auth`와 조직 ID, 전용 Secret OCID 매핑을 함께 적용한다. 배포와 자동 복귀 모두
+   호스트에서 구 세션 경로와 신규 로그인 화면을 검사한다. 전환 시 각각 404·200이어야 한다.
+   외부 차단을 유지하고 승인한 제한 경로에서 아래 항목을 확인한 후에만 접근과 작업자를 재개한다.
+
+| 대상 | 공개 재개 조건 |
+| --- | --- |
+| Web·Console | 두 앱의 실행 digest·설정과 receipt 일치, pending 없음. Web 공개 화면·세션 동작 유지, Console 전용 설정 유출 없음 |
+| 인증·권한 | `/admin-login`에서 `/admin-access` 이동, 기존 JWT·구세션 거절, 슈퍼 MFA 성공, 위임한 업무만 허용, 금지된 변경의 API 거절과 감사 확인 |
+| Rust Operator | 이전 토큰·대기 승인 거절, 브라우저 MFA로 재승인, `auth status`·허용 곡 조회 성공, 미위임 계정 거절. 실데이터 변경은 별도 승인 |
+
+#### 중단과 복귀 판정 (#506)
+
+| 상황 | 외부 접근을 닫은 채 수행할 작업 |
+| --- | --- |
+| 최초 중단 실패 | 기존 Auth.js가 계속 실행될 수 있다. 이전과 회수를 시작하지 않고 직전 pair와 실패 원인을 대조한다. |
+| 전환 후보 실패 | 변경 전 거절 또는 exit 20이면 직전 성공 `disabled` pair의 두 503·서명 키 버전·receipt를 대조한다. 후보가 기동했다면 아래 중단 회수를 수행한다. |
+| 성공 후 수동 중단 | 계정 불일치·권한 오류·슈퍼 접근 상실 시 먼저 외부 차단과 작업 중지를 확인한다. 새 Promotion으로 `disabled`를 명시하고 조직 ID와 전용 키 매핑을 함께 뺀다. 이 배포의 exit 20은 `better-auth` 복귀일 수 있다. 실제 중단 확인 전에는 회수 완료로 처리하지 않는다. |
+| exit 21·pending·receipt 누락 | §9.3에 따라 증거를 대조하고 복구 대상을 확정한다. 일괄 재시도·스냅샷 임의 복사·모드 삭제를 금지한다. |
+
+중단 회수는 실제 `disabled`와 차단을 확인한 뒤 현재 배포에 맞춰 운영자 설정을 다시 승인한다.
+§10.1의 `auth-cutover`를 `abort`로 새로 점검하고 같은 조건의 확인값으로 적용한 다음 네 가지 회수 건수가
+모두 0인지 확인한다. 기존 전환 확인값을 재사용하지 않는다. 계정·MFA 버전·사용한 OTP·역할·감사와
+이전용 키는 보존한다. 원인 해결 후 다시 `cutover`부터 검증한다. DB 백업 복원으로 로그인 상태를 되살리지 않는다.
 
 초대 메일은 별도 승인 후 HTTPS 환경에서 `CONSOLE_INVITATION_EMAIL_ENABLED=true`와
 `CONSOLE_INVITATION_EMAIL_JSON` 전용 Vault 매핑을 함께 추가한다. 필수 필드는

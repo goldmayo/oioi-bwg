@@ -1,10 +1,10 @@
 ---
 title: "Deployment / Migration Runbook"
 document_id: "12"
-version: "1.36"
+version: "1.37"
 status: "active"
 authority: "runbook"
-updated_at: "2026-12-12"
+updated_at: "2026-12-16"
 depends_on:
   - "01"
   - "02"
@@ -26,7 +26,7 @@ tags:
   - "nextjs"
 ---
 
-# oioi-bwg Deployment / Migration Runbook v1.36
+# oioi-bwg Deployment / Migration Runbook v1.37
 
 ## 1. 목적
 
@@ -663,6 +663,12 @@ CI 로그로 전달하지 않는다. lifecycle·정수 exit code·고정 진단�
 전달 전에 candidate schema와 두 digest를 대조하고 원격에서도 strict하게 검증한다.
 B2-2 materializer를 사용한 B2-3 host의 pair state/apply/rollback·최초 전환 구현은 §19를 따른다.
 로컬/mock 검증을 실제 host upgrade로 간주하지 않는다. 임시 차단 제거 전 승인된 upgrade의 실제 결과를 확인한다.
+
+v1.37 (#506)에서 [Console 인증 전환](../../../ops/oci/README.md#924-console-인증-전환과-전용-키)은
+첫 중단 배포에서 기존 JWT 키를 교체해 실패 복귀 시 옛 키가 재주입되지 않도록 한다. 중단 성공 후
+모드 생략과 전환 중 서명·MFA 키 변경을 거부한다. Better Auth 유지 중에는 조직과 전용 키도 고정한다.
+모드 변경마다 새 Promotion을 사용하고 적용과 복귀 시 인증 경로를 확인한다. 전환 성공 후 수동 중단은
+새 중단 배포와 전체 세션 회수로 처리한다. 배포 실패 시 직전 pair 복원과 종료 코드 계약은 유지한다.
 
 2026-11-03 배포 시간 계측: host는 materialize·pull을 앱별로, activate·smoke·rollback·total을
 monotonic 밀리초로 기록한다. adapter는 고정 단계 allowlist와 정수 범위·중복을 검사하고 원격 원문을
