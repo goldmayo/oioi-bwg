@@ -3,15 +3,6 @@ import { constants, openSync, fstatSync, readFileSync, closeSync } from "node:fs
 import { entityIdSchema } from "@oioi-bwg/contracts/entity-id";
 
 import { ACCOUNT_ROLES, type AccountRole } from "@oioi-bwg/server/db/schema";
-import { AppError } from "@oioi-bwg/server/errors/app-error";
-
-export function operatorFailure(error: unknown) {
-  return error instanceof OperatorError
-    ? error.code
-    : error instanceof AppError && error.code === "FORBIDDEN"
-      ? "STATE_CHANGED"
-      : "OPERATION_FAILED";
-}
 
 export class OperatorError extends Error {
   constructor(readonly code: string) {

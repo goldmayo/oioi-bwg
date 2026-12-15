@@ -11,7 +11,8 @@ import {
 } from "@oioi-bwg/server/services/console-auth-transfer-service";
 import { authenticateConsoleMfa } from "@oioi-bwg/server/services/console-mfa-service";
 
-import { operatorFailure, OperatorError } from "./console-mfa-operator-policy";
+import { OperatorError } from "./console-mfa-operator-policy";
+import { operatorFailure } from "./console-operator-runtime";
 
 const version = z.int().positive().max(2147483647);
 export const transferPlanSchema = z.strictObject({

@@ -5,7 +5,7 @@ import {
 } from "@oioi-bwg/server/services/console-mfa-revocation-service";
 
 import { OperatorError, parseOperatorArguments } from "./console-mfa-operator-policy";
-import { verifyOperatorDatabaseTarget } from "./console-database-target";
+import { verifyOperatorDatabaseTarget } from "./console-operator-runtime";
 
 export async function executeHostAccess(input: unknown, serverStartedAt: string) {
   if (
@@ -52,6 +52,6 @@ export async function executeOperatorRequest(
   }
 }
 
-export { operatorFailure } from "./console-mfa-operator-policy";
+export { operatorFailure } from "./console-operator-runtime";
 
 export { verifyOperatorDatabaseTarget };

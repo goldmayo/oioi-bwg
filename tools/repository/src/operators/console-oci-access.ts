@@ -7,7 +7,7 @@ import { issueFirstSuper } from "@oioi-bwg/server/services/console-admin-enrollm
 import { issueAdminRecovery } from "@oioi-bwg/server/services/console-admin-recovery";
 import { consoleAuthCutover } from "@oioi-bwg/server/services/console-auth-cutover-service";
 import { OperatorError } from "./console-mfa-operator-policy";
-import { verifyOperatorDatabaseTarget } from "./console-database-target";
+import { verifyOperatorDatabaseTarget } from "./console-operator-runtime";
 import { executeTransfer, transferPlanSchema } from "./console-transfer-execution";
 
 const credentials = z.strictObject({
