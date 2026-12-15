@@ -1,10 +1,10 @@
 ---
 title: "Content / i18n / Assets / Runtime Architecture"
 document_id: "11"
-version: "1.14"
+version: "1.15"
 status: "active"
 authority: "architecture"
-updated_at: "2026-10-29"
+updated_at: "2026-12-15"
 depends_on:
   - "01"
   - "05"
@@ -19,7 +19,7 @@ tags:
   - "runtime"
 ---
 
-# oioi-bwg Content / i18n / Assets / Runtime Architecture v1.14
+# oioi-bwg Content / i18n / Assets / Runtime Architecture v1.15
 
 ## 1. 목적
 
@@ -258,9 +258,28 @@ local launcher·Docker 기본값·일반 CI/관리자 smoke는 `local`, VM용 Pr
 공유 서버의 휴면 메일 provider도 명시적 앱 환경을 검증하고 NODE_ENV로 전송 모드를 추론하지 않는다.
 기본 모드는 local의 no-send dev, production의 OCI이며 production에서 dev 모드는 거절한다.
 이 값 계약은 메일 기능 재활성화나 실제 전송·OCI 인증/IMDS 정책 변경을 승인하지 않는다.
-휴면 provider의 Instance Principal 인증은 metadata 접근을 전제로 하므로 현재 컨테이너 IMDS 차단과
-충돌한다. 차단은 유지한다. 메일 재활성화 전에 이를 유지하는 인증·권한·비밀 관리와 전송 실패 계약을
-별도 요구와 승인 범위에서 설계·검증한다. legacy host 예제의 메일 키를 실제 발송 가능성의 증거로 삼지 않는다.
+휴면 provider의 Instance Principal 인증에는 metadata 접근이 필요하다. 컨테이너의 IMDS 차단과
+Web 가입 중단은 유지한다.
+
+#### Console 관리자 초대 메일
+
+2026-12-15 [#498](https://github.com/goldmayo/oioi-bwg/issues/498)에서
+[MAIL-02](../implementation/MONOREPO-CONFIGURATION-RESULT.md)의 재활성화 조건을 관리자 초대에 한해 구체화했다.
+로컬에서는 loopback 주소와 소유자 전용 파일 수신함만 쓴다. 운영 인증 진입점 전환은
+[#502](https://github.com/goldmayo/oioi-bwg/issues/502)에서 별도로 진행한다.
+
+- Console 호스트 설정에서 `CONSOLE_INVITATION_EMAIL_ENABLED=true`와 HTTPS `CONSOLE_ORIGIN`을 함께
+  지정할 때만 `CONSOLE_INVITATION_EMAIL_JSON` Vault 매핑을 허용한다. 기본값은 비활성이다.
+  Web·빌드·공개 설정에 키를 넣지 않는다. 호스트만 기존 방식으로 Vault에서 시크릿을 읽는다.
+- 전용 OCI 사용자에 대상 구획의 승인 발신자로 메일을 제출할 권한만 부여한다.
+  [OCI 서명 키 인증](https://docs.oracle.com/en-us/iaas/tools/typescript/latest/classes/_common_lib_auth_auth_.simpleauthenticationdetailsprovider.html)을 사용한다.
+  한 줄 JSON에 `tenancyId`, `userId`, `fingerprint`, `privateKey`(PEM), `region`,
+  `compartmentId`, `senderAddress`를 넣는다. [발신자 등록 리전](https://docs.oracle.com/en-us/iaas/Content/Email/Concepts/overview.htm)을 대조한다.
+  키 교체 시 새 Vault 버전을 적용하고 승인된 수신 확인 후 이전 키를 폐기한다.
+- 초대와 감사 기록이 커밋된 뒤 서버가 지정한 `/admin-invite` 주소의 fragment로만 토큰을 보낸다.
+  `submitted`는 제출 접수를 뜻한다. 수신 차단, 응답 누락, 설정·전송 오류는 `failed`로 처리한다.
+  자동 재시도는 끄고 재발송 시 이전 링크를 무효화한다. 주소·링크·키·SDK 오류 원문을 로그나 응답에 남기지 않는다.
+  실제 발송과 수신 확인, 운영 설정 변경은 별도 승인 후 진행한다.
 
 Web의 기본 metadata와 곡/앨범 metadata helper·sitemap·robots는 같은 site URL을 사용한다. `local`에서는
 `http://localhost:3000`, `production`에서는 최종 `https://www.oioibawige.com`을 사용한다.

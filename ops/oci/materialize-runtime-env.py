@@ -13,14 +13,16 @@ SECRETS = {
     'web': {'DB_APP_PASSWORD', 'AUTH_SECRET', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY'},
     'console': {'DB_APP_PASSWORD', 'CONSOLE_AUTH_SECRET', 'CONSOLE_MFA_ENCRYPTION_KEY',
                 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'FIREBASE_SERVICE_ACCOUNT_JSON',
-                'CONSOLE_WAVEFORM_RUNNER_TOKEN', 'GA4_SERVICE_ACCOUNT_JSON'},
+                'CONSOLE_WAVEFORM_RUNNER_TOKEN', 'GA4_SERVICE_ACCOUNT_JSON',
+                'CONSOLE_INVITATION_EMAIL_JSON'},
 }
 CONSOLE_PUBLIC = {'CONSOLE_ORIGIN', 'CONSOLE_MFA_ENROLLMENT_ENABLED', 'CONSOLE_OPERATOR_ENABLED',
                   'R2_ENDPOINT', 'R2_BUCKET', 'ASSETS_PUBLIC_BASE_URL', 'CONSOLE_PUSH_ENABLED',
                   'FIREBASE_PROJECT_ID', 'FIREBASE_API_KEY', 'FIREBASE_APP_ID',
                   'FIREBASE_MESSAGING_SENDER_ID', 'FIREBASE_VAPID_PUBLIC_KEY',
                   'CONSOLE_WAVEFORM_RUNNER_ENABLED', 'CONSOLE_WAVEFORM_GENERATION_ENABLED',
-                  'CONSOLE_WAVEFORM_ALLOWED_VIDEO_IDS', 'GA4_PROPERTY_ID'}
+                  'CONSOLE_WAVEFORM_ALLOWED_VIDEO_IDS', 'GA4_PROPERTY_ID',
+                  'CONSOLE_INVITATION_EMAIL_ENABLED'}
 
 
 def require(condition):
@@ -80,6 +82,13 @@ def materialize(app, public_path, map_path, output):
             required.add('GA4_SERVICE_ACCOUNT_JSON')
         else:
             require('GA4_SERVICE_ACCOUNT_JSON' not in mapping)
+        invitation_email = public.get('CONSOLE_INVITATION_EMAIL_ENABLED', 'false')
+        require(invitation_email in {'true', 'false'})
+        if invitation_email == 'true':
+            require(origin.scheme == 'https')
+            required.add('CONSOLE_INVITATION_EMAIL_JSON')
+        else:
+            require('CONSOLE_INVITATION_EMAIL_JSON' not in mapping)
         for flag in ('CONSOLE_WAVEFORM_RUNNER_ENABLED', 'CONSOLE_WAVEFORM_GENERATION_ENABLED'):
             if flag in public:
                 require(public[flag] in {'true', 'false'})
@@ -127,6 +136,12 @@ def materialize(app, public_path, map_path, output):
             require(isinstance(account, dict) and account.get('type') == 'service_account'
                     and all(isinstance(account.get(field), str) and account[field].strip()
                             for field in ('client_email', 'private_key')))
+        if 'CONSOLE_INVITATION_EMAIL_JSON' in values:
+            mail = json.loads(values['CONSOLE_INVITATION_EMAIL_JSON'])
+            require(isinstance(mail, dict) and mail.keys() == {
+                'tenancyId', 'userId', 'fingerprint', 'privateKey',
+                'region', 'compartmentId', 'senderAddress',
+            } and all(isinstance(value, str) and value.strip() for value in mail.values()))
     password = values.pop('DB_APP_PASSWORD')
     values['DATABASE_URL'] = f'postgresql://{user}:{quote(password, safe="")}@{host}:{port}/{name}'
     required_keys = os.environ.get('REQUIRED_RUNTIME_KEYS', '').split()
