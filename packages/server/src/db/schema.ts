@@ -330,7 +330,9 @@ export const consoleAdminEvent = pgTable(
   {
     id: authId(),
     organizationId: uuid("organization_id").notNull(),
-    actorId: uuid("actor_id").notNull(),
+    actorId: uuid("actor_id"),
+    operatorUid: integer("operator_uid"),
+    recoveryRequestId: uuid("recovery_request_id"),
     action: text().notNull(),
     targetId: uuid("target_id").notNull(),
     role: text(),
@@ -341,7 +343,19 @@ export const consoleAdminEvent = pgTable(
     index("console_admin_event_org_time").on(t.organizationId, t.createdAt),
     check(
       "console_admin_event_action",
-      sql`${t.action} in ('bootstrap','invite','cancel','accept','createRole','updateRole','deleteRole','assign','revoke')`,
+      sql`${t.action} in ('bootstrap','invite','cancel','accept','createRole','updateRole','deleteRole','assign','revoke','issueRecovery','recover')`,
+    ),
+    uniqueIndex("console_admin_event_recovery")
+      .on(t.recoveryRequestId, t.action)
+      .where(sql`${t.recoveryRequestId} is not null`),
+    check(
+      "console_admin_event_actor",
+      sql`case when ${t.action} = 'issueRecovery' then
+        ${t.actorId} is null and ${t.operatorUid} is not null and ${t.operatorUid} >= 0 and ${t.recoveryRequestId} is not null
+      else
+        ${t.actorId} is not null and ${t.operatorUid} is null and
+        ((${t.action} = 'recover') = (${t.recoveryRequestId} is not null))
+      end`,
     ),
   ],
 );

@@ -134,6 +134,13 @@
       "when": 1797202595000,
       "tag": "0018_console_admin_access",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797310961135,
+      "tag": "0019_console_admin_recovery",
+      "breakpoints": true
     }
   ]
 }
