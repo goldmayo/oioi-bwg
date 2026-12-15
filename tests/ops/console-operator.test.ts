@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 import { expect, test } from "vitest";
 
@@ -39,7 +40,25 @@ test("standalone worker loads through the host protocol and rejects untrusted ta
       "--apply",
     ],
   };
+  const invalidAccess = {
+    scope: "oci-console-access",
+    serverStartedAt: request.serverStartedAt,
+    access: { operatorUid: 0, targetKey: "never-output" },
+  };
+  // 로컬 CPU용 Argon2로 컨테이너의 모듈 경로만 대체한다. 잘못된 입력은 연결 전에 거부한다.
+  const localLoader = loader.stdout.replace(
+    "'/app/node_modules/.pnpm/node_modules'",
+    JSON.stringify(resolve("packages/server/node_modules")),
+  );
+  const target = "postgresql://oioi_app:never-output@postgres/oioibawige";
   for (const [input, url, expected] of [
+    [invalidAccess, target, "INVALID_REQUEST"],
+    [{ ...invalidAccess, args: request.args }, target, "INVALID_REQUEST"],
+    [
+      invalidAccess,
+      "postgresql://oioi_app:never-output@remote.example/oioibawige",
+      "DATABASE_TARGET_REJECTED",
+    ],
     [{ ...request, scope: "local-compose" }, "", "INVALID_REQUEST"],
     [
       request,
@@ -49,13 +68,18 @@ test("standalone worker loads through the host protocol and rejects untrusted ta
     [request, "postgresql://postgres:never-output@postgres/oioibawige", "DATABASE_TARGET_REJECTED"],
     [{ ...request, args: request.args.slice(0, -1) }, "", "INVALID_REQUEST"],
   ] as const) {
-    const result = spawnSync(process.execPath, ["--input-type=commonjs", "-e", loader.stdout], {
+    const result = spawnSync(process.execPath, ["--input-type=commonjs", "-e", localLoader], {
       input: Buffer.concat([
         Buffer.from(code.length.toString(16).padStart(8, "0")),
         code,
         Buffer.from(JSON.stringify(input)),
       ]),
-      env: { PATH: process.env.PATH, DATABASE_URL: url },
+      env: {
+        PATH: process.env.PATH,
+        DATABASE_URL: url,
+        CONSOLE_AUTH_MODE: "disabled",
+        CONSOLE_MFA_ENROLLMENT_ENABLED: "false",
+      },
       encoding: "utf8",
     });
     expect(result.status, result.stderr).toBe(1);
