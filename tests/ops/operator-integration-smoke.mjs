@@ -49,7 +49,7 @@ const args = ["--config", config, "--json"];
 const secrets = [fixtureKey, "P04-fixture-pass1!", "p04-console-private-browser-fixture-secret"];
 let server, browser, login;
 async function prepareCutover() {
-  const child = fork("tests/ops/operator-cutover-fixture.mjs", [], {
+  const child = fork("tests/ops/operator-cutover-fixture.ts", [], {
     execArgv: ["--conditions=react-server", "--import", "tsx"],
     env: {
       PATH: process.env.PATH,

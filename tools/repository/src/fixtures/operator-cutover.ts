@@ -1,25 +1,25 @@
 // operator-integration-smoke 전용 자식 프로세스. 임시 인증 자료는 부모의 비공개 파이프로만 전달한다.
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { createRequire } from "node:module";
-import { generateAdminMfaSecret } from "../../packages/server/src/auth/admin-mfa-totp.ts";
-import { encryptAdminMfaSecret } from "../../packages/server/src/auth/admin-mfa-crypto.ts";
-import { consolePassword } from "../../packages/server/src/auth/console-credential-migration.ts";
-import { createOperatorContext } from "../../packages/server/src/auth/console-ability.ts";
-import { getDatabase } from "../../packages/server/src/db/index.ts";
-import { account, passwordCredential, adminMfa } from "../../packages/server/src/db/schema.ts";
-import { createEntityId } from "../../packages/server/src/db/entity-id.ts";
+import { generateSync } from "otplib";
+import { generateAdminMfaSecret } from "@oioi-bwg/server/auth/admin-mfa-totp";
+import { encryptAdminMfaSecret } from "@oioi-bwg/server/auth/admin-mfa-crypto";
+import { bootstrapConsoleAdminCredential } from "@oioi-bwg/server/services/console-admin-bootstrap-service";
+import { buildAbility } from "@oioi-bwg/server/auth/ability";
+import { getDatabase } from "@oioi-bwg/server/db";
+import { account, adminMfa } from "@oioi-bwg/server/db/schema";
+import { createEntityId } from "@oioi-bwg/server/db/entity-id";
 import {
   issueFirstSuper,
   beginAdminEnrollment,
   completeAdminEnrollment,
-} from "../../packages/server/src/services/console-admin-enrollment.ts";
+} from "@oioi-bwg/server/services/console-admin-enrollment";
 import {
   createOperatorGrant,
   approveOperatorGrant,
   exchangeOperatorGrant,
   authorizeOperatorToken,
-} from "../../packages/server/src/services/operator-auth-service.ts";
+} from "@oioi-bwg/server/services/operator-auth-service";
 
 const url = new URL(process.env.DATABASE_URL ?? "");
 assert.ok(url.protocol === "postgresql:" || url.protocol === "postgres:");
@@ -27,9 +27,6 @@ assert.equal(url.hostname, "127.0.0.1");
 assert.equal(url.search, "");
 assert.match(url.pathname, /^\/oioi_m7_test_[a-z0-9_]+$/);
 assert.ok(process.send && process.env.OIOI_OPERATOR_CUTOVER === "1");
-const { generateSync } = createRequire(
-  new URL("../../packages/server/package.json", import.meta.url),
-)("otplib");
 const db = getDatabase();
 try {
   const id = createEntityId();
@@ -42,13 +39,7 @@ try {
   const options = { baseURL: "http://127.0.0.1:3317", organizationId, secret, mfaKey };
   const now = new Date().toISOString();
   await db.insert(account).values({ id, role: "ADMIN", status: "ACTIVE" });
-  await db.insert(passwordCredential).values({
-    accountId: id,
-    email,
-    passwordHash: await consolePassword.hash(password),
-    emailVerifiedAt: now,
-    passwordChangedAt: now,
-  });
+  await bootstrapConsoleAdminCredential(id, null, email, password);
   await db.insert(adminMfa).values({
     accountId: id,
     version: 1,
@@ -56,7 +47,7 @@ try {
     enabledAt: now,
     encryptedSecret: encryptAdminMfaSecret(id, seed, mfaKey),
   });
-  let grant;
+  let grant = "";
   const recipient = createEntityId() + "@example.invalid";
   await issueFirstSuper(
     options,
@@ -74,7 +65,8 @@ try {
   });
   async function approveLegacy() {
     const device = await createOperatorGrant();
-    await approveOperatorGrant(createOperatorContext(id), 1, device.userCode);
+    const ability = buildAbility({ accountId: id, role: "ADMIN" });
+    await approveOperatorGrant({ user: { id }, ability }, 1, device.userCode);
     return device.deviceCode;
   }
   const legacy = await exchangeOperatorGrant(await approveLegacy());
