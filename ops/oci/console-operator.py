@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import pwd
 import re
+import runpy
 import stat
 import subprocess
 import sys
@@ -20,6 +21,9 @@ import warnings
 CONFIG = Path('/etc/oioibawige/console-operator.json')
 TARGET_KEY = CONFIG.with_name('console-operator-target.key')
 BUNDLE = Path('/usr/local/lib/oioibawige/console-operator.cjs')
+RECIPIENT = BUNDLE.with_name('console-recipient.py')
+PERSONAL = {'accept-first', 'accept-recovery', 'prepare-role'}
+UUID = r'[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}'
 AUDIT = Path('/var/lib/oioi-console-operator')
 STATE = Path('/srv/oioibawige/deploy')
 CONSOLE = 'oioi-bwg-development-console-1'
@@ -49,12 +53,12 @@ def require(value):
         raise ValueError('OPERATOR_GUARD_REJECTED')
 
 
-def protected_read(path, uid=0, limit=8192):
+def protected_read(path, uid=0, limit=8192, mode=0o600):
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(fd, 'rb') as stream:
         info = os.fstat(stream.fileno())
         require(stat.S_ISREG(info.st_mode) and info.st_uid == uid and
-                stat.S_IMODE(info.st_mode) == 0o600 and info.st_nlink == 1 and info.st_size <= limit)
+                stat.S_IMODE(info.st_mode) == mode and info.st_nlink == 1 and info.st_size <= limit)
         body = stream.read(limit + 1)
         require(len(body) <= limit)
         return body
@@ -80,7 +84,7 @@ def config_for_operator(config, uid, machine):
     if 'access' in config:
         access = config['access']
         require(set(access) == {'organizationId', 'requestSha256', 'targetKeySha256'})
-        require(re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}', access['organizationId']))
+        require(re.fullmatch(UUID, access['organizationId']))
         for key in ('requestSha256', 'targetKeySha256'):
             require(re.fullmatch(r'[a-f0-9]{64}', access[key]))
 
@@ -95,7 +99,20 @@ def request_for_operator(request, check=False):
         require(isinstance(action, dict) and action['apply'] is (not check))
         name = action['command']
         fields = {'command', 'apply'}
-        if name == 'auth-cutover':
+        if name == 'bootstrap-status':
+            require(check)
+        elif name in PERSONAL:
+            require(not check and type(action['recipientUid']) is int and
+                    1000 <= action['recipientUid'] <= 2147483647)
+            fields.add('recipientUid')
+            if name == 'prepare-role':
+                require(re.fullmatch('[a-z][a-z0-9_-]{0,62}', action['role']) and
+                        isinstance(action['permission'], dict))
+                fields.update(('role', 'permission'))
+            else:
+                require(re.fullmatch(UUID, action['grantId']))
+                fields.add('grantId')
+        elif name == 'auth-cutover':
             require(action['mode'] in ('abort', 'cutover'))
             fields.add('mode')
             if not check:
@@ -202,8 +219,11 @@ def private_line(prompt):
 def access_payload(action, pins, uid):
     name = action['command']
     access = {'action': action, 'operatorUid': uid, 'organizationId': pins['organizationId']}
-    if name == 'auth-cutover':
+    if name in ('auth-cutover', 'bootstrap-status'):
         return access
+    if name in PERSONAL:
+        require(action['recipientUid'] != uid and
+                pwd.getpwuid(action['recipientUid']).pw_name not in ('root', 'ocarun', 'nobody'))
     root_parents(TARGET_KEY)
     key = protected_read(TARGET_KEY, limit=45).removesuffix(b'\n')
     require(hashlib.sha256(key).hexdigest() == pins['targetKeySha256'])
@@ -244,6 +264,17 @@ def deliver_link(name, token, uid):
 
 def access_result(action, value, uid):
     name = action['command']
+    if name in PERSONAL or name == 'bootstrap-status':
+        if value['success'] is False:
+            require(set(value) == {'success', 'code'} and value['code'] in ACCESS_CODES)
+        elif name == 'bootstrap-status':
+            require(set(value) == {'success', 'state'} and
+                    value['state'] in ('new', 'pending', 'registered', 'inconsistent'))
+        elif name == 'prepare-role':
+            require(set(value) == {'success', 'roleId'} and re.fullmatch(UUID, value['roleId']))
+        else:
+            require(set(value) == {'success'})
+        return value, None
     if 'token' in value:
         require(value['success'] and set(value) == {'success', 'token'} and
                 name in ('first-super', 'admin-recovery'))
@@ -273,6 +304,33 @@ def access_result(action, value, uid):
     if value['success'] and not action['apply']:
         require('confirm' in value)
     return value, None
+
+
+def invoke_worker(config, code, payload):
+    encoded = json.dumps(payload).encode()
+    require(len(encoded) <= 32768)
+    result = command(['docker', 'exec', '-i', config['containerId'],
+                      'node', '--input-type=commonjs', '-e', LOADER],
+                     f'{len(code):08x}'.encode() + code + encoded)
+    value = json.loads(result.stdout)
+    require(type(value.get('success')) is bool)
+    require(result.returncode == (0 if value['success'] else 1))
+    inspect_target(config)
+    return value
+
+
+def personal_session(config, code, payload):
+    root_parents(RECIPIENT)
+    protected_read(RECIPIENT, limit=65536, mode=0o755)
+    run_session = runpy.run_path(str(RECIPIENT))['run_session']
+    access = payload['access']
+
+    def invoke(private):
+        # Recheck after each human interaction. Never return intermediate MFA data to the launcher.
+        inspect_target(config)
+        return invoke_worker(config, code, {**payload, 'access': {**access, 'private': private}})
+
+    return run_session(access['action'], access['operatorUid'], invoke)
 
 
 def apply(request_path, check=False):
@@ -313,6 +371,8 @@ def apply(request_path, check=False):
                    'approvalReference': request['approvalReference'], 'operationId': operation}
         if access:
             action = request['action']
+            if action['command'] in PERSONAL:
+                started['recipientUid'] = action['recipientUid']
             started.update(command=action['command'], check=check, requestSha256=config['access']['requestSha256'],
                            releaseId=config['releaseId'])
             payload = {'scope': 'oci-console-access', 'serverStartedAt': config['databaseStartedAt'],
@@ -323,18 +383,13 @@ def apply(request_path, check=False):
             payload = {'scope': 'oci-console', 'args': request['args'],
                        'serverStartedAt': config['databaseStartedAt']}
             details = {'args': request['args'], 'reason': request['reason']}
-        encoded = json.dumps(payload).encode()
-        require(len(encoded) <= 32768)
         audit_write(AUDIT / (operation + '.started.json'), {**started, **details})
         link = None
         try:
-            result = command(['docker', 'exec', '-i', config['containerId'],
-                              'node', '--input-type=commonjs', '-e', LOADER],
-                             f'{len(code):08x}'.encode() + code + encoded)
-            value = json.loads(result.stdout)
-            require(type(value.get('success')) is bool)
-            require(result.returncode == (0 if value['success'] else 1))
-            inspect_target(config)
+            if access and action['command'] in PERSONAL:
+                value = personal_session(config, code, payload)
+            else:
+                value = invoke_worker(config, code, payload)
             if access:
                 value, link = access_result(action, value, uid)
             else:

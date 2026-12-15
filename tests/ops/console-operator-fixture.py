@@ -104,6 +104,44 @@ class OperatorGuards(unittest.TestCase):
         with self.assertRaises(ValueError):
             host.request_for_operator({**approval, 'args': ['mfa-reset', '--apply']}, check=True)
 
+    def test_bootstrap_status_and_recipient_do_not_publish_private_fields(self):
+        approval = {'approvalReference': 'BWG-505', 'reason': 'test'}
+        status = {'command': 'bootstrap-status', 'apply': False}
+        first = {'command': 'accept-first', 'apply': True, 'recipientUid': 1003, 'grantId': ORG}
+        role = {'command': 'prepare-role', 'apply': True, 'recipientUid': 1003,
+                'role': 'editor', 'permission': {'HomeCarousel': ['read']}}
+        for action, result in [(status, {'state': 'registered'}), (first, {}),
+                               ({**first, 'command': 'accept-recovery'}, {}), (role, {'roleId': ACCOUNT})]:
+            host.request_for_operator({**approval, 'action': action}, not action['apply'])
+            success = {'success': True, **result}
+            self.assertEqual(host.access_result(action, success, 1002), (success, None))
+            with self.assertRaises(ValueError):
+                host.access_result(action, {**success, 'secret': 'never-output'}, 1002)
+        for action in [{**first, 'grantId': 'invalid'}, {**first, 'recipientUid': True},
+                       {**role, 'otp': '123456'}, {**status, 'apply': True}]:
+            with self.assertRaises(ValueError):
+                host.request_for_operator({**approval, 'action': action})
+        self.assertNotIn('targetKey', host.access_payload(status, PINS, 1002))
+        with self.assertRaises(ValueError):
+            host.access_payload(first, PINS, 1003)
+
+    def test_personal_session_rechecks_target_and_only_passes_private_fields_to_worker(self):
+        action = {'command': 'accept-first', 'apply': True, 'recipientUid': 1003, 'grantId': ORG}
+        payload = {'access': {'action': action, 'operatorUid': 1002}}
+        private = {'step': 'begin', 'token': 'never-output'}
+        def session(actual, uid, invoke):
+            self.assertEqual((actual, uid), (action, 1002))
+            self.assertEqual(invoke(private), {'success': True, 'secret': 'never-output'})
+            return {'success': True}
+        with patch.object(host, 'root_parents'), patch.object(host, 'protected_read'), \
+                patch.object(host.runpy, 'run_path', return_value={'run_session': session}), \
+                patch.object(host, 'inspect_target') as inspect, patch.object(host, 'invoke_worker') as worker:
+            worker.return_value = {'success': True, 'secret': 'never-output'}
+            self.assertEqual(host.personal_session({}, b'', payload), {'success': True})
+            inspect.assert_called_once()
+            self.assertEqual(worker.call_args.args[2]['access']['private'], private)
+            self.assertNotIn('private', payload['access'])
+
     def test_access_uses_pinned_key_and_private_confirmation(self):
         with patch.object(host, 'root_parents'), patch.object(host, 'protected_read', return_value=KEY + b'\n') as read, \
                 patch.object(host, 'private_line') as line:
