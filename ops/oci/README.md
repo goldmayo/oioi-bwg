@@ -549,9 +549,38 @@ root 보호 경로에 백업한다. GA4를 지원하는 materializer와 두 입�
 복원한다. 실제 적용은 이후 정상 Promotion이 새 Console env를 만들어 수행한다. 배포 후 관리자로
 `/admin`에 접속해 GA4 요약과 기기·브라우저 보고서가 조회되는지 확인한다.
 
-Console 로그인은 TOTP이고 현재 메일 호출 consumer가 없다. 메일 설정을 Console에 복사하지 않는다.
-Web의 가입 POST도 현재 종료된 상태다. 공통 메일 구현의 `dev`는 실제 발송이 아니며, 향후 consumer를
-연결할 때 해당 앱에 `oci` mode·발신자·compartment와 Instance Principal 권한을 별도로 준비한다.
+### 9.2.4. Console 인증 전환과 전용 키
+
+[#502](https://github.com/goldmayo/oioi-bwg/issues/502)에서 추가한 설정이다. 운영 변경은 별도 승인을 받는다.
+두 보호 파일의 소유권과 권한은 §9.2를 유지한다. 기존 `CONSOLE_AUTH_SECRET`과
+`CONSOLE_MFA_ENCRYPTION_KEY`는 모든 모드에서 필요하다. 아래 두 신규 모드는
+`CONSOLE_MFA_ENROLLMENT_ENABLED=false`를 사용한다.
+
+| `console-runtime-public.env`의 `CONSOLE_AUTH_MODE` | 조직과 Vault 설정 | 동작 |
+| --- | --- | --- |
+| 미설정 | 두 신규 항목 모두 생략 | 기존 배포의 Auth.js 경로 유지 |
+| `disabled` | 두 신규 항목 모두 생략 | 인증 중단. `/admin-login`은 중단 안내를 표시한다. |
+| `better-auth` | 공개 설정의 `CONSOLE_BETTER_AUTH_ORGANIZATION_ID`와 비밀 매핑의 `CONSOLE_BETTER_AUTH_SECRET` 필수 | Better Auth만 허용. `/admin-login`은 `/admin-access`로 이동한다. |
+
+1. 전환을 지원하는 이미지와 호스트 스크립트를 확인하고 유지보수 중 외부 접근을 닫는다.
+   `disabled`를 적용한 정상 배포에서 인증 중단을 확인한다. 이전 배포의 이미지와 env를 자동 복원하므로
+   전환 직전의 성공 배포가 인증 중단 상태여야 한다. `/readyz` 통과만으로 접근 차단을 판정하지 않는다.
+2. [이전·복구 절차](../../docs/migration/implementation/LOCAL-DEVELOPMENT-ENVIRONMENT.md#계정-이전-중단과-복구-리허설)와
+   운영 계정 대조 및 구세션 회수 완료를 확인한다. 기존 Auth.js JWT가 다시 유효해지지 않도록
+   `CONSOLE_AUTH_SECRET`은 새 버전으로 교체하고 복구 시에도 과거 버전을 주입하지 않는다.
+   로컬 전용 CLI의 제한을 해제하지 않는다. 승인된 호스트 실행 절차가 없으면 중단한다.
+   운영 Console의 `CONSOLE_ORIGIN`은 HTTPS와
+   루프백 외 호스트를 사용한다. 대상 조직 ID는 소문자 UUIDv7이다. 전용 Vault에는 이전 시 사용한
+   `targetKey`와 같은 32바이트 표준 Base64 문자열을 둔다. Web·기존 Console 인증·MFA 키와 분리하며
+   승인된 Secret OCID에만 읽기 권한을 부여한다. Web 환경에 이 설정을 넣지 않는다.
+3. `better-auth`와 조직 ID, 전용 Secret OCID 매핑을 함께 적용한다. 관리자 로그인·MFA·권한·기존 세션
+   거절과 Rust Operator 재승인을 검증한 뒤 접근을 재개한다. 실패 시 접근을 계속 차단하고 중단 상태를
+   확인한다. 모드 삭제로 Auth.js를 다시 열거나 폐기된 세션·키를 복원하지 않는다.
+
+초대 메일은 별도 승인 후 HTTPS 환경에서 `CONSOLE_INVITATION_EMAIL_ENABLED=true`와
+`CONSOLE_INVITATION_EMAIL_JSON` 전용 Vault 매핑을 함께 추가한다. 필수 필드는
+[매핑 예시](console-runtime-secrets.env.example)를 따른다. 비활성일 때 매핑을 생략한다.
+Web 메일 비밀을 Console에 복사하지 않는다. 설정 검증 중에는 메일을 보내지 않는다.
 
 ### 9.3. 첫 배포와 실패 복구의 구분
 

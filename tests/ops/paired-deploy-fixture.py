@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 SECRET = 'fixture-console-private-secret-32-characters'
+BETTER_AUTH = base64.b64encode(bytes(range(32))).decode()
 
 
 def digest(c): return 'sha256:' + c * 64
@@ -64,6 +65,7 @@ import base64,os,sys
 if os.environ.get('MOCK_VAULT_FAIL'): print(''' + repr(SECRET) + ''', file=sys.stderr); sys.exit(1)
 key=sys.argv[sys.argv.index('--secret-id')+1].rsplit('.',1)[-1]
 values=dict(db='fixture-password',web=os.environ.get('MOCK_WEB_AUTH','fixture-web-secret'),auth=''' + repr(SECRET) + ''',mfa='AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',r2id='fixture-r2-id',r2secret='fixture-r2-secret',runner='a'*64)
+values['better'] = ''' + repr(BETTER_AUTH) + '''
 print(base64.b64encode(values[key].encode()).decode())
 ''')
         (self.bin / 'curl').write_text('''#!/usr/bin/python3
@@ -127,6 +129,7 @@ elif args[0]=='compose':
                                     'M9_DEPLOY_TEST_MODE': '1', 'OIOI_RUNTIME_ROOT': str(self.runtime),
                                     'OIOI_CONFIG_ROOT': str(self.config), 'OIOI_COMPOSE_FILE': str(self.file), **extra})
         self.assertNotIn(SECRET, result.stdout + result.stderr)
+        self.assertNotIn(BETTER_AUTH, result.stdout + result.stderr)
         self.assertNotIn('fixture-password', result.stdout + result.stderr)
         return result
 
@@ -149,6 +152,28 @@ elif args[0]=='compose':
         if enabled:
             public.write_text(public.read_text()+'CONSOLE_WAVEFORM_RUNNER_ENABLED=true\n')
             mapping.write_text(mapping.read_text()+'CONSOLE_WAVEFORM_RUNNER_TOKEN=ocid1.vaultsecret.test.runner\n')
+
+    def test_auth_cutover_preserves_web_and_rolls_back_to_disabled(self):
+        public = self.config/'console-runtime-public.env'
+        mapping = self.config/'console-runtime-secrets.env'
+        config = public.read_text().replace('http://127.0.0.1:3001', 'https://console.example')
+        public.write_text(config + 'CONSOLE_AUTH_MODE=disabled\n')
+        value = self.next('console')
+        before = self.running()
+        stopped = (self.runtime/'console.env').read_bytes()
+        public.write_text(config + 'CONSOLE_AUTH_MODE=better-auth\n'
+                          'CONSOLE_BETTER_AUTH_ORGANIZATION_ID=019a0170-0000-7000-8000-000000000001\n')
+        mapping.write_text(mapping.read_text() + 'CONSOLE_BETTER_AUTH_SECRET=ocid1.vaultsecret.test.better\n')
+        self.assertEqual(self.execute(value, MOCK_WEB_AUTH=BETTER_AUTH).returncode, 1)
+        self.assertEqual(before, self.running())
+        result = self.execute(value, MOCK_FAIL_APP='console', MOCK_FAIL_DIGEST=digest('2'))
+        self.assertEqual(result.returncode, 20, result.stderr)
+        self.assertEqual((self.runtime/'console.env').read_bytes(), stopped)
+        self.assertEqual(self.execute(value).returncode, 0)
+        self.assertEqual(before['web'], self.running()['web'])
+        self.assertNotIn(BETTER_AUTH, (self.runtime/'web.env').read_text())
+        self.assertIn('CONSOLE_BETTER_AUTH_SECRET=' + BETTER_AUTH + '\n',
+                      (self.runtime/'console.env').read_text())
 
     def test_waveform_enable_preserves_web(self):
         value = self.next('console'); before = self.running()
