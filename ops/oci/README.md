@@ -551,6 +551,8 @@ root 보호 경로에 백업한다. GA4를 지원하는 materializer와 두 입�
 
 ### 9.2.4. Console 인증 전환과 전용 키
 
+전환 전에는 [운영 준비와 승인 순서](#925-운영-준비와-승인-순서)를 먼저 확인한다.
+
 [#502](https://github.com/goldmayo/oioi-bwg/issues/502)에서 추가한 설정이다. 운영 변경은 별도 승인을 받는다.
 두 보호 파일의 소유권과 권한은 §9.2를 유지한다. 기존 `CONSOLE_AUTH_SECRET`과
 `CONSOLE_MFA_ENCRYPTION_KEY`는 모든 모드에서 필요하다. 아래 두 신규 모드는
@@ -611,6 +613,86 @@ root 보호 경로에 백업한다. GA4를 지원하는 materializer와 두 입�
 `CONSOLE_INVITATION_EMAIL_JSON` 전용 Vault 매핑을 함께 추가한다. 필수 필드는
 [매핑 예시](console-runtime-secrets.env.example)를 따른다. 비활성일 때 매핑을 생략한다.
 Web 메일 비밀을 Console에 복사하지 않는다. 설정 검증 중에는 메일을 보내지 않는다.
+
+### 9.2.5. 운영 준비와 승인 순서
+
+[#507](https://github.com/goldmayo/oioi-bwg/issues/507)은 준비 절차를 다룬다. 실제 실행은 별도 승인한다.
+계정·주소·설정값·해시·DB 출력은 보호된 환경에서만 대조한다. 이슈에는 승인 참조, 소스 커밋,
+검사 시각, 건수와 판정만 남긴다.
+
+| 담당 | 사전에 모아 둘 항목 |
+| --- | --- |
+| 서비스 책임자 | 점검 시간대와 중단 결정자, 운영자와 최초 슈퍼관리자, 기존 관리자별 유지·제외·위임 역할, Rust Operator 사용자, 실수신 담당자 |
+| 운영 담당자 | 서로 다른 개인 SSH 계정과 녹화 없는 터미널, 독립적인 본인 확인 수단, 백업·복원 담당자, Vault와 메일 발신 권한, 중단 후보와 복구 연락망 |
+| 승인자 | 운영 조회·백업, DB 적용과 권한 보정, 호스트 설치, 키 공급·교체, 계정 이전·세션 회수, 단계별 Promotion, 실발송의 대상과 승인 범위를 각각 구분한다. |
+
+승인된 소스에서 §10의 `pnpm build:console-operator`를 한 번 실행한다. 로컬
+`.local/console-operator/provenance.json`의 `migrations`와 `hostHashes`는 비교할 원본이다.
+빌드만으로 운영 DB 일치나 설치 완료를 판정하지 않는다.
+
+#### DB 이력과 복원
+
+1. 승인된 읽기 전용 연결에서 대상 DB와 PostgreSQL 17을 확인한다. 아래 결과를 `migrations`와
+   순서대로 대조한다. 현재 이력이 연속된 앞부분과 일치할 때만 남은 SQL을 검토한다.
+   마지막 시각이 맞아도 누락·중복·해시 불일치·미등록 이력이 있으면 중단한다.
+
+   ```sql
+   SELECT created_at, hash FROM drizzle.__drizzle_migrations ORDER BY id;
+   ```
+
+2. [기존 백업 절차](../../docs/migration/oioi-bwg-architecture-clean-v1/12-deployment-migration-runbook.md#18-backup--restore)를
+   따라 변경 전 덤프 시각·체크섬·업로드와 목록을 확인한다. 승인된 빈 격리 PostgreSQL 17에
+   실제 복원하고 소유권·권한을 별도 재구성한다. 이력·스키마·제약과 계정·자격·MFA·Operator 건수를
+   동일 시점 기준으로 대조하고 소요 시간과 복구 가능 시점을 기록한다. 외부 발송·작업자를 차단하고
+   복원본은 보관 정책에 따라 처리한다. 복원 검증에 실패하면 진행하지 않는다.
+3. `0015_home_carousel` 다음은 `0016_console_auth`, `0017_console_auth_transfer`,
+   `0018_console_admin_access`, `0019_console_admin_recovery`, `0020_operator_console_session` 순이다.
+   승인된 미적용분만 별도 migrator로 처리한다. 로컬 도구의 운영 제한을 유지한다.
+   적용 후 이력 전체 일치, 조직·세션 FK, 승인 제약·인덱스와 앱 권한을 재검증한다.
+4. [앱 역할 기준](../../scripts/configure-postgres-runtime-roles.ts)에서 아래 세 테이블은 조회·추가만
+   허용한다. 기본 권한이 신규 테이블에 수정·삭제까지 부여할 수 있다. 별도 승인으로 필요한 권한만
+   보정하고 아래 결과가 모두 참인지 확인한다. 역할 초기화 스크립트를 일괄 재실행하지 않는다.
+
+   ```sql
+   SELECT relation,
+          has_table_privilege('oioi_app', relation, 'SELECT') AND
+          has_table_privilege('oioi_app', relation, 'INSERT') AND
+          NOT has_any_column_privilege('oioi_app', relation, 'UPDATE') AND
+          NOT has_table_privilege('oioi_app', relation, 'DELETE,TRUNCATE') AS ok
+   FROM (VALUES ('public.console_auth_transfer'), ('public.console_admin_registration'),
+                ('public.console_admin_event')) AS audit(relation);
+   ```
+
+   앱 역할의 소유자·migrator 상속, 특권 속성, 스키마 생성 및 이력 변경 권한도 거부해야 한다.
+   실제 DB 복구는 쓰기를 멈추고 백업 이후 변경·회수 이력을 대조한 뒤 별도 승인한다.
+   복원 후 세션과 승인 상태를 재검증하고 §9.2.4의 중단 회수 전에는 접근을 열지 않는다.
+
+#### 호스트와 Vault
+
+- 배포 잠금과 보호 경로를 확인하고 현행 파일을 백업한다. `hostHashes` 중 `deploy-release.sh`,
+  `paired-release.py`, `materialize-runtime-env.py`는 배포 도구다. `console-operator.py`,
+  `console-recipient.py`와 `bundleSha256`의 번들은 §10에서 별도로 설치한다. 설치 파일의 실제 SHA-256,
+  소유권·권한과 후보 `buildSourceSha`를 대조한다. `preflight-host.sh`와 대상 이미지의 Node·ARM64
+  Argon2 로드, Linux 개인 터미널 연결을 확인한다. 하나라도 다르면 중단한다.
+- Web 인증 키와 Console MFA 키는 보존한다. 새 Console JWT 서명 키는 **첫 중단 배포**부터 적용한다.
+  이전 대상 키는 별도 32바이트 표준 Base64로 한 번 준비한다. §10.1 임시 파일과 전환 시 Vault
+  `CURRENT` 문자열의 개행 제외 SHA-256이 승인된 `targetKeySha256`과 같은지 보호 환경에서 대조한다.
+  값과 해시를 출력하지 않는다. 버전 변경 시 다시 대조한다. 불일치하면 전환하지 않는다.
+- §9.2.3과 같이 승인된 전용 Secret에만 읽기 권한을 추가한다. 모드별로 root 전용 임시 파일에서
+  두 앱의 설정 생성을 확인하고 즉시 정리한다. Web에 Console 설정을 공급하지 않는다.
+  설치와 자격 설정이 끝나면 §9.2.4 순서로 진행한다.
+
+#### 초대 메일 수용
+
+1. 전용 OCI 발신 주소 승인·리전·구획·제출 권한과 전용 서명 키·지문을 대조한다.
+   [발송 어댑터](../../packages/server/src/email/console-admin-invitation.ts)의 입력 규격과 HTTPS
+   Console 주소를 확인한다. 설정 생성 성공만으로 OCI 제출이나 수신 성공을 판정하지 않는다.
+2. 승인 전에는 발송을 끄고 전용 매핑을 생략한다. 승인 후 §9.2.4 설정을 적용하고 기존 계정과
+   겹치지 않는 담당자 소유 수신함 하나에 최소 권한의 초대 한 건으로 제한한다.
+3. 제출 결과·실수신·정상 도메인·수락·MFA 로그인·권한 제한과 사용한 링크 거절을 확인한다.
+   결과가 불명확하면 자동 재전송하지 않는다. 승인 후 재발송했다면 이전 링크 거절도 확인한다.
+   실패 시 남은 초대를 취소하고 발송을 중지한다. 검증용 역할과 세션을 정리하고 실수신 근거로
+   [#498](https://github.com/goldmayo/oioi-bwg/issues/498)을 갱신한다.
 
 ### 9.3. 첫 배포와 실패 복구의 구분
 
