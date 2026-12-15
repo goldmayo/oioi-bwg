@@ -9,6 +9,7 @@ P06 운영 전환과 [P07 구현·로컬 검증](migration/implementation/consol
 - 문서 생성·유지·통합·삭제: [AGENTS §9](../AGENTS.md#9-문서-및-변경-원칙)
 - 구현 기준: [헌법과 active architecture](migration/oioi-bwg-architecture-clean-v1/00-document-index.md), [Domain](migration/DOMAIN_SPECIFICATION.md)
 - 개발·운영: [로컬 개발환경](migration/implementation/LOCAL-DEVELOPMENT-ENVIRONMENT.md), [OCI 운영](../ops/oci/README.md), [www 전환·인증서 관리](../ops/oci/web-cutover.md)
+- [Console 인증 그림 안내](CONSOLE-AUTH.md) · [운영자 준비 체크리스트](CONSOLE-AUTH.md#home) · [복귀 판단](CONSOLE-AUTH.md#stop)
 - 정리 근거: [P07 전 문서 부채 정리 결과](migration/implementation/DOCUMENTATION-CLEANUP-RESULT.md)
 - 결정·과정: [ADR](adr/README.md), [시간순 devlog](devlog/README.md), [완료 작업 근거 지도](migration/implementation/COMPLETED-DESIGN-INDEX.md)
 - 다음 기능의 제안: [Console 이후 설계](migration/implementation/console-guide-editor/DESIGN.md), [기능별 범위와 의존성](migration/implementation/console-guide-editor/ROADMAP.md)
