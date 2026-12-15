@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { delegatedWaveformActions } from "@oioi-bwg/contracts/console-admin";
 import { eq } from "drizzle-orm";
 import { generateSync } from "otplib";
 import { afterAll, afterEach, expect, test, vi } from "vitest";
@@ -9,6 +10,7 @@ import {
   completeAdminRecovery,
 } from "../../src/services/console-admin-recovery";
 import { createConsoleRequestAuthorization } from "../../src/services/console-request-authorization";
+import * as operator from "../../src/services/operator-auth-service";
 import {
   beginConsoleLogin,
   completeConsoleLogin,
@@ -173,8 +175,41 @@ async function recovery(
   return { token, requestId };
 }
 
+async function connections(
+  config: Parameters<typeof createConsoleRequestAuthorization>[0],
+  cookie: string,
+) {
+  const { context, mfaVersion, consoleSession } =
+    await createConsoleRequestAuthorization(config)(cookie);
+  const { organizationId } = config;
+  async function approve() {
+    const grant = await operator.createOperatorGrant(new Date(), organizationId);
+    await operator.approveOperatorGrant(
+      context,
+      mfaVersion,
+      grant.userCode,
+      new Date(),
+      consoleSession,
+    );
+    return () => operator.exchangeOperatorGrant(grant.deviceCode, new Date(), organizationId);
+  }
+  const result = await (await approve())();
+  if (result.status !== "authorized") throw new Error("Missing operator token");
+  const use = () => operator.authorizeOperatorToken(result.accessToken, new Date(), organizationId);
+  const exchange = await approve();
+  return {
+    use,
+    async expectRevoked() {
+      for (const action of [use, exchange])
+        await expect(action()).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
+    },
+  };
+}
+
 test("마지막 슈퍼는 본인 확인 후 새 인증기로만 로그인하며 감사 실패 시 이전 상태를 보존한다", async () => {
-  const { config, accountId, run, recipient, login } = await management();
+  const { config, accountId, run, recipient, login, cookie: original } = await management();
+  const linked = await connections(config, original);
+  expect((await linked.use()).context.ability.can("manage", "all")).toBe(false);
   const pending = (await beginConsoleLogin(config, recipient, password))
     .split(";")[0]!
     .split("=")[1]!;
@@ -198,6 +233,7 @@ test("마지막 슈퍼는 본인 확인 후 새 인증기로만 로그인하며 
   expect(outcomes.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
   await expect(finish()).rejects.toMatchObject(denied);
   await expect(run({ action: "list" })).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
+  await linked.expectRevoked();
   await expect(completeConsoleLogin(config, pending, input.otp)).rejects.toMatchObject({
     code: "UNAUTHENTICATED",
   });
@@ -261,6 +297,51 @@ const create = {
   role,
   permission: { HomeCarousel: ["read"] },
 } satisfies Parameters<typeof manageConsoleAdmins>[2];
+
+test("파형 전용 역할은 감사 실패 시 연결을 유지하고 권한 재부여 후에도 회수한 승인은 살아나지 않는다", async () => {
+  const { config, run, login, deliveries } = await management();
+  const email = address();
+  const permission = { WaveformSource: [...delegatedWaveformActions] };
+  await run({ ...create, permission });
+  await expect(run({ action: "list" })).resolves.toMatchObject({
+    roles: [{ role, actions: [], operator: true }],
+  });
+  await run({ action: "invite", role, email });
+  const token = deliveries[0]!;
+  const enrollment = await beginAdminEnrollment(config, token);
+  const { accountId: userId } = await completeAdminEnrollment(config, token, {
+    ...enrollment,
+    password,
+    otp: generateSync({ secret: enrollment.secret }),
+  });
+  const cookie = await login(email, enrollment.secret);
+  const authorize = createConsoleRequestAuthorization(config);
+  const { context } = await authorize(cookie);
+  expect(context.ability.can("read", "HomeCarousel")).toBe(false);
+  expect(context.ability.can("manage", "all")).toBe(false);
+  await expect(run({ action: "list" }, cookie)).rejects.toMatchObject(denied);
+  const linked = await connections(config, cookie);
+  const remove = () => run({ ...create, action: "updateRole" });
+  vi.spyOn(repo, "recordAdminEvent").mockRejectedValueOnce(new Error("private"));
+  await expect(remove()).rejects.toThrow("CONSOLE_ADMIN_OPERATION_FAILED");
+  expect((await linked.use()).context.ability.can("register", "WaveformSource")).toBe(true);
+  await remove();
+  expect((await authorize(cookie)).context.ability.can("register", "WaveformSource")).toBe(false);
+  await run({ action: "updateRole", role, permission });
+  await linked.expectRevoked();
+  const active = await connections(config, cookie);
+  await run({ action: "revoke", userId });
+  await active.expectRevoked();
+  await run({ action: "assign", userId, role });
+  const next = await login(email, enrollment.secret);
+  const restored = await connections(config, next);
+  await changeConsoleAccountAccess(
+    userId,
+    { role: "ADMIN", status: "ACTIVE", version: 1 },
+    { role: "ADMIN", status: "SUSPENDED" },
+  );
+  await restored.expectRevoked();
+});
 
 test("슈퍼 인증 후 초대 수락, 역할 변경, 배정, 회수와 삭제를 검증한다", async () => {
   const { config, accountId, run, login, deliveries } = await management();
@@ -362,10 +443,12 @@ test("등록 중 만료된 초대로는 계정을 만들 수 없다", async () =
 
 test("최근 MFA 시간이 지나면 조회만 허용하고 로그아웃 후에는 같은 쿠키로도 조회할 수 없다", async () => {
   const { config, run, cookie } = await management();
+  const linked = await connections(config, cookie);
   vi.setSystemTime(Date.now() + 16 * 60 * 1000);
   await expect(run(create)).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
   await expect(run({ action: "list" })).resolves.toMatchObject({ roles: [] });
   await logoutConsoleAdmin(config, cookie);
+  await linked.expectRevoked();
   await expect(run({ action: "list" })).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
 });
 
