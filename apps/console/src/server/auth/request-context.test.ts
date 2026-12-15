@@ -10,6 +10,11 @@ import { getRequestAuthorization, getRequestContext, requireUser } from "./reque
 import { auth } from "@/auth";
 
 vi.mock("@/auth", () => ({ auth: vi.fn() }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers({ cookie: "test=session" }) }));
+const authorize = vi.hoisted(() => vi.fn());
+vi.mock("@oioi-bwg/server/services/console-request-authorization", () => ({
+  createConsoleRequestAuthorization: () => authorize,
+}));
 vi.mock("@oioi-bwg/server/db", () => ({ getDatabase: vi.fn() }));
 const facts = vi.hoisted(() => vi.fn());
 vi.mock("@oioi-bwg/server/repositories/admin-mfa-repository", () => ({
@@ -25,6 +30,23 @@ const mockedGetDatabase = vi.mocked(getDatabase);
 const mockedFindFacts = vi.mocked(findConsoleAuthorizationFacts);
 
 describe("getRequestContext", () => {
+  it("Better Auth에서 세션과 권한이 거절되면 Auth.js로 대체하지 않는다", async () => {
+    mockedAuth.mockClear();
+    vi.stubEnv("NEXT_PUBLIC_APP_ENV", "local");
+    vi.stubEnv("CONSOLE_ORIGIN", "http://127.0.0.1:3001");
+    vi.stubEnv("CONSOLE_LOCAL_BETTER_AUTH_ORGANIZATION_ID", "019a0170-0000-7000-8000-000000000001");
+    vi.stubEnv("CONSOLE_LOCAL_BETTER_AUTH_SECRET", "x".repeat(32));
+    try {
+      authorize.mockRejectedValueOnce(new AppError("UNAUTHENTICATED"));
+      expect((await getRequestContext()).user).toBeNull();
+      authorize.mockRejectedValueOnce(new AppError("FORBIDDEN"));
+      await expect(getRequestContext()).rejects.toMatchObject({ code: "FORBIDDEN" });
+      expect(authorize).toHaveBeenCalledWith("test=session");
+      expect(mockedAuth).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
   it.each(["42", "1", "019a0170-0000-4000-8000-00000000002a"])(
     "rejects pre-cutover numeric and non-v7 sessions before DB access: %s",
     async (id) => {

@@ -54,6 +54,15 @@ it("검증한 JSON과 빈 결과를 no-store로 전달하며 UUID를 boundary에
   expect((await GET(request, { params: Promise.resolve({ id: "bad" }) })).status).toBe(400);
   expect(mocks.get).toHaveBeenCalledTimes(2);
 });
+it("Operator 위임만 받은 계정의 브라우저 곡 관리 API 요청은 거부한다", async () => {
+  mocks.auth.mockResolvedValue({
+    context: { user: { id }, ability: { cannot: (action: string) => action === "manage" } },
+  });
+  expect((await GET(request, params)).status).toBe(403);
+  expect((await PUT(request, params)).status).toBe(403);
+  expect(mocks.get).not.toHaveBeenCalled();
+  expect(mocks.upload).not.toHaveBeenCalled();
+});
 it("권한 거부와 없는 곡을 공통 오류로 반환한다", async () => {
   for (const [code, status] of [
     ["UNAUTHENTICATED", 401],
