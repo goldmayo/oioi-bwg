@@ -1,10 +1,10 @@
 ---
 title: "Authentication / Authorization Architecture"
 document_id: "04"
-version: "1.16"
+version: "1.17"
 status: "active"
 authority: "architecture"
-updated_at: "2026-12-15"
+updated_at: "2026-12-16"
 depends_on:
   - "01"
   - "03"
@@ -21,7 +21,7 @@ tags:
   - "security"
 ---
 
-# oioi-bwg Authentication / Authorization Architecture v1.16
+# oioi-bwg Authentication / Authorization Architecture v1.17
 
 ## 1. 목적
 
@@ -284,7 +284,7 @@ Web 인증에는 적용하지 않는다. [배포 설정과 순서](../../../ops/
 
 ### 관리자 인증기 복구 (2026-12-15, #499)
 
-로컬 Better Auth 등록 경계에서만 [보호된 CLI](06-server-data-access-architecture.md#223-인증기-분실-복구)로
+로컬에서는 [보호된 CLI](06-server-data-access-architecture.md#223-인증기-분실-복구)로
 승인을 발급한다. 공개 발급 API는 없다. `/admin-recover`는 링크 fragment를 읽은 즉시 주소에서 지우고
 `/api/admin/access`에서 기존 Origin·시도 제한·캐시 금지를 적용한다.
 
@@ -296,6 +296,12 @@ Web 인증에는 적용하지 않는다. [배포 설정과 순서](../../../ops/
    달라지면 거부한다. 일회성 증명 소모, 두 인증 저장소의 키 교체와 첫 코드 소모, 버전 증가,
    Better Auth 세션 삭제와 완료 감사를 함께 커밋한다. 실패하면 모두 되돌린다.
    응답은 세션 쿠키 없이 204이며 다음 코드로 로그인한다.
+
+v1.17 (#504·#505)부터 호스트의 `disabled` 상태에서도 최초 등록과 비상 복구를 마칠 수 있도록
+[개인 터미널 절차](../../../ops/oci/README.md#101-p12-인증-관리-명령)를 추가한다. HTTP 경로는 계속 차단한다.
+승인한 별도 UID와 일회용 승인 ID를 대조하고 같은 서비스에서 등록·복구 증명과 MFA를 검증한다.
+위임 역할 생성은 슈퍼관리자 본인의 Better Auth 로그인과 새 TOTP가 필요하다. 해당 명령에서만
+세션을 사용하고 종료 시 회수한다. 호스트 실행자에게 관리자 권한이나 세션을 반환하지 않는다.
 
 ## 4.2. P08 Runner의 내부 상태 조회·결과 반영
 

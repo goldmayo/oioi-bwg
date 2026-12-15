@@ -700,14 +700,17 @@ MFA reset은 암호문을 폐기하므로 새 등록이 필요하다. 이전 JWT
    검토한 요청 파일 **원문 바이트**의 `requestSha256`, 이전 대상 키의 표준 Base64 문자열에서
    끝 개행을 제외한 `targetKeySha256`만 넣는다. 해시는 소문자 64자리다. 점검과 적용은 별개로
    승인한다. 이 객체가 있으면 기존 명령은 거부하고 없으면 신규 명령을 거부한다.
-4. 최초 등록·복구·이전에만 승인된 별도 키를 `/etc/oioibawige/console-operator-target.key`에
+4. 최초 등록·복구·역할 준비·이전에만 승인된 별도 키를 `/etc/oioibawige/console-operator-target.key`에
    root 소유 0600 단일 일반 파일로 일시 공급한다. DB 자격과 기존 MFA 키는 대상 컨테이너에서만
-   읽는다. 전체 회수에는 키 파일이 필요 없다. 종료 후 임시 키 파일과 승인 설정을 회수하고
+   읽는다. 등록 상태 조회와 전체 회수에는 키 파일이 필요 없다. 종료 후 임시 키 파일과 승인 설정을 회수하고
    전환 시 동일한 대상 키를 Vault에서 공급한다.
 
 | action.command | 점검과 적용 |
 | --- | --- |
+| `bootstrap-status` | `apply: false`. 승인한 조직의 최초 등록 기록과 현재 멤버십을 대조한다. |
 | `first-super` | `apply: true`. 비공개 터미널에서 신규 주소를 두 번 입력하고 기존 관리자의 이메일·비밀번호·TOTP를 확인한다. |
+| `accept-first`, `accept-recovery` | `apply: true`, 본인 전용 `recipientUid`, 해당 링크 토큰의 첫 점 앞 UUIDv7인 `grantId`만 승인한다. 링크 전체나 서명을 요청에 넣지 않는다. |
+| `prepare-role` | `apply: true`, `recipientUid`, `role`, `permission`으로 위임 역할 하나를 만든다. 예를 들어 `editor`에 `{"HomeCarousel":["read","update"]}`를 부여한다. |
 | `admin-recovery` | 사전 본인 확인과 증빙 확보 후 `apply: true`, `identityVerified: true`, `accountId`, `expectedVersion`, 증빙 UUIDv7 `requestId`를 준다. 대상 UUID를 터미널에서 재확인한다. |
 | `admin-transfer` | [배정표](../../docs/migration/implementation/LOCAL-DEVELOPMENT-ENVIRONMENT.md#console-관리자-계정-이전-점검과-실행)를 `plan`으로 넣고 `apply: false`로 점검한다. 전체 명단 대조 후 같은 계획에 `apply: true`, 점검 결과의 `confirm`을 넣고 운영자 인증을 진행한다. |
 | `auth-cutover` | `mode`는 `cutover` 또는 `abort`다. `apply: false`로 점검하고 전체 조직 회수 범위와 건수를 대조한다. 적용 요청에는 `apply: true`, `allConsole: true`, 같은 모드에서 받은 `confirm`이 모두 필요하다. |
@@ -720,6 +723,37 @@ launcher의 `--apply`가 모두 필요하다. 점검은 반복 가능하며 적�
 전달한 직후 파일과 빈 디렉터리를 폐기한다. 링크는 자동 발송되지 않는다. 발급 후 전달 실패도
 이미 승인 상태가 바뀌었을 수 있으므로 재발급 전에 감사 기록을 확인한다. 등록·복구 승인 만료는
 파일을 자동 삭제하지 않는다. 공유 터미널·입력 녹화 환경을 사용하지 않는다.
+
+#### 격리 등록과 마지막 슈퍼관리자 복구 (#505)
+
+1. 승인 전에 개인 SSH 계정 두 개와 별도의 보안 전달 경로를 확인한다. 운영자와 수락자의 UID는
+   서로 다르고 1000 이상이어야 한다. 수락자에게 sudo·Docker 권한을 주지 않는다. 같은 릴리스의
+   `console-recipient.py`를 검토해 `/usr/local/lib/oioibawige/console-recipient.py`에 root 소유
+   0755 단일 일반 파일로 설치한다. 상위 디렉터리는 root 소유이고 다른 사용자는 쓸 수 없어야 한다.
+   개인 계정이나 녹화 없는 전용 TTY가 없으면 중단한다. 외부 접근과 일반 등록 화면은 계속 닫아 둔다.
+2. `bootstrap-status`로 확인한다. `new`는 조직 없음, `pending`은 조직만 있고 최초 등록과 멤버가 없는
+   상태다. 승인한 조직 ID를 먼저 대조한다. 신규면 `first-super`로 발급하고, 대기 중이면 기존 전달
+   이력과 만료부터 확인한다. 재발급하면 이전 링크는 폐기된다. `registered`는 기존 계정을 유지하고
+   필요할 때만 복구한다. `inconsistent`는 중단하고 등록·권한 이력을 대조한다.
+3. 최초 등록은 `accept-first`로 진행한다. 마지막 슈퍼의 인증기 분실은 등록된 독립 연락처와
+   기존 계정·조직·MFA 버전을 대조하고 승인 근거를 남긴 뒤 `admin-recovery` → `accept-recovery`로
+   진행한다. 현재 비밀번호도 분실했다면 중단한다. 본인 확인을 대체하는 비밀번호 초기화는 제공하지 않는다.
+4. 운영자가 수락 명령을 실행하고 표준 오류에 표시된 일회용 소켓 경로만 본인에게 전달한다.
+   본인은 같은 호스트의 개인 터미널에서 다음 명령을 실행한다. 실제 출력 경로로 바꿔 쓴다.
+
+   ```sh
+   python3 -I -B /usr/local/lib/oioibawige/console-recipient.py --connect /run/console-recipient-XXXXXXXX/peer
+   ```
+
+   작업 종류와 승인 UUID를 확인하고 비공개 입력란에 전체 링크, 신규 또는 현재 비밀번호를 입력한다.
+   새 인증기에 표시된 등록 키를 넣고 6자리 코드를 제출한다. 연결 대기부터 완료까지 5분 이내이며
+   발급 시각 기준 최초 24시간·복구 10분의 만료도 적용한다. 복구 키를 한 번 조회하면 다시 볼 수 없다.
+   중단·만료·결과 불명 시 감사와 상태부터 대조하고 필요한 경우 새 승인으로 재발급한다.
+5. `registered`를 다시 확인한다. 최초 등록 후 위임 역할이 필요하면 `prepare-role`을 별도 승인해
+   같은 방식으로 연결한다. 슈퍼관리자가 권한을 읽고 역할 이름을 다시 입력한 뒤 이메일·비밀번호와
+   다음 TOTP로 인증한다. 반환된 `roleId`와 역할 이름을 배정표에 함께 기록해 `admin-transfer`를
+   `--check`로 점검한다. 복구 시에는 기존 계정과 역할이 유지되고 기존 세션과 이전 인증기가 거절되며
+   새 인증기로 로그인되는지 전환 검증에서 확인한다. 실제 이전·공개 재개는 별도 승인한다.
 
 ## 11. P08 Runner 설치와 시작 분리
 
