@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -14,11 +15,38 @@ test.each(["operator", "recipient"])(
   },
 );
 
-test("standalone worker loads through the host protocol and rejects untrusted targets", () => {
+function buildOperator() {
   const build = spawnSync(process.execPath, ["scripts/build-console-operator.mjs"], {
     encoding: "utf8",
   });
   expect(build.status, build.stderr).toBe(0);
+  const code = readFileSync(".local/console-operator/console-operator.cjs");
+  expect(code.length).toBeLessThanOrEqual(8_000_000);
+  const manifest = JSON.parse(readFileSync(".local/console-operator/provenance.json", "utf8"));
+  const hashFile = (file: string) => createHash("sha256").update(readFileSync(file)).digest("hex");
+  expect(manifest.bundleSha256).toBe(hashFile(".local/console-operator/console-operator.cjs"));
+  for (const file of [
+    "deploy-release.sh",
+    "paired-release.py",
+    "materialize-runtime-env.py",
+    "console-operator.py",
+    "console-recipient.py",
+  ]) {
+    const path = "ops/oci/" + file;
+    expect(manifest.hostHashes[path]).toBe(hashFile(path));
+  }
+  const journal = JSON.parse(readFileSync("drizzle/meta/_journal.json", "utf8"));
+  expect(manifest.migrations).toEqual(
+    journal.entries.map(({ when, tag }: { when: number; tag: string }) => ({
+      created_at: when,
+      hash: hashFile("drizzle/" + tag + ".sql"),
+    })),
+  );
+  return code;
+}
+
+test("standalone worker loads through the host protocol and rejects untrusted targets", () => {
+  const code = buildOperator();
   const loader = spawnSync(
     "python3",
     [
@@ -30,8 +58,6 @@ test("standalone worker loads through the host protocol and rejects untrusted ta
     { encoding: "utf8" },
   );
   expect(loader.status, loader.stderr).toBe(0);
-  const code = readFileSync(".local/console-operator/console-operator.cjs");
-  expect(code.length).toBeLessThanOrEqual(8_000_000);
   const request = {
     scope: "oci-console",
     serverStartedAt: "1234567890.000000",
