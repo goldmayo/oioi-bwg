@@ -18,10 +18,12 @@ const rootToolEntries: Record<string, string> = {
   "scripts/console-admin-recovery.ts": "./cli/console-admin-recovery",
   "scripts/console-admin-bootstrap.ts": "./cli/console-admin-bootstrap",
   "scripts/console-admin-transfer.ts": "./cli/console-admin-transfer",
+  "scripts/console-auth-cutover.ts": "./cli/console-auth-cutover",
   "scripts/run-drizzle-migrations.ts": "./migration/uuid-cutover-map",
   "scripts/console-mfa-execution.ts": "./operator/execution",
   "scripts/console-mfa-operator-policy.ts": "./operator/policy",
   "tests/ops/console-mfa-fixture.ts": "./fixture/console-mfa",
+  "tests/ops/operator-cutover-fixture.ts": "./fixture/operator-cutover",
   "tests/integration/vitest.config.ts": "./vitest/postgres",
 };
 
