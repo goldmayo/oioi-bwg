@@ -1082,6 +1082,10 @@ export const operatorSession = pgTable(
     id: uuid().primaryKey().$defaultFn(v7),
     deviceHash: text("device_hash").notNull().unique("operator_session_device_hash_key"),
     userCodeHash: text("user_code_hash").notNull().unique("operator_session_user_code_hash_key"),
+    organizationId: uuid("organization_id"),
+    consoleSessionId: uuid("console_session_id").references(() => consoleAuthSession.id, {
+      onDelete: "cascade",
+    }),
     accountId: uuid("account_id").references(() => account.id, { onDelete: "cascade" }),
     mfaVersion: integer("mfa_version"),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
@@ -1096,6 +1100,16 @@ export const operatorSession = pgTable(
   },
   (t) => [
     index("operator_session_account_id_idx").on(t.accountId),
+    foreignKey({
+      name: "operator_session_org_fk",
+      columns: [t.organizationId],
+      foreignColumns: [consoleAuthOrganization.id],
+    }).onDelete("cascade"),
+    index("operator_session_console_session_idx").on(t.consoleSessionId),
+    check(
+      "operator_session_console_approval_check",
+      sql`(${t.consoleSessionId} is not null) = (${t.organizationId} is not null and ${t.approvedAt} is not null)`,
+    ),
     index("operator_session_expires_at_idx").on(t.expiresAt),
     check(
       "operator_session_hash_check",

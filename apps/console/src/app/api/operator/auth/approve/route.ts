@@ -12,6 +12,7 @@ import { assertConsoleOrigin } from "@/server/http/console-origin";
 import {
   assertOperatorEnabled,
   operatorNoStore,
+  operatorOrganizationId,
   takeOperatorQuota,
 } from "@/server/operator/boundary";
 
@@ -21,14 +22,26 @@ export async function POST(request: Request) {
     assertOperatorEnabled();
     const auth = await getRequestAuthorization();
     if (!auth.context.user || !auth.mfaVersion) throw new AppError("UNAUTHENTICATED");
-    if (auth.context.ability.cannot("manage", "all")) throw new AppError("FORBIDDEN");
+    if ((auth.consoleSession?.organizationId ?? null) !== operatorOrganizationId())
+      throw new AppError("UNAUTHENTICATED");
+    if (
+      auth.context.ability.cannot("read", "WaveformSource") ||
+      auth.context.ability.cannot("register", "WaveformSource")
+    )
+      throw new AppError("FORBIDDEN");
     assertConsoleOrigin(request.headers);
     takeOperatorQuota("approve", auth.context.user.id);
     const input = operatorApprovalInputSchema.parse(await readBoundedJsonBody(request, 1024));
     return operatorNoStore(
       jsonResponse(
         operatorApprovalResultSchema,
-        await approveOperatorGrant(auth.context, auth.mfaVersion, input.userCode),
+        await approveOperatorGrant(
+          auth.context,
+          auth.mfaVersion,
+          input.userCode,
+          new Date(),
+          auth.consoleSession,
+        ),
       ),
     );
   } catch (error) {

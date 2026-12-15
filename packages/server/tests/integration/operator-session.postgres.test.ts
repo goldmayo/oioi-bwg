@@ -211,9 +211,13 @@ test("실제 서비스는 비밀 해시만 저장하고 10분 승인·8시간 to
   expect(stored!.tokenHash).toBe(createHash("sha256").update(exchanged.accessToken).digest("hex"));
   expect(JSON.stringify(stored)).not.toContain(exchanged.accessToken);
 
-  expect(await auth.authorizeOperatorToken(exchanged.accessToken, time)).toMatchObject({
-    accountId,
-  });
+  const authorized = await auth.authorizeOperatorToken(exchanged.accessToken, time);
+  expect(authorized.accountId).toBe(accountId);
+  expect(authorized.context.ability.can("read", "WaveformSource")).toBe(true);
+  expect(authorized.context.ability.can("register", "WaveformSource")).toBe(true);
+  expect(authorized.context.ability.can("manage", "all")).toBe(false);
+  expect(authorized.context.ability.can("analyze", "WaveformSource")).toBe(false);
+  expect(authorized.context.ability.can("read", "HomeCarousel")).toBe(false);
   await expect(auth.exchangeOperatorGrant(result.deviceCode, time)).rejects.toMatchObject({
     code: "UNAUTHENTICATED",
   });
@@ -222,6 +226,28 @@ test("실제 서비스는 비밀 해시만 저장하고 10분 승인·8시간 to
   ).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
   await auth.revokeOperatorToken(exchanged.accessToken, time);
   await expect(auth.authorizeOperatorToken(exchanged.accessToken, time)).rejects.toMatchObject({
+    code: "UNAUTHENTICATED",
+  });
+});
+test("Auth.js에서 접수한 승인·교환·bearer를 Better Auth에서 재사용하지 않는다", async () => {
+  const organizationId = createEntityId();
+  const { result } = await grant();
+  await expect(
+    auth.exchangeOperatorGrant(result.deviceCode, time, organizationId),
+  ).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
+  await auth.approveOperatorGrant(context(), 1, result.userCode, time);
+  await expect(
+    auth.exchangeOperatorGrant(result.deviceCode, time, organizationId),
+  ).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
+  const bearer = await token();
+  await expect(auth.authorizeOperatorToken(bearer, time, organizationId)).rejects.toMatchObject({
+    code: "UNAUTHENTICATED",
+  });
+  await db.transaction((tx) => sessions.revokeOperatorConnections(tx, accountId));
+  await expect(auth.authorizeOperatorToken(bearer, time)).rejects.toMatchObject({
+    code: "UNAUTHENTICATED",
+  });
+  await expect(auth.exchangeOperatorGrant(result.deviceCode, time)).rejects.toMatchObject({
     code: "UNAUTHENTICATED",
   });
 });

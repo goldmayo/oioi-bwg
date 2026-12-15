@@ -2,12 +2,18 @@
 
 import Link from "next/link";
 
-import { ADMIN_NAV } from "../_config/admin-navigation";
+import { getAdminMenu, type WorkspaceAccess } from "../_config/admin-navigation";
 
-export default function AdminSidebar({ activeHref }: { activeHref?: string }) {
+export default function AdminSidebar({
+  activeHref,
+  access,
+}: {
+  activeHref?: string;
+  access: WorkspaceAccess;
+}) {
   return (
     <nav aria-label="관리자 메뉴" className="flex flex-col gap-0.5">
-      {ADMIN_NAV.map(({ href, label, icon: Icon }) => {
+      {getAdminMenu(access).map(({ href, label, icon: Icon }) => {
         const active = href === activeHref;
         return (
           <Link

@@ -3,9 +3,12 @@ import "server-only";
 import { cache } from "react";
 import { entityIdSchema } from "@oioi-bwg/contracts/entity-id";
 import type { GuestRequestContext, RequestContext } from "@oioi-bwg/server/auth/request-context";
+import { AppError } from "@oioi-bwg/server/errors/app-error";
+import { headers } from "next/headers";
 
 import { getRequestObservation } from "@/server/observability/request-observation";
 
+import { getLocalConsoleSessionConfig } from "@/shared/config/console-runtime";
 import type { RequestObservation } from "@/shared/lib/observability-correlation";
 export type {
   AuthenticatedRequestContext,
@@ -48,6 +51,8 @@ export interface RequestAuthorization {
   decision: AuthorizationDecision;
   rejectionLogged: boolean;
   mfaVersion?: number;
+  expiresAt?: string;
+  consoleSession?: { id: string; organizationId: string };
   observation?: RequestObservation;
 }
 
@@ -60,6 +65,21 @@ function guestAuthorization(
 
 async function loadRequestAuthorization(): Promise<RequestAuthorization> {
   const observation = await getRequestObservation();
+  const config = getLocalConsoleSessionConfig();
+  if (config) {
+    const { createConsoleRequestAuthorization } =
+      await import("@oioi-bwg/server/services/console-request-authorization");
+    try {
+      const result = await createConsoleRequestAuthorization(config)(
+        (await headers()).get("cookie"),
+      );
+      return { ...result, observation, decision: "authorized", rejectionLogged: false };
+    } catch (error) {
+      if (error instanceof AppError && error.code === "UNAUTHENTICATED")
+        return guestAuthorization("no_valid_identity", observation);
+      throw error;
+    }
+  }
   const session = await auth();
   const sessionUserId = session?.user?.id;
   if (!sessionUserId) return guestAuthorization("no_valid_identity", observation);
@@ -87,6 +107,7 @@ async function loadRequestAuthorization(): Promise<RequestAuthorization> {
     observation,
     decision: "authorized",
     mfaVersion: account.version,
+    expiresAt: session.expires,
     rejectionLogged: false,
   };
 }

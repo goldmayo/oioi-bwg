@@ -1,7 +1,7 @@
 ---
 title: "Authentication / Authorization Architecture"
 document_id: "04"
-version: "1.14"
+version: "1.15"
 status: "active"
 authority: "architecture"
 updated_at: "2026-12-15"
@@ -21,7 +21,7 @@ tags:
   - "security"
 ---
 
-# oioi-bwg Authentication / Authorization Architecture v1.14
+# oioi-bwg Authentication / Authorization Architecture v1.15
 
 ## 1. 목적
 
@@ -251,10 +251,10 @@ P06-E의 공개 가입 접수 중단은 Domain AUTH-001을 따른다. Web의 가
 이전·로그인에 사용한 전용 키를 주입하고 기존 Web·Console 인증 키나 MFA 암호화 키와 공유하지 않는다.
 두 값 중 하나만 있거나 환경이 잘못되면 거절한다. 검증을 끝내면 두 설정을 함께 제거한다.
 
-- 캐러셀 관리 API는 Better Auth 세션 쿠키를 읽는다. 서명 검증 후 세션·사용자·토큰·만료와
+- v1.15에서 캐러셀 API의 로컬 검증을 Console 전체로 확대했다. Better Auth 세션 서명 검증 후 세션·사용자·토큰·만료와
   현재 계정·MFA 버전·활성 조직·멤버십·동적 역할을 같은 DB 조회에서 다시 대조한다.
 - 인증 실패는 401, 조직·멤버십·위임 권한 부족은 403이다. 기존 관리자 권한으로 대체하지 않는다.
-  권한을 요청마다 CASL로 구성한다. 조회가 필수이며 초안 저장과 업로드는 각각 위임한다.
+  권한을 요청마다 CASL로 구성한다. 캐러셀은 조회가 필수이며 초안 저장과 업로드는 각각 위임한다.
   공개·비공개 전환은 위임할 수 없다.
 
 2026-12-14 변경으로 같은 로컬 설정에서 최초 등록부터 위임까지 확인할 수 있다.
@@ -1087,7 +1087,15 @@ schema는 `docs/migration/implementation/M5-AUTH-PREFLIGHT.md`가 확정한다.
   전체 거부한다. 조건과 필드 제한은 서버가 부여한다. DB에 CASL 규칙이나 조건식을 저장하지 않는다.
 - 캐러셀의 `HomeCarousel`에 `read`, `update`, `upload`를 위임한다. `update`는 초안 저장에
   한정하며 `upload`와 함께 각각 `read`를 전제로 한다. `publish`, `unpublish`는 위임하지 않는다.
-- 인증 전환 전에는 기존 요청 경로만 유지한다. 전환 시 v1 규칙과 P12 규칙을 합치지 않는다.
+- v1.15 (2026-12-15, #500)에서 §4.1.1 설정이 있는 로컬 Console의 메뉴·페이지·API가 같은 권한을 쓴다.
+  조직의 최초 등록 증명과 `super_admin` 멤버십을 함께 확인해야 `manage:all`을 부여한다.
+  기본 Auth.js 경로와 P12 규칙은 합치지 않는다. 운영 전환은 #502에서 별도 승인한다.
+- `WaveformSource`의 `read`와 `register`는 함께 위임한다. §4.3의 CLI 승인과 토큰 사용에만
+  적용한다. 슈퍼관리자가 승인해도 bearer에는 이 두 권한만 부여한다. 기존 곡 식별은 Operator 전용 API로 제한한다.
+- `0020_operator_console_session`에서 기기 코드 발급 시 조직을 기록하고 승인 시 Console 세션에 연결한다.
+  기존 Auth.js 연결은 두 값이 모두 비어 있다. 모드가 다르면 교환과 사용을 거부한다.
+  승인과 역할 변경은 같은 조직 행을 잠근다. 토큰 교환과 사용 시 승인 세션 만료·계정·조직·MFA·최신 역할을 다시 확인한다.
+  세션 삭제는 연결도 삭제한다. 역할 교체·회수와 파형 권한 제거는 교환 전 승인까지 감사 기록과 같은 트랜잭션에서 삭제한다.
 
 ---
 

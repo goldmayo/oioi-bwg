@@ -16,7 +16,7 @@ import { Label } from "@/shared/ui/label";
 const subscribe = () => () => undefined;
 type Fields = { email: string; password: string; otp: string };
 
-export function AdminAccessForm() {
+export function AdminAccessForm({ operator = false }: { operator?: boolean }) {
   const router = useRouter();
   const ready = useSyncExternalStore(
     subscribe,
@@ -65,7 +65,7 @@ export function AdminAccessForm() {
         if (id !== attempt.current) return;
         reset();
         setStep(otp ? "done" : "otp");
-        if (otp) router.replace("/admin-accounts");
+        if (otp) router.replace(operator ? "/operator-connect" : "/");
       } catch {
         if (id !== attempt.current) return;
         resetField(otp ? "otp" : "password");

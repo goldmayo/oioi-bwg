@@ -8,14 +8,18 @@ import { defaultStatements } from "better-auth/plugins/organization/access";
 import type { Transaction } from "../db";
 import { createEntityId } from "../db/entity-id";
 import { consoleAuthSchema } from "../db/schema";
-import { delegatedCarouselActions } from "./console-ability";
+import { delegatedCarouselActions, delegatedWaveformActions } from "./console-ability";
 
-const ac = createAccessControl({ ...defaultStatements, HomeCarousel: delegatedCarouselActions });
+const delegated = {
+  HomeCarousel: delegatedCarouselActions,
+  WaveformSource: delegatedWaveformActions,
+};
+const ac = createAccessControl({ ...defaultStatements, ...delegated });
 const superAdmin = ac.newRole({
   ac: ["create", "read", "update", "delete"],
   member: ["update", "delete"],
   invitation: ["create", "cancel"],
-  HomeCarousel: delegatedCarouselActions,
+  ...delegated,
 });
 
 // 공개 handler를 만들지 않는다. 발송은 서비스 트랜잭션이 끝난 뒤에 한다.

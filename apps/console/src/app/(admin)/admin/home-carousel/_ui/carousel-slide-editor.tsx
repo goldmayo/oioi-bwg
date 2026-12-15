@@ -14,6 +14,7 @@ export function CarouselSlideEditor({
   formKey,
   move,
   remove,
+  readOnly,
   onReplace,
 }: {
   form: UseFormReturn<SaveHomeCarouselDraft>;
@@ -23,41 +24,50 @@ export function CarouselSlideEditor({
   formKey: string;
   move: (from: number, to: number) => void;
   remove: (index: number) => void;
-  onReplace: () => void;
+  readOnly: boolean;
+  onReplace?: () => void;
 }) {
   return (
-    <section key={formKey} aria-label={`이미지 ${index + 1} 편집`} className="space-y-4 py-6">
+    <section
+      key={formKey}
+      aria-label={`이미지 ${index + 1} ${readOnly ? "조회" : "편집"}`}
+      className="space-y-4 py-6"
+    >
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="mr-auto text-sm font-semibold">이미지 {index + 1}</h3>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          aria-label={`이미지 ${index + 1} 위로`}
-          disabled={index === 0}
-          onClick={() => move(index, index - 1)}
-        >
-          위로
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          aria-label={`이미지 ${index + 1} 아래로`}
-          disabled={index === total - 1}
-          onClick={() => move(index, index + 1)}
-        >
-          아래로
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          aria-label={`이미지 ${index + 1} 초안에서 제거`}
-          onClick={() => remove(index)}
-        >
-          제거
-        </Button>
+        {!readOnly && (
+          <>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              aria-label={`이미지 ${index + 1} 위로`}
+              disabled={index === 0}
+              onClick={() => move(index, index - 1)}
+            >
+              위로
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              aria-label={`이미지 ${index + 1} 아래로`}
+              disabled={index === total - 1}
+              onClick={() => move(index, index + 1)}
+            >
+              아래로
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              aria-label={`이미지 ${index + 1} 초안에서 제거`}
+              onClick={() => remove(index)}
+            >
+              제거
+            </Button>
+          </>
+        )}
       </div>
       <ImageCarousel
         label={`이미지 ${index + 1} 원본`}
@@ -71,9 +81,11 @@ export function CarouselSlideEditor({
           },
         ]}
       />
-      <Button type="button" size="sm" variant="outline" onClick={() => onReplace()}>
-        이미지 교체
-      </Button>
+      {onReplace && (
+        <Button type="button" size="sm" variant="outline" onClick={onReplace}>
+          이미지 교체
+        </Button>
+      )}
       <div className="space-y-2">
         <label htmlFor={`name-${formKey}`} className="text-sm font-medium">
           관리용 이름

@@ -1,4 +1,13 @@
-import { Bell, Disc3, Headphones, Image, LayoutDashboard, Megaphone } from "lucide-react";
+import {
+  AudioLines,
+  Bell,
+  Disc3,
+  Headphones,
+  Image,
+  LayoutDashboard,
+  Megaphone,
+  Users,
+} from "lucide-react";
 
 import { type AdminPageId, adminPaths } from "@/shared/config/admin-routes";
 import { safeReturnPath } from "@/shared/lib/safe-return-path";
@@ -20,7 +29,22 @@ const menuOrder: readonly SectionId[] = [
   "guides",
   "notifications",
 ];
-export const ADMIN_NAV = menuOrder.map((id) => sections[id]);
+export interface WorkspaceAccess {
+  canManage: boolean;
+  consoleSession: boolean;
+  canUseOperator: boolean;
+}
+
+export function getAdminMenu({ canManage, consoleSession, canUseOperator }: WorkspaceAccess) {
+  const items: { href: string; label: string; icon: typeof Image }[] = canManage
+    ? menuOrder.map((id) => sections[id])
+    : [sections.homeCarousel];
+  if (consoleSession && canManage)
+    items.push({ href: "/admin-accounts", label: "관리자 관리", icon: Users });
+  if (canUseOperator)
+    items.push({ href: "/operator-connect", label: "Operator 연결", icon: AudioLines });
+  return items;
+}
 
 const pages: Record<AdminPageId, { section: SectionId; title?: string }> = {
   homeCarousel: { section: "homeCarousel" },
