@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from "react";
-import { useForm } from "react-hook-form";
-import { adminCommandSchema } from "@oioi-bwg/contracts/console-admin";
+import { useForm, useWatch } from "react-hook-form";
+import { adminCommandSchema, delegatedWaveformActions } from "@oioi-bwg/contracts/console-admin";
 import { toast } from "sonner";
 
 import { type AdminCommand, type AdminOverview, useAdminCommand } from "@/entities/console-admin";
@@ -25,7 +25,14 @@ type Task =
   | { action: "revoke" | "assign"; member: AdminOverview["members"][number] }
   | { action: "resend" | "cancel"; invitation: AdminOverview["invitations"][number] };
 type Props = { task: Task; data: AdminOverview };
-type Fields = { email: string; role: string; update: boolean; upload: boolean };
+type Fields = {
+  email: string;
+  role: string;
+  read: boolean;
+  update: boolean;
+  upload: boolean;
+  operator: boolean;
+};
 const copy = {
   invite: [
     "관리자 초대",
@@ -34,10 +41,10 @@ const copy = {
   ],
   resend: ["초대 재발송", "이전 초대 링크를 새 링크로 교체합니다.", "초대장을 다시 만들었습니다."],
   cancel: ["초대 취소", "초대 링크를 더 이상 사용할 수 없습니다.", "초대를 취소했습니다."],
-  createRole: ["역할 만들기", "홈 캐러셀에서 허용할 작업을 선택합니다.", "역할을 만들었습니다."],
+  createRole: ["역할 만들기", "허용할 작업을 하나 이상 선택합니다.", "역할을 만들었습니다."],
   updateRole: [
     "권한 수정",
-    "이 역할을 사용하는 모든 관리자에게 변경한 권한이 적용됩니다.",
+    "기존 관리자와 초대를 수락할 관리자에게 변경한 권한이 적용됩니다.",
     "역할 권한을 변경했습니다.",
   ],
   deleteRole: ["역할 삭제", "이 역할을 삭제하면 되돌릴 수 없습니다.", "역할을 삭제했습니다."],
@@ -72,7 +79,10 @@ function command(task: Task, fields: Fields): AdminCommand {
       return {
         action,
         role: task.action === "updateRole" ? task.role.role : role,
-        permission: { HomeCarousel: actions },
+        permission: {
+          ...(fields.read ? { HomeCarousel: actions } : {}),
+          ...(fields.operator ? { WaveformSource: [...delegatedWaveformActions] } : {}),
+        },
       };
     }
   }
@@ -141,15 +151,27 @@ function ActionForm({
           : null;
   const actions = task.action === "updateRole" ? task.role.actions : [];
   const {
+    control,
+    setValue,
     register,
     handleSubmit,
     setError,
     formState: { errors, isSubmitting },
   } = useForm<Fields>({
-    defaultValues: { update: actions.includes("update"), upload: actions.includes("upload") },
+    defaultValues: {
+      read: task.action !== "updateRole" || actions.includes("read"),
+      update: actions.includes("update"),
+      upload: actions.includes("upload"),
+      operator: task.action === "updateRole" && !!task.role.operator,
+    },
   });
+  const read = useWatch({ control, name: "read" });
   const mutation = useAdminCommand();
   async function submit(fields: Fields) {
+    if ((action === "createRole" || action === "updateRole") && !fields.read && !fields.operator) {
+      setError("root", { message: "허용할 작업을 하나 이상 선택해 주세요." });
+      return;
+    }
     const parsed = adminCommandSchema.safeParse(command(task, fields));
     if (!parsed.success) {
       setError("root", {
@@ -164,7 +186,9 @@ function ActionForm({
     try {
       const result = await mutation.mutateAsync(parsed.data);
       if (result.delivery === "failed")
-        toast.error("초대장을 만들었지만 전달하지 못했습니다. 초대 대기에서 재발송해 주세요.");
+        toast.error(
+          "초대장을 만들었지만 전달 여부를 확인할 수 없습니다. 초대 대기에서 재발송해 주세요.",
+        );
       else toast.success(success);
       close();
     } catch (error) {
@@ -235,19 +259,37 @@ function ActionForm({
       )}
       {(action === "createRole" || action === "updateRole") && (
         <fieldset>
-          <legend className="mb-2 font-medium">홈 캐러셀 권한</legend>
+          <legend className="mb-2 font-medium">허용할 작업</legend>
           <label className="flex min-h-10 items-center gap-2">
-            <input type="checkbox" className="size-4" checked disabled />
-            조회 (필수)
+            <input
+              type="checkbox"
+              className="size-4"
+              {...register("read", {
+                onChange: (event) => {
+                  if (!event.target.checked) {
+                    setValue("update", false);
+                    setValue("upload", false);
+                  }
+                },
+              })}
+            />
+            홈 캐러셀 조회
           </label>
           <label className="flex min-h-10 items-center gap-2">
-            <input type="checkbox" className="size-4" {...register("update")} />
+            <input type="checkbox" className="size-4" disabled={!read} {...register("update")} />
             초안 저장
           </label>
           <label className="flex min-h-10 items-center gap-2">
-            <input type="checkbox" className="size-4" {...register("upload")} />
+            <input type="checkbox" className="size-4" disabled={!read} {...register("upload")} />
             이미지 업로드
           </label>
+          <label className="flex min-h-10 items-center gap-2">
+            <input type="checkbox" className="size-4" {...register("operator")} />
+            파형 조회·등록 (Operator CLI)
+          </label>
+          <p className="text-muted-foreground text-xs">
+            파형 권한을 회수하면 승인한 CLI 연결도 종료됩니다.
+          </p>
         </fieldset>
       )}
       {errors.root && (

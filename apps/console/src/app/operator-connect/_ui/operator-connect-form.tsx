@@ -9,6 +9,8 @@ import {
 } from "@oioi-bwg/contracts/operator-auth";
 import Link from "next/link";
 
+import { ConsoleLogoutButton } from "@/features/console-logout";
+
 import { captureClientErrorOnce } from "@/shared/api/capture-client-error";
 import { http } from "@/shared/api/http-client";
 import { ApiError, parseClientResponse } from "@/shared/api/http-errors";
@@ -19,7 +21,13 @@ import { Label } from "@/shared/ui/label";
 const subscribeToHydration = () => () => undefined;
 
 /** 연결 코드는 폼 메모리에만 두며 URL·Query cache·storage에 보관하지 않는다. */
-export function OperatorConnectForm() {
+export function OperatorConnectForm({
+  linked = false,
+  returnTo = "/admin",
+}: {
+  linked?: boolean;
+  returnTo?: "/admin" | "/admin/home-carousel" | null;
+}) {
   const isHydrated = useSyncExternalStore(
     subscribeToHydration,
     () => true,
@@ -140,12 +148,22 @@ export function OperatorConnectForm() {
           </form>
         </>
       )}
-      <Link
-        href="/admin"
-        className="text-muted-foreground hover:text-foreground inline-flex min-h-11 items-center text-sm underline underline-offset-4"
-      >
-        관리 화면으로 돌아가기
-      </Link>
+      {returnTo && (
+        <Link
+          href={returnTo}
+          className="text-muted-foreground hover:text-foreground inline-flex min-h-11 items-center text-sm underline underline-offset-4"
+        >
+          관리 화면으로 돌아가기
+        </Link>
+      )}
+      {linked && (
+        <div className="space-y-2">
+          <p className="text-muted-foreground text-sm">
+            Console 세션이 끝나면 이 세션에서 승인한 CLI 연결도 해제됩니다.
+          </p>
+          <ConsoleLogoutButton />
+        </div>
+      )}
     </section>
   );
 }

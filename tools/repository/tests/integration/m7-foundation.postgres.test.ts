@@ -551,6 +551,8 @@ describe.sequential("M7 content, authorization, and persistence PostgreSQL regre
       "0016_console_auth",
       "0017_console_auth_transfer",
       "0018_console_admin_access",
+      "0019_console_admin_recovery",
+      "0020_operator_console_session",
     ]);
     expect(rows.map(({ hash }) => hash)).toEqual(
       journal.entries.map(({ tag }) =>

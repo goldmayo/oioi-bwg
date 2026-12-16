@@ -35,6 +35,6 @@ it("비밀번호 확인 후 인증 코드만 제출하고 인증에 성공해야
   expect(replace).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText("인증 코드"), { target: { value: "012345" } });
   fireEvent.click(screen.getByRole("button", { name: "로그인" }));
-  await waitFor(() => expect(replace).toHaveBeenCalledWith("/admin-accounts"));
+  await waitFor(() => expect(replace).toHaveBeenCalledWith("/"));
   expect(finishAdminLogin).toHaveBeenLastCalledWith("012345");
 });

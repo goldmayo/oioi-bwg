@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { robots: { index: false, follow: false } };
 
 export default async function HomeCarouselPage() {
-  const context = await getAdminPageContext();
+  const context = await getAdminPageContext("homeCarousel");
   const data = await getAdminHomeCarousel(context).catch(async (error: unknown) =>
     rethrowAdminPageError(error, await getRequestAuthorization()),
   );
@@ -23,7 +23,14 @@ export default async function HomeCarouselPage() {
   return (
     <div className="min-w-0 p-4 md:px-5 md:py-4">
       <HydrationBoundary state={dehydrate(client)}>
-        <HomeCarouselEditor />
+        <HomeCarouselEditor
+          access={{
+            canUpdate: context.ability.can("update", "HomeCarousel"),
+            canUpload: context.ability.can("upload", "HomeCarousel"),
+            canPublish: context.ability.can("publish", "HomeCarousel"),
+            canUnpublish: context.ability.can("unpublish", "HomeCarousel"),
+          }}
+        />
       </HydrationBoundary>
     </div>
   );

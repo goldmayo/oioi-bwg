@@ -13,6 +13,10 @@ import * as admins from "../repositories/console-admin-repository";
 import * as roles from "../repositories/console-role-repository";
 import { revokeTransferredSessions } from "../repositories/console-auth-session-repository";
 import {
+  revokeOperatorConnections,
+  revokeRoleOperatorConnections,
+} from "../repositories/operator-session-repository";
+import {
   adminFailure,
   validateAdminConfig,
   deliverGrant,
@@ -67,11 +71,15 @@ export async function manageConsoleAdmins(
             ...row,
             expiresAt: row.expiresAt.toISOString(),
           })),
-          roles: result.roles.map(({ id, role, permission }) => ({
-            id,
-            role,
-            actions: delegatedPermissions.parse(JSON.parse(permission)).HomeCarousel,
-          })),
+          roles: result.roles.map(({ id, role, permission }) => {
+            const grants = delegatedPermissions.parse(JSON.parse(permission));
+            return {
+              id,
+              role,
+              actions: grants.HomeCarousel ?? [],
+              operator: !!grants.WaveformSource,
+            };
+          }),
         };
       }
       if (Date.now() - session.createdAt.getTime() > 15 * 60 * 1000)
@@ -87,7 +95,15 @@ export async function manageConsoleAdmins(
         action,
         targetId,
         role: name,
-        actions: "permission" in cmd ? cmd.permission.HomeCarousel : null,
+        actions:
+          "permission" in cmd
+            ? [
+                ...(cmd.permission.HomeCarousel ?? []),
+                ...(cmd.permission.WaveformSource ?? []).map(
+                  (action) => "WaveformSource:" + action,
+                ),
+              ]
+            : null,
       });
       return { targetId, grantId };
     })
@@ -144,6 +160,8 @@ async function execute(scope: Scope, cmd: Mutation): Promise<Change> {
   if (!assigned) deny();
   const roleId = assigned.id;
   if (cmd.action === "updateRole") {
+    if (!cmd.permission.WaveformSource)
+      await revokeRoleOperatorConnections(tx, organizationId, name);
     await api.updateOrgRole({
       headers,
       body: { organizationId, roleId, data: { permission: cmd.permission } },
@@ -203,6 +221,8 @@ async function changeMember(
   if (!account || account.role !== "ADMIN") deny();
   const current = await roles.memberForUpdate(tx, organizationId, targetId);
   if (current?.role === "super_admin" || current?.role === "owner") deny();
+  if (cmd.action === "revoke" || current?.role !== cmd.role)
+    await revokeOperatorConnections(tx, targetId);
   if (cmd.action === "revoke") {
     if (!current) deny();
     await api.removeMember({ headers, body: { organizationId, memberIdOrEmail: current.id } });

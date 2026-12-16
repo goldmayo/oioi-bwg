@@ -7,7 +7,7 @@ import { POST } from "./route";
 const { config, manage } = vi.hoisted(() => ({ config: vi.fn(), manage: vi.fn() }));
 vi.mock("@/server/auth/admin-access", () => ({
   adminAccessConfig: config,
-  localInvitationDelivery: () => vi.fn(),
+  adminInvitationDelivery: () => vi.fn(),
 }));
 vi.mock("@oioi-bwg/server/services/console-admin-management", () => ({
   manageConsoleAdmins: manage,
@@ -16,6 +16,11 @@ vi.mock("@oioi-bwg/server/services/console-login-service", () => ({
   consoleCookieNames: () => ({ session: "session", challenge: "pending" }),
 }));
 vi.mock("@oioi-bwg/server/services/console-admin-enrollment", () => ({}));
+const { begin, finish } = vi.hoisted(() => ({ begin: vi.fn(), finish: vi.fn() }));
+vi.mock("@oioi-bwg/server/services/console-admin-recovery", () => ({
+  beginAdminRecovery: begin,
+  completeAdminRecovery: finish,
+}));
 vi.mock("@/server/observability/auth-rejection-logger", () => ({ logAuthRejection: vi.fn() }));
 
 const baseURL = "http://127.0.0.1:3001";
@@ -29,6 +34,24 @@ function request(body?: unknown, origin = baseURL, cookie = "session=value") {
 afterEach(() => {
   vi.resetAllMocks();
   vi.unstubAllEnvs();
+});
+
+it("복구 승인 발급은 HTTP에서 거부하고, 복구를 마쳐도 세션을 주지 않는다", async () => {
+  vi.stubEnv("CONSOLE_ORIGIN", baseURL);
+  config.mockReturnValue({ baseURL });
+  const token = "019a0170-0000-7000-8000-000000000001." + "a".repeat(43);
+  const setup = { secret: "A".repeat(32), signature: "b".repeat(43) };
+  const issued = { ...setup, expiresAt: new Date(Date.now() + 600000).toISOString() };
+  begin.mockResolvedValue(issued);
+  expect((await POST(request({ action: "issueRecovery", token }))).status).toBe(400);
+  const response = await POST(request({ action: "recover", token, password: "current" }));
+  expect(await response.json()).toEqual(issued);
+  expect(response.headers.get("cache-control")).toContain("no-store");
+  const body = { action: "replaceMfa", token, ...setup, otp: "123456" };
+  const result = await POST(request(body));
+  expect(finish).toHaveBeenCalledWith({ baseURL }, token, body);
+  expect(result.status).toBe(204);
+  expect(result.headers.get("set-cookie")).toBeNull();
 });
 
 it("로컬 설정이 없는 환경에서는 등록·관리 API를 열지 않는다", async () => {

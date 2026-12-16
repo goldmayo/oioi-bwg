@@ -17,6 +17,8 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   const route = "/api/admin/songs/[id]/waveform";
   try {
     authorization = await getRequestAuthorization();
+    requireUser(authorization.context);
+    if (authorization.context.ability.cannot("manage", "all")) throw new AppError("FORBIDDEN");
     const id = entityIdSchema.parse((await context.params).id);
     return jsonResponse(
       waveformDataSchema.nullable(),

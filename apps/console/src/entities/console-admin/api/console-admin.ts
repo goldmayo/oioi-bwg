@@ -6,6 +6,7 @@ import {
   adminCommandResultSchema,
   adminOverviewSchema,
   enrollmentSchema,
+  recoverySetupSchema,
 } from "@oioi-bwg/contracts/console-admin";
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 
@@ -29,6 +30,14 @@ type Credentials<A extends AdminAccess["action"]> = Omit<
 >;
 export const finishEnrollment = (input: Credentials<"complete">) =>
   http.postVoid(access, { json: { ...input, action: "complete" } });
+export async function beginMfaRecovery(input: Credentials<"recover">, signal: AbortSignal) {
+  return parseClientResponse(
+    recoverySetupSchema,
+    await http.post(access, { json: { ...input, action: "recover" }, signal }),
+  );
+}
+export const replaceMfa = (input: Credentials<"replaceMfa">, signal: AbortSignal) =>
+  http.postVoid(access, { json: { ...input, action: "replaceMfa" }, signal });
 export const beginAdminLogin = (input: Credentials<"login">) =>
   http.postVoid(access, { json: { ...input, action: "login" } });
 export const finishAdminLogin = (otp: string) =>

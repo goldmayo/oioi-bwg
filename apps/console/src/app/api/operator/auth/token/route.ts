@@ -10,6 +10,7 @@ import {
   assertOperatorCliRequest,
   operatorClientIp,
   operatorNoStore,
+  operatorOrganizationId,
   takeOperatorQuota,
 } from "@/server/operator/boundary";
 
@@ -21,7 +22,10 @@ export async function POST(request: Request) {
     const input = operatorExchangeInputSchema.parse(await readBoundedJsonBody(request, 1024));
     takeOperatorQuota("pollDevice", input.deviceCode);
     return operatorNoStore(
-      jsonResponse(operatorExchangeResultSchema, await exchangeOperatorGrant(input.deviceCode)),
+      jsonResponse(
+        operatorExchangeResultSchema,
+        await exchangeOperatorGrant(input.deviceCode, new Date(), operatorOrganizationId()),
+      ),
     );
   } catch (error) {
     return operatorNoStore(

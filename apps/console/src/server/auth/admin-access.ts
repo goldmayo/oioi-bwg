@@ -7,12 +7,13 @@ import { isAbsolute, join } from "node:path";
 import { entityIdSchema } from "@oioi-bwg/contracts/entity-id";
 import { AppError } from "@oioi-bwg/server/errors/app-error";
 
-import { getLocalConsoleSessionConfig } from "@/shared/config/console-runtime";
+import { getAppEnvironment } from "@/shared/config/app-env";
+import { getConsoleOrigin, getConsoleSessionConfig } from "@/shared/config/console-runtime";
 
 import { getConsoleMfaKey } from "./authenticate-console";
 
 export function adminAccessConfig() {
-  const config = getLocalConsoleSessionConfig();
+  const config = getConsoleSessionConfig();
   if (!config) return null;
   return {
     ...config,
@@ -28,9 +29,25 @@ export function adminAccessEnabled() {
   }
 }
 
-// 로컬 전용 수신함. 브라우저 응답·로그에 초대 토큰이나 수신자 주소를 담지 않는다.
-export function localInvitationDelivery(baseURL: string) {
-  return async (_email: string, token: string) => {
+// 권한 검사와 초대 커밋을 마친 뒤에만 전달한다. 요청 헤더로 링크 주소를 결정하지 않는다.
+export function adminInvitationDelivery(baseURL: string) {
+  return async (email: string, token: string) => {
+    if (getConsoleOrigin() !== baseURL) throw new AppError("FORBIDDEN");
+    const environment = getAppEnvironment();
+    if (environment === "production") {
+      if (process.env.CONSOLE_INVITATION_EMAIL_ENABLED !== "true") throw new AppError("FORBIDDEN");
+      const { createInvitationDelivery } =
+        await import("@oioi-bwg/server/email/console-admin-invitation");
+      return createInvitationDelivery(baseURL, process.env.CONSOLE_INVITATION_EMAIL_JSON)(
+        email,
+        token,
+      );
+    }
+    if (
+      environment !== "local" ||
+      !["127.0.0.1", "localhost", "[::1]"].includes(new URL(baseURL).hostname)
+    )
+      throw new AppError("FORBIDDEN");
     const dir = process.env.CONSOLE_LOCAL_INVITATION_DIR;
     if (!dir || !isAbsolute(dir) || (await realpath(dir)) !== dir || !process.getuid)
       throw new AppError("FORBIDDEN");

@@ -3,10 +3,11 @@ import "server-only";
 import { createHash } from "node:crypto";
 
 import { AppError } from "@oioi-bwg/server/errors/app-error";
+import { authorizeOperatorToken } from "@oioi-bwg/server/services/operator-auth-service";
 
 import { getConsoleClientIp } from "@/server/auth/console-mfa-limiter";
 
-import { isConsoleOperatorEnabled } from "@/shared/config/console-runtime";
+import { getConsoleSessionConfig, isConsoleOperatorEnabled } from "@/shared/config/console-runtime";
 
 const quotas = {
   create: [5, 60000],
@@ -41,6 +42,12 @@ export function takeOperatorQuota(kind: keyof typeof quotas, identity: string) {
 }
 export function assertOperatorEnabled() {
   if (!isConsoleOperatorEnabled()) throw new AppError("FORBIDDEN");
+}
+export function operatorOrganizationId() {
+  return getConsoleSessionConfig()?.organizationId ?? null;
+}
+export function authorizeOperatorRequest(request: Request) {
+  return authorizeOperatorToken(getOperatorToken(request), new Date(), operatorOrganizationId());
 }
 export function assertOperatorCliRequest(request: Request) {
   assertOperatorEnabled();

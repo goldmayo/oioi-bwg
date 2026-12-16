@@ -409,7 +409,12 @@ DB 대상과 예상 version을 확인하고 한 번만 credential을 생성한�
 
 `pnpm console:transfer`는 위와 같은 로컬 Compose 운영자 설정만 사용한다. 운영 호스트에는 연결하지 않는다.
 먼저 [이전·회수 계약](../oioi-bwg-architecture-clean-v1/06-server-data-access-architecture.md#221-계정별-이전회수-2026-12-13)에 따라
-0016·0017과 앱 역할 권한을 확인한다. 대상 조직과 동적 역할은 미리 존재해야 한다. 고정 슈퍼 생성은 지원하지 않는다.
+인증 마이그레이션과 앱 역할 권한을 확인한다. 일반 이전에서는 대상 조직과 동적 역할이 미리 존재해야 한다.
+
+기존 관리자를 [최초 슈퍼관리자로 지정](../oioi-bwg-architecture-clean-v1/06-server-data-access-architecture.md#solo-registration)할 때는
+아래 배정표에 본인 한 명만 넣고 `role`은 `"super_admin"`, `roleId`는 JSON `null`로 지정한다.
+`accountId`와 `operatorId`, `mfaVersion`과 `operatorVersion`은 각각 같아야 한다.
+신규 조직 또는 최초 등록과 멤버가 없는 조직에만 적용한다. 재점검에는 같은 요청 ID를 사용한다.
 
 입력 파일은 모두 실행자 소유의 0600 일반 파일로 단일 링크·최대 8 KiB다. 저장소에 커밋하지 않는다.
 
@@ -441,7 +446,61 @@ pnpm console:transfer --config .local/operator.json --plan .local/transfer-plan.
 두 번째 명령은 전체 사전 점검을 다시 수행한다. 처리할 계정이 있으면 TTY에서 운영자 본인의 이메일·
 비밀번호·TOTP를 숨김 입력한다. 성공하면 해당 OTP는 소모된다. 처리 중 실패하면 남은 계정은 중단하고
 이미 저장된 계정 수를 확인한다. 같은 배정표로 다시 점검하면 일치하는 완료 건은 건너뛴다.
-이전 이후에도 로그인 경로는 Auth.js로 유지한다.
+이전 명령은 로그인 모드를 변경하지 않는다. 최초 지정이 완료된 계정은 기존 Auth.js 인증 대상에서 제외된다.
+커밋 후 전환에 실패하면 [중단과 재전환 절차](../oioi-bwg-architecture-clean-v1/12-deployment-migration-runbook.md#solo-operations)를 따른다.
+
+#### 계정 이전 중단과 복구 리허설
+
+로컬 Compose PostgreSQL 17이 실행 중이면 저장소 루트에서
+`pnpm exec tsx scripts/run-postgres-integration-tests.ts --local`을 실행한다.
+러너가 격리 DB를 만들고 종료 시 정리한다. 테스트는 합성 계정을 사용한다.
+
+1. **대상 대조** — 승인된 명단의 UUID 집합과 배정표를 양방향으로 대조한다. CLI는 제출된 배정만
+   검사하므로 명단에서 통째로 빠진 계정은 건수만으로 발견할 수 없다. 중복·누락, 이메일 충돌,
+   미지원 해시, MFA 복호화 실패 또는 조직·역할·위임 권한 불일치가 있으면 실행을 중단한다.
+2. **실행 중 실패** — 신규 인증 경로를 열지 않는다. 실패한 계정의 사용자·로그인 수단·인증기·멤버십·
+   완료 기록은 함께 롤백된다. 이전에 커밋한 계정과 운영자가 소모한 OTP는 유지한다.
+   원인을 해결하고 명단 전체를 다시 점검한다. 배정·운영자·키가 바뀌면 승인과 확인값을 다시 받는다.
+   완료 기록 삭제나 강제 덮어쓰기로 충돌을 해소하지 않는다.
+3. **재시도** — 전체 명단에서 완료 건은 `skipped`, 남은 건은 `ready`로 대조한다.
+   재실행 후 최종 점검에서 `ready=0`, `skipped=total`과 승인 명단의 일치를 확인한다.
+   [실제 CLI 테스트](../../../tools/repository/tests/integration/console-admin-transfer.postgres.test.ts)는
+   세 계정 중 두 번째 역할의 권한 변경으로 중단하고, 첫 건은 보존한 채 나머지 두 건을 재승인한다.
+4. **접근 복구** — 슈퍼관리자 접근 상실, 권한 초과, 세션 회수 실패 시 전환을 멈추고 로그인 진입을 차단한다.
+   영향받은 일반 계정은 보호된 운영자 경로에서 정지해 세션을 회수한다. 원본과 대상의 자격·역할 및
+   회수 이력을 대조한다. 이전 인증이 최소 권한을 보장할 수 없는 계정은 정지 상태를 유지한다.
+   승인 후 복귀하고, 인증기 분실 시 [인증기를 교체](../oioi-bwg-architecture-clean-v1/06-server-data-access-architecture.md#223-인증기-분실-복구)한 뒤
+   새 OTP로만 로그인한다. MFA 버전·사용한 step·감사 이력은 과거 상태로 복원하지 않는다.
+   [이전·세션 테스트](../../../packages/server/tests/integration/console-auth-transfer.postgres.test.ts)는
+   계정 단위 롤백, 과거 세션·진행 중 로그인·OTP 재사용 거부와 복구 후 권한을 확인한다.
+
+#### Console 전체 세션 회수
+
+로컬 Compose 전용이다. 위 절의 계정 대조를 마치고 Console 요청과 작업자를 중지한다.
+아래 점검은 읽기 전용이다. 조직은 최초 슈퍼관리자 확인에만 쓰며 **전체 조직**이 회수 대상이다.
+
+```bash
+pnpm console:cutover --config .local/operator.json --organization-id "$ORG_ID" --mode cutover
+```
+
+대상 DB와 `superReady`, 세션·로그인 증명·Operator·푸시 건수를 확인한다. 준비 상태는
+실제 비밀번호·인증기 로그인 성공을 보장하지 않는다. 점검 결과의 `confirm`과 운영자 전용
+사유 파일을 사용한다. 중단 시에는 두 명령의 모드 모두 `abort`로 바꿔 처음부터 점검한다.
+중단은 슈퍼관리자가 잠겨도 가능하다.
+
+```bash
+pnpm console:cutover --config .local/operator.json --organization-id "$ORG_ID" --mode cutover \
+  --apply --all-console --confirm "$CONFIRM" --reason-file .local/reason.txt
+```
+
+오류나 대상 변경 시 유입을 막은 채 원인을 해소하고 다시 점검한다. 성공 후 회수 건수가
+모두 0인지 확인한다. 기존 JWT는 별도로 `CONSOLE_AUTH_SECRET`을 교체해야 무효화된다.
+이전 시 사용한 Better Auth 키는 유지한다. 중단 시에도 과거 키·세션·OTP 이력을 복원하지 않는다.
+
+운영은 [#502](https://github.com/goldmayo/oioi-bwg/issues/502)에서 호스트 실행 권한과 감사 기록,
+명단과 키 공급, 마지막 슈퍼관리자 복구를 승인한 뒤 [배포 절차](../../../ops/oci/README.md#924-console-인증-전환과-전용-키)를 따른다.
+로그인·MFA·역할 제한·구세션 거절·Operator 재승인 중 하나라도 실패하면 접근을 중단한다.
+운영 수용과 보관·파기 조건을 확인한 뒤 기존 인증 자료와 의존성을 별도로 정리한다.
 
 ### 상태와 로그
 
@@ -652,6 +711,10 @@ Console에서 확인하며 CLI가 새 곡을 만들지 않는다. 기존 schema�
 확인하고, 서로 다르면 기본 보존 정책을 따른다. Queue enqueue·서버 음원 fetch·가사/Cue·공개 상태 변경은 하지 않는다.
 
 ### 브라우저·Rust 실제 통합 검증
+
+인증 전환 리허설은 아래 빌드 후 `--operator-smoke` 명령에 `OIOI_OPERATOR_CUTOVER=1`을 추가한다.
+기존 Rust 실행 파일과 격리 설정, 합성 파형으로 재승인·조회·등록·재개·로그아웃을 검사한다.
+운영 쓰기는 별도 승인한 대상에서만 수행한다. 아래 음원 생성 설명은 기본 모드에 해당한다.
 
 Console 선택 다운로드와 operator 인증·등록 API 변경을 함께 포함한 로컬 checkout에서
 Console을 빌드하고 실행한다. Docker Desktop의 고정 worker image와 Linux/WSL Rust CLI 실행

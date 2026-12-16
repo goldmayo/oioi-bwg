@@ -1,11 +1,10 @@
 // @vitest-environment node
 import { buildAbility, createEmptyAbility } from "@oioi-bwg/server/auth/ability";
 import { AppError } from "@oioi-bwg/server/errors/app-error";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
   auth: vi.fn(),
-  authorizeSession: vi.fn(),
   get: vi.fn(),
   save: vi.fn(),
   publish: vi.fn(),
@@ -13,10 +12,6 @@ const state = vi.hoisted(() => ({
   upload: vi.fn(),
 }));
 vi.mock("@/server/auth/request-context", () => ({ getRequestAuthorization: state.auth }));
-vi.mock("next/headers", () => ({ headers: async () => new Headers({ cookie: "test=session" }) }));
-vi.mock("@oioi-bwg/server/services/console-request-authorization", () => ({
-  createConsoleRequestAuthorization: () => state.authorizeSession,
-}));
 vi.mock("@oioi-bwg/server/services/home-carousel-service", () => ({
   getAdminHomeCarousel: state.get,
   saveAdminHomeCarouselDraft: state.save,
@@ -83,31 +78,11 @@ it.each([
   expect(state.save).not.toHaveBeenCalled();
   expect(state.upload).not.toHaveBeenCalled();
 });
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
-function useLocalSession() {
-  vi.stubEnv("NEXT_PUBLIC_APP_ENV", "local");
-  vi.stubEnv("CONSOLE_ORIGIN", "http://127.0.0.1:3001");
-  vi.stubEnv("CONSOLE_LOCAL_BETTER_AUTH_ORGANIZATION_ID", id);
-  vi.stubEnv("CONSOLE_LOCAL_BETTER_AUTH_SECRET", "x".repeat(32));
-}
-
-it("로컬 세션 거절 후 Auth.js 관리자로 대체하지 않는다", async () => {
-  useLocalSession();
-  state.authorizeSession.mockRejectedValueOnce(new AppError("UNAUTHENTICATED"));
-  expect((await GET()).status).toBe(401);
-  expect(state.authorizeSession).toHaveBeenCalledWith("test=session");
-  expect(state.auth).not.toHaveBeenCalled();
-  expect(state.get).not.toHaveBeenCalled();
-});
 
 it("초안 편집자는 저장만 가능하며 업로드와 공개 변경은 본문을 읽기 전에 거절한다", async () => {
-  useLocalSession();
   const ability = createEmptyAbility();
   ability.update([{ action: ["read", "update"], subject: "HomeCarousel" }]);
-  state.authorizeSession.mockResolvedValue({ context: { user: { id }, ability }, mfaVersion: 3 });
+  state.auth.mockResolvedValue({ context: { user: { id }, ability }, mfaVersion: 3 });
   expect((await PUT(request({ expectedLockVersion: 0, items: [] }, "PUT"))).status).toBe(200);
   for (const handler of [upload, publish, hide]) {
     const input = request({ expectedLockVersion: 1 });

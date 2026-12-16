@@ -6,7 +6,12 @@ import { ApiError } from "@/shared/api/http-errors";
 
 import { AdminAccounts } from "./AdminAccounts";
 
-const { send, load } = vi.hoisted(() => ({ send: vi.fn(), load: vi.fn() }));
+const { send, load, toast } = vi.hoisted(() => ({
+  send: vi.fn(),
+  load: vi.fn(),
+  toast: { error: vi.fn(), success: vi.fn() },
+}));
+vi.mock("sonner", () => ({ toast }));
 vi.mock("@/shared/model/useMediaQuery", () => ({ useMediaQuery: () => false }));
 vi.mock("@/entities/console-admin", () => ({
   adminOverviewOptions: () => ({ queryKey: ["admins"], queryFn: load, retry: false }),
@@ -57,7 +62,7 @@ it("역할에 조회 권한을 유지하고 사용 중인 역할의 삭제를 �
   expect(screen.queryByRole("button", { name: "삭제" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "수정" }));
   const dialog = within(screen.getByRole("dialog"));
-  expect(dialog.getByLabelText("조회 (필수)").hasAttribute("disabled")).toBe(true);
+  expect((dialog.getByLabelText("홈 캐러셀 조회") as HTMLInputElement).checked).toBe(true);
   fireEvent.click(dialog.getByLabelText("초안 저장"));
   fireEvent.click(dialog.getByRole("button", { name: "권한 수정" }));
   await waitFor(() =>
@@ -69,12 +74,39 @@ it("역할에 조회 권한을 유지하고 사용 중인 역할의 삭제를 �
   );
 });
 
+it("파형 전용 역할에서 캐러셀 권한을 제외하고 빈 권한은 막는다", async () => {
+  show();
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: /역할/ }), { button: 0 });
+  fireEvent.click(screen.getByRole("button", { name: "수정" }));
+  const dialog = within(screen.getByRole("dialog"));
+  fireEvent.click(dialog.getByLabelText("홈 캐러셀 조회"));
+  expect(dialog.getByLabelText("초안 저장").hasAttribute("disabled")).toBe(true);
+  const save = dialog.getByRole("button", { name: "권한 수정" });
+  fireEvent.click(save);
+  expect((await dialog.findByRole("alert")).textContent).toContain("하나 이상");
+  expect(send).not.toHaveBeenCalled();
+  fireEvent.click(dialog.getByLabelText(/파형 조회/));
+  fireEvent.click(save);
+  await waitFor(() =>
+    expect(send).toHaveBeenCalledWith({
+      action: "updateRole",
+      role: "editor",
+      permission: { WaveformSource: ["read", "register"] },
+    }),
+  );
+});
+
 it("재발송은 마스킹된 이메일 대신 초대 ID로 요청한다", async () => {
   show();
+  send.mockResolvedValueOnce({ targetId: id, delivery: "failed" });
   fireEvent.mouseDown(await screen.findByRole("tab", { name: /초대 대기/ }), { button: 0 });
   fireEvent.click(screen.getByRole("button", { name: "재발송" }));
   fireEvent.click(screen.getByRole("button", { name: "초대 재발송" }));
   await waitFor(() => expect(send).toHaveBeenCalledWith({ action: "resend", invitationId: id }));
+  await waitFor(() =>
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("재발송해 주세요")),
+  );
+  expect(toast.success).not.toHaveBeenCalled();
 });
 
 it("조회가 거절되면 관리 동작을 표시하지 않는다", async () => {

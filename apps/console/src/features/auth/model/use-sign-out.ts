@@ -7,7 +7,7 @@ import { useConfirmNavigation } from "@/shared/model/navigation-confirmation";
 
 import { signOut } from "../api/actions";
 
-export function useSignOut() {
+export function useSignOut(endSession = signOut) {
   const confirmNavigation = useConfirmNavigation();
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
@@ -19,7 +19,7 @@ export function useSignOut() {
     inFlight.current = true;
     setPending(true);
     try {
-      await signOut();
+      await endSession();
     } catch {
       captureClientErrorOnce(new Error("Console sign-out request failed"), {
         source: "admin-sign-out",

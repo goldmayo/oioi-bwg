@@ -8,11 +8,17 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 MFA = base64.b64encode(bytes(32)).decode()
+BETTER_AUTH = base64.b64encode(bytes(range(32))).decode()
+ORGANIZATION = '019a0170-0000-7000-8000-000000000001'
 GA4 = json.dumps(dict(type='service_account', client_email='ga4@fixture.iam.gserviceaccount.com',
                      private_key='fixture-ga4-key\nsecond-line'))
+MAIL = dict(tenancyId='fixture-tenancy', userId='fixture-user', fingerprint='fixture-fingerprint',
+            privateKey='fixture-mail-key\nsecond-line', region='ap-osaka-1',
+            compartmentId='fixture-compartment', senderAddress='invite@example.test')
 VALUES = dict(db='fixture-p@ss', web='fixture-web-auth-secret',
               auth='fixture-console-auth-secret-32-characters', mfa=MFA,
-              r2id='fixture-r2-id', r2secret='fixture-r2-secret', runner='a'*64, ga4=GA4)
+              r2id='fixture-r2-id', r2secret='fixture-r2-secret', runner='a'*64, ga4=GA4,
+              mail=json.dumps(MAIL), better=BETTER_AUTH)
 
 
 class RuntimeEnvTest(unittest.TestCase):
@@ -25,8 +31,44 @@ class RuntimeEnvTest(unittest.TestCase):
                       'r2id': 'R2_ACCESS_KEY_ID', 'r2secret': 'R2_SECRET_ACCESS_KEY'})}
             mapping = ''.join(f'{name}=ocid1.vaultsecret.test.{key}\n' for key, name in names.items())
             secrets = dict(VALUES)
+            if variant.startswith('auth-'):
+                if app == 'console' and variant != 'auth-http':
+                    public = 'CONSOLE_ORIGIN=https://console.example\n'
+                if variant == 'auth-loopback':
+                    public = 'CONSOLE_ORIGIN=https://localhost:3001\n'
+                mode = {'auth-disabled': 'disabled', 'auth-unknown': 'better_auth',
+                        'auth-disabled-key': 'disabled', 'auth-empty': ''}.get(variant, 'better-auth')
+                if variant not in {'auth-missing-mode', 'auth-web-key'}:
+                    public += f'CONSOLE_AUTH_MODE={mode}\n'
+                if variant not in {'auth-disabled', 'auth-missing-org', 'auth-web-key'}:
+                    org = ORGANIZATION.replace('-7', '-4') if variant == 'auth-v4' else ORGANIZATION
+                    public += f'CONSOLE_BETTER_AUTH_ORGANIZATION_ID={org}\n'
+                if variant not in {'auth-disabled', 'auth-missing-key', 'auth-web-mode'}:
+                    mapping += 'CONSOLE_BETTER_AUTH_SECRET=ocid1.vaultsecret.test.better\n'
+                if variant == 'auth-public-key':
+                    public += 'CONSOLE_BETTER_AUTH_SECRET=invalid-public-secret\n'
+                if variant == 'auth-enrollment':
+                    public += 'CONSOLE_MFA_ENROLLMENT_ENABLED=true\n'
+                if variant == 'auth-reuse-mfa': secrets['better'] = MFA
+                if variant == 'auth-reuse-auth': secrets['auth'] = BETTER_AUTH
+                if variant == 'auth-short': secrets['better'] = base64.b64encode(bytes(31)).decode()
+                if variant == 'auth-noncanonical': secrets['better'] = BETTER_AUTH[:-2] + '9='
             if variant.startswith('operator:'):
                 public += 'CONSOLE_OPERATOR_ENABLED=' + variant.split(':', 1)[1] + '\n'
+            if variant.startswith('mail-'):
+                if app == 'console' and variant != 'mail-http':
+                    public = 'CONSOLE_ORIGIN=https://console.example\n'
+                if variant != 'mail-no-flag':
+                    flag = {'mail-disabled': 'false', 'mail-invalid': 'TRUE'}.get(variant, 'true')
+                    public += f'CONSOLE_INVITATION_EMAIL_ENABLED={flag}\n'
+                if variant != 'mail-no-secret':
+                    mapping += 'CONSOLE_INVITATION_EMAIL_JSON=ocid1.vaultsecret.test.mail\n'
+                if variant == 'mail-public':
+                    public += 'CONSOLE_INVITATION_EMAIL_JSON=invalid-public-secret\n'
+                if variant == 'mail-bad-key':
+                    secrets['mail'] = json.dumps(dict(MAIL, privateKey=' '))
+                if variant == 'mail-missing-field':
+                    secrets['mail'] = json.dumps({'privateKey': MAIL['privateKey']})
             if variant.startswith('waveform-'):
                 if variant == 'waveform-public-secret':
                     public += 'CONSOLE_WAVEFORM_RUNNER_TOKEN=invalid-public-token\n'
@@ -120,6 +162,29 @@ print(base64.b64encode(json.loads((root/'values').read_text())[key].encode()).de
                     self.assertIn('CONSOLE_OPERATOR_ENABLED=false\n', output)
                     self.assertNotRegex(output, r'(?m)^AUTH_SECRET=')
 
+    def test_console_auth_modes(self):
+        result, output, calls, mode = self.run_case('console', 'auth-better')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(mode, 0o600)
+        self.assertIn('CONSOLE_AUTH_MODE=better-auth\n', output)
+        self.assertIn('CONSOLE_BETTER_AUTH_ORGANIZATION_ID=' + ORGANIZATION + '\n', output)
+        self.assertIn('CONSOLE_BETTER_AUTH_SECRET=' + BETTER_AUTH + '\n', output)
+        self.assertEqual(sum('ocid1.vaultsecret.test.better' in args for args in calls), 1)
+        result, output, _, _ = self.run_case('console', 'auth-disabled')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('CONSOLE_AUTH_MODE=disabled\n', output)
+        self.assertNotIn('CONSOLE_BETTER_AUTH_', output)
+        after_fetch = ('reuse-mfa', 'reuse-auth', 'short', 'noncanonical')
+        for variant in ('web-mode', 'web-key', 'http', 'loopback', 'unknown', 'empty', 'missing-mode',
+                        'missing-key', 'missing-org', 'disabled-key', 'public-key', 'v4',
+                        'enrollment', *after_fetch):
+            with self.subTest(variant=variant):
+                app = 'web' if variant.startswith('web-') else 'console'
+                result, output, calls, _ = self.run_case(app, 'auth-' + variant)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(output, 'previous-env')
+                if variant not in after_fetch: self.assertEqual(calls, [])
+
     def test_invalid_input(self):
         for app in ('web', 'console'):
             for variant in ('public-secret', 'foreign-key', 'foreign-public', 'duplicate', 'missing', 'newline', 'oci-error'):
@@ -194,6 +259,26 @@ print(base64.b64encode(json.loads((root/'values').read_text())[key].encode()).de
             self.assertEqual(result.returncode, 1)
             self.assertEqual(output, 'previous-env')
             self.assertEqual(calls, [])
+
+    def test_invitation_email_requires_explicit_https_console_and_vault(self):
+        result, output, calls, mode = self.run_case('console', 'mail-ready')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(mode, 0o600)
+        self.assertIn('CONSOLE_INVITATION_EMAIL_ENABLED=true\n', output)
+        self.assertIn('CONSOLE_INVITATION_EMAIL_JSON=' + VALUES['mail'] + '\n', output)
+        self.assertEqual(sum('ocid1.vaultsecret.test.mail' in args for args in calls), 1)
+        for app, variant in [('web', 'mail-no-flag'), ('web', 'mail-no-secret'),
+                             ('console', 'mail-http'), ('console', 'mail-invalid'),
+                             ('console', 'mail-no-flag'), ('console', 'mail-disabled'),
+                             ('console', 'mail-no-secret'), ('console', 'mail-public'),
+                             ('console', 'mail-bad-key'), ('console', 'mail-missing-field')]:
+            with self.subTest(app=app, variant=variant):
+                result, output, calls, _ = self.run_case(app, variant)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(output, 'previous-env')
+                self.assertNotIn('fixture-mail-key', result.stderr)
+                if variant not in {'mail-bad-key', 'mail-missing-field'}:
+                    self.assertEqual(calls, [])
 
     def test_ga4_configuration_is_paired_and_console_only(self):
         result, output, calls, mode = self.run_case('console', 'ga4-ready')

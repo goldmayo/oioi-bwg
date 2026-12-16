@@ -1,10 +1,10 @@
 ---
 title: "Architecture Document Index"
 document_id: "00"
-version: "1.75"
+version: "1.79"
 status: "active"
 authority: "index"
-updated_at: "2026-12-13"
+updated_at: "2026-12-17"
 tags:
   - "architecture"
   - "documentation"
@@ -51,19 +51,19 @@ migration / implementation plan
 
 | ID | 문서 | 버전 | 상태 | 책임 |
 |---|---|---:|---|---|
-| 00 | Document Index | 1.74 | active | 문서 상태 / 버전 / 책임 SSOT |
+| 00 | Document Index | 1.79 | active | 문서 상태 / 버전 / 책임 SSOT |
 | 01 | Architecture Constitution | 2.24 | active | 전체 시스템 헌법 |
 | 02 | Frontend Architecture | 1.13 | active | FSD, UI/model/lib, Query, 변경 경계와 Shell 조합 원칙 |
 | 03 | API / Error Architecture | 1.6 | active | HTTP / AppError / ApiError / error mapping |
-| 04 | Auth / Authz Architecture | 1.13 | active | Auth.js, RequestContext, CASL, Console MFA 회수, P08 내부 결과·로컬 operator 연결 인증, P12 역할 위임 |
+| 04 | Auth / Authz Architecture | 1.19 | active | Auth.js, RequestContext, CASL, Console MFA 회수·복구, P08 내부 결과·로컬 operator 연결 인증, P12 역할 위임·인증 전환·기존 관리자 최초 지정 |
 | 05 | Contract / Validation Architecture | 1.7 | active | Zod contract / DTO / boundary validation |
-| 06 | Server / Data Access Architecture | 1.3 | active | Service, Repository, Drizzle, transaction, Console 인증 저장소 |
+| 06 | Server / Data Access Architecture | 1.10 | active | Service, Repository, Drizzle, transaction, Console 인증 저장소·이전·복구·일괄 회수와 호스트 운영자 경계 |
 | 07 | Rendering / Query / Cache Architecture | 1.2 | active | RSC / Query / hydration / cache / retry 전략 |
 | 08 | Form / Client State Architecture | 1.0 | active | form / URL / local client state ownership |
 | 09 | Error UX / Observability Architecture | 1.5 | active | query/mutation error UX / logging / Sentry |
 | 10 | Testing Architecture | 1.32 | active | unit / integration / component / E2E strategy, 테스트 추가·생략 기준, 로컬 영향 범위와 테스트 환경 분리 |
-| 11 | Content / i18n / Assets / Runtime Architecture | 1.14 | active | locale / content / assets / env / runtime |
-| 12 | Deployment / Migration Runbook | 1.36 | active | migration phases / test infra / Docker / OCI / rollback |
+| 11 | Content / i18n / Assets / Runtime Architecture | 1.15 | active | locale / content / assets / env / runtime |
+| 12 | Deployment / Migration Runbook | 1.39 | active | migration phases / test infra / Docker / OCI / rollback / 최초 관리자 이전과 전환 실패 복구 |
 
 ---
 

@@ -330,7 +330,9 @@ export const consoleAdminEvent = pgTable(
   {
     id: authId(),
     organizationId: uuid("organization_id").notNull(),
-    actorId: uuid("actor_id").notNull(),
+    actorId: uuid("actor_id"),
+    operatorUid: integer("operator_uid"),
+    recoveryRequestId: uuid("recovery_request_id"),
     action: text().notNull(),
     targetId: uuid("target_id").notNull(),
     role: text(),
@@ -341,7 +343,19 @@ export const consoleAdminEvent = pgTable(
     index("console_admin_event_org_time").on(t.organizationId, t.createdAt),
     check(
       "console_admin_event_action",
-      sql`${t.action} in ('bootstrap','invite','cancel','accept','createRole','updateRole','deleteRole','assign','revoke')`,
+      sql`${t.action} in ('bootstrap','invite','cancel','accept','createRole','updateRole','deleteRole','assign','revoke','issueRecovery','recover')`,
+    ),
+    uniqueIndex("console_admin_event_recovery")
+      .on(t.recoveryRequestId, t.action)
+      .where(sql`${t.recoveryRequestId} is not null`),
+    check(
+      "console_admin_event_actor",
+      sql`case when ${t.action} = 'issueRecovery' then
+        ${t.actorId} is null and ${t.operatorUid} is not null and ${t.operatorUid} >= 0 and ${t.recoveryRequestId} is not null
+      else
+        ${t.actorId} is not null and ${t.operatorUid} is null and
+        ((${t.action} = 'recover') = (${t.recoveryRequestId} is not null))
+      end`,
     ),
   ],
 );
@@ -1068,6 +1082,10 @@ export const operatorSession = pgTable(
     id: uuid().primaryKey().$defaultFn(v7),
     deviceHash: text("device_hash").notNull().unique("operator_session_device_hash_key"),
     userCodeHash: text("user_code_hash").notNull().unique("operator_session_user_code_hash_key"),
+    organizationId: uuid("organization_id"),
+    consoleSessionId: uuid("console_session_id").references(() => consoleAuthSession.id, {
+      onDelete: "cascade",
+    }),
     accountId: uuid("account_id").references(() => account.id, { onDelete: "cascade" }),
     mfaVersion: integer("mfa_version"),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
@@ -1082,6 +1100,16 @@ export const operatorSession = pgTable(
   },
   (t) => [
     index("operator_session_account_id_idx").on(t.accountId),
+    foreignKey({
+      name: "operator_session_org_fk",
+      columns: [t.organizationId],
+      foreignColumns: [consoleAuthOrganization.id],
+    }).onDelete("cascade"),
+    index("operator_session_console_session_idx").on(t.consoleSessionId),
+    check(
+      "operator_session_console_approval_check",
+      sql`(${t.consoleSessionId} is not null) = (${t.organizationId} is not null and ${t.approvedAt} is not null)`,
+    ),
     index("operator_session_expires_at_idx").on(t.expiresAt),
     check(
       "operator_session_hash_check",

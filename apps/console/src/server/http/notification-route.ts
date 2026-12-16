@@ -15,13 +15,19 @@ import { assertConsoleOrigin } from "./console-origin";
 export async function notificationRoute(
   request: Request,
   route: string,
-  action: (ctx: RequestContext) => Promise<Response>,
+  action: (
+    ctx: RequestContext,
+    proof: Pick<RequestAuthorization, "mfaVersion" | "expiresAt">,
+  ) => Promise<Response>,
 ) {
   let authorization: RequestAuthorization | undefined;
   try {
     authorization = await getRequestAuthorization();
     if (request.method !== "GET") assertConsoleOrigin(request.headers);
-    return await action(authorization.context);
+    return await action(authorization.context, {
+      mfaVersion: authorization.mfaVersion,
+      expiresAt: authorization.expiresAt,
+    });
   } catch (error) {
     return toErrorResponse(error, {
       route,

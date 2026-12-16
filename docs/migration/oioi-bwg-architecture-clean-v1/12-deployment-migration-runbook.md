@@ -1,10 +1,10 @@
 ---
 title: "Deployment / Migration Runbook"
 document_id: "12"
-version: "1.36"
+version: "1.39"
 status: "active"
 authority: "runbook"
-updated_at: "2026-12-12"
+updated_at: "2026-12-17"
 depends_on:
   - "01"
   - "02"
@@ -26,7 +26,7 @@ tags:
   - "nextjs"
 ---
 
-# oioi-bwg Deployment / Migration Runbook v1.36
+# oioi-bwg Deployment / Migration Runbook v1.39
 
 ## 1. 목적
 
@@ -664,6 +664,12 @@ CI 로그로 전달하지 않는다. lifecycle·정수 exit code·고정 진단�
 B2-2 materializer를 사용한 B2-3 host의 pair state/apply/rollback·최초 전환 구현은 §19를 따른다.
 로컬/mock 검증을 실제 host upgrade로 간주하지 않는다. 임시 차단 제거 전 승인된 upgrade의 실제 결과를 확인한다.
 
+v1.37 (#506)에서 [Console 인증 전환](../../../ops/oci/README.md#924-console-인증-전환과-전용-키)은
+첫 중단 배포에서 기존 JWT 키를 교체해 실패 복귀 시 옛 키가 재주입되지 않도록 한다. 중단 성공 후
+모드 생략과 전환 중 서명·MFA 키 변경을 거부한다. Better Auth 유지 중에는 조직과 전용 키도 고정한다.
+모드 변경마다 새 Promotion을 사용하고 적용과 복귀 시 인증 경로를 확인한다. 전환 성공 후 수동 중단은
+새 중단 배포와 전체 세션 회수로 처리한다. 배포 실패 시 직전 pair 복원과 종료 코드 계약은 유지한다.
+
 2026-11-03 배포 시간 계측: host는 materialize·pull을 앱별로, activate·smoke·rollback·total을
 monotonic 밀리초로 기록한다. adapter는 고정 단계 allowlist와 정수 범위·중복을 검사하고 원격 원문을
 노출하지 않는다. 명령 생성 시간과 agent 대기/실행/RPC를 합친 시간도 분리해 Actions summary와
@@ -722,6 +728,27 @@ format check → build로 고정하고, 한 단계가 실패하면 이후 단계
 OCIR에 의존하는 별도 필수 release gate(`promotion`)이며 일반 feature PR에는 적용하지 않는다.
 
 ---
+
+<a name="solo-operations"></a>
+
+### 21.1. 기존 관리자 최초 지정과 전환 실패 복구 (v1.39, 2026-12-17, #505)
+
+[본인 지정 정책](04-auth-authz-architecture.md#solo-bootstrap)에 따라 v1.38의 전용 배포 명령과 키 전달
+설계를 [기존 계정 이전 절차](../../../ops/oci/README.md#101-p12-인증-관리-명령)로 대체한다.
+배포는 §21의 Promotion을 유지한다. 별도의 등록 명령을 배포 도구에 추가하지 않는다.
+
+1. 외부 접근과 작업자를 차단한 후 첫 `disabled` 배포와 JWT 키 교체를 확인한다. MFA 키는 보존하고
+   이전 대상 키와 Better Auth 배포 키가 일치해야 한다. 다른 배포나 계정 변경과 동시에 실행하지 않는다.
+2. [본인 한 명의 배정표](06-server-data-access-architecture.md#solo-registration)로 `admin-transfer`를
+   점검하고 같은 계획과 확인값으로 적용한다. 다른 관리자는 별도의 위임 역할과 이전 계획을 사용한다.
+3. **이전 실패 또는 응답 유실** 시 같은 요청 ID와 계획으로 다시 점검한다. DB 오류는 이전 트랜잭션을
+   롤백한다. 이미 완료된 건은 `skipped`를 확인하고 재생성하지 않는다. 불일치하면 전환을 중단한다.
+4. **커밋 후 전환 실패** 시 외부 차단을 유지한다. 자동 복귀한 배포가 `disabled`인지 확인한다.
+   전환 배포 성공 후 이상이 발견됐다면 새 중단 배포를 한다. 중단 확인 후 `auth-cutover`의 `abort`를
+   점검·적용해 [전체 세션과 연결](06-server-data-access-architecture.md#224-console-전환과-중단)을 회수한다.
+   등록·감사 기록은 삭제하지 않는다. Auth.js를 다시 열거나 폐기한 키와 세션을 복원하지 않는다.
+5. 원인을 해결하고 같은 계획으로 이전 완료를 재확인한다. 전환 점검·회수와 Better Auth 배포를 다시
+   거친 뒤 기존 계정의 비밀번호와 새 OTP로 로그인한다. 슈퍼 권한과 구 세션 거절을 확인하고 접근을 재개한다.
 
 ## 22. Observability
 

@@ -16,13 +16,79 @@ import {
 } from "@/shared/ui/dialog";
 import { UnsavedChangesDialog } from "@/shared/ui/unsaved-changes-dialog";
 
-import { useCarouselEditor } from "../_model/use-carousel-editor";
+import { type CarouselAccess, useCarouselEditor } from "../_model/use-carousel-editor";
 
 import { CarouselSlideEditor } from "./carousel-slide-editor";
 
-export function HomeCarouselEditor() {
-  const editor = useCarouselEditor();
-  const { form, fields, busy, base } = editor;
+function CarouselToolbar({
+  access,
+  editor,
+}: {
+  access: CarouselAccess;
+  editor: ReturnType<typeof useCarouselEditor>;
+}) {
+  const { form, busy, base } = editor;
+  const dirty = form.formState.isDirty;
+  const publishDisabled = busy || dirty || editor.conflict || base.lockVersion === 0;
+  return (
+    <>
+      <header className="mb-6">
+        <h1 className="text-2xl font-semibold tracking-tight">홈 이미지 관리</h1>
+        <p className="text-muted-foreground mt-2 text-sm">
+          {!access.canUpdate
+            ? "저장된 초안과 현재 공개본을 조회할 수 있습니다."
+            : access.canPublish
+              ? "사용자 웹 첫 화면의 이미지를 관리합니다. 초안 저장 후 공개하면 반영됩니다."
+              : "홈 이미지 초안을 편집할 수 있습니다. 공개와 전체 숨김은 슈퍼 관리자에게 요청해 주세요."}
+        </p>
+      </header>
+      <div className="mb-6 flex flex-wrap items-center gap-3 border-b pb-5">
+        <span className="mr-auto text-sm" role="status">
+          현재 공개 {editor.data.publishedSlides.length}개 ·{" "}
+          {dirty
+            ? "저장하지 않은 변경 사항"
+            : base.lockVersion === 0
+              ? "아직 저장한 초안 없음"
+              : "저장된 초안"}
+          {editor.isFetching && <span className="text-muted-foreground ml-2">확인 중…</span>}
+        </span>
+        {access.canUnpublish && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={publishDisabled || editor.data.publishedSlides.length === 0}
+            onClick={() => void editor.changePublication(false)}
+          >
+            전체 숨김
+          </Button>
+        )}
+        {access.canPublish && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={publishDisabled}
+            onClick={() => void editor.changePublication(true)}
+          >
+            저장된 초안 공개
+          </Button>
+        )}
+        {access.canUpdate && (
+          <Button
+            type="submit"
+            form="home-carousel-form"
+            disabled={busy || !dirty || editor.conflict}
+          >
+            {busy ? "처리 중…" : "초안 저장"}
+          </Button>
+        )}
+      </div>
+    </>
+  );
+}
+
+export function HomeCarouselEditor({ access }: { access: CarouselAccess }) {
+  const editor = useCarouselEditor(access);
+  const { form, fields, busy, canUpload } = editor;
   const items = useWatch({ control: form.control, name: "items" });
   const leave = useFormLeaveConfirmation(form.formState.isDirty, busy);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -46,49 +112,9 @@ export function HomeCarouselEditor() {
     fileInput.current?.click();
   };
   const dirty = form.formState.isDirty;
-  const publishDisabled = busy || dirty || editor.conflict || base.lockVersion === 0;
   return (
     <div className="max-w-7xl">
-      <header className="mb-6">
-        <h1 className="text-2xl font-semibold tracking-tight">홈 이미지 관리</h1>
-        <p className="text-muted-foreground mt-2 text-sm">
-          사용자 웹 첫 화면의 이미지를 관리합니다. 초안 저장 후 공개하면 반영됩니다.
-        </p>
-      </header>
-      <div className="mb-6 flex flex-wrap items-center gap-3 border-b pb-5">
-        <span className="mr-auto text-sm" role="status">
-          현재 공개 {editor.data.publishedSlides.length}개 ·{" "}
-          {dirty
-            ? "저장하지 않은 변경 사항"
-            : base.lockVersion === 0
-              ? "아직 저장한 초안 없음"
-              : "저장된 초안"}
-          {editor.isFetching && <span className="text-muted-foreground ml-2">확인 중…</span>}
-        </span>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={publishDisabled || editor.data.publishedSlides.length === 0}
-          onClick={() => void editor.changePublication(false)}
-        >
-          전체 숨김
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={publishDisabled}
-          onClick={() => void editor.changePublication(true)}
-        >
-          저장된 초안 공개
-        </Button>
-        <Button
-          type="submit"
-          form="home-carousel-form"
-          disabled={busy || !dirty || editor.conflict}
-        >
-          {busy ? "처리 중…" : "초안 저장"}
-        </Button>
-      </div>
+      <CarouselToolbar editor={editor} access={access} />
       {editor.error && (
         <p role="alert" className="text-destructive mb-4 text-sm">
           {editor.error}
@@ -115,22 +141,24 @@ export function HomeCarouselEditor() {
           </Button>
         </div>
       )}
-      <input
-        ref={fileInput}
-        type="file"
-        accept="image/avif,image/jpeg,image/png,image/webp"
-        aria-label="홈 이미지 파일"
-        className="sr-only"
-        disabled={busy}
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          event.target.value = "";
-          if (file) void editor.uploadImage(file, replacement.current);
-        }}
-      />
+      {canUpload && (
+        <input
+          ref={fileInput}
+          type="file"
+          accept="image/avif,image/jpeg,image/png,image/webp"
+          aria-label="홈 이미지 파일"
+          className="sr-only"
+          disabled={busy}
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (file) void editor.uploadImage(file, replacement.current);
+          }}
+        />
+      )}
       <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <form id="home-carousel-form" onSubmit={editor.saveDraft} className="min-w-0">
-          <fieldset disabled={busy} className="min-w-0">
+          <fieldset disabled={busy || !access.canUpdate} className="min-w-0">
             <div className="mb-4 flex items-center justify-between gap-3">
               <h2 className="text-lg font-semibold">
                 편집 초안{" "}
@@ -138,22 +166,26 @@ export function HomeCarouselEditor() {
                   {fields.fields.length} / 10
                 </span>
               </h2>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={fields.fields.length >= 10 || busy}
-                onClick={() => chooseImage()}
-              >
-                이미지 추가
-              </Button>
+              {canUpload && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={fields.fields.length >= 10 || busy}
+                  onClick={() => chooseImage()}
+                >
+                  이미지 추가
+                </Button>
+              )}
             </div>
-            <p className="text-muted-foreground mb-4 text-xs leading-relaxed">
-              AVIF, JPEG, PNG, WebP · 개당 5MB 이하. 이미지 전체가 보이도록 표시합니다. 새 이미지는
-              공개에 포함되지 않습니다.
-            </p>
+            {canUpload && (
+              <p className="text-muted-foreground mb-4 text-xs leading-relaxed">
+                AVIF, JPEG, PNG, WebP · 개당 5MB 이하. 이미지 전체가 보이도록 표시합니다. 새
+                이미지는 공개에 포함되지 않습니다.
+              </p>
+            )}
             {fields.fields.length === 0 && (
               <div className="text-muted-foreground rounded-lg border border-dashed px-6 py-14 text-center text-sm">
-                등록된 이미지가 없습니다. 이미지 추가로 시작해 주세요.
+                등록된 이미지가 없습니다.{canUpload && " 이미지 추가로 시작해 주세요."}
               </div>
             )}
             <div className="divide-y border-y">
@@ -167,7 +199,8 @@ export function HomeCarouselEditor() {
                   total={fields.fields.length}
                   move={fields.move}
                   remove={fields.remove}
-                  onReplace={() => chooseImage(index)}
+                  readOnly={!access.canUpdate}
+                  onReplace={canUpload ? () => chooseImage(index) : undefined}
                 />
               ))}
             </div>
@@ -228,11 +261,12 @@ export function HomeCarouselEditor() {
           </div>
           <p className="text-muted-foreground mt-4 text-xs leading-relaxed">
             {preview === "draft"
-              ? "공개에 포함한 이미지의 순서와 내용을 확인합니다. 저장 전 입력도 미리보기에 표시됩니다."
+              ? "공개에 포함한 이미지의 순서와 내용을 확인합니다." +
+                (access.canUpdate ? " 저장 전 입력도 미리보기에 표시됩니다." : "")
               : "사용자 웹에 반영되는 마지막 공개본입니다."}{" "}
             미리보기에서는 링크 이동을 실행하지 않습니다.
           </p>
-          {dirty && (
+          {dirty && access.canPublish && (
             <p className="text-muted-foreground mt-3 text-xs">
               공개하려면 변경 사항을 먼저 초안에 저장해 주세요.
             </p>

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, eq, exists, gt, isNull, sql } from "drizzle-orm";
 import type { DbExecutor, Transaction } from "../db";
 import {
   account,
@@ -26,17 +26,31 @@ export async function lockOrganization(tx: Transaction, id: string, create = fal
   return org;
 }
 
-export async function hasSuper(db: DbExecutor, organizationId: string) {
-  return (
-    (await db.$count(
-      registration,
-      and(eq(registration.organizationId, organizationId), isNull(registration.invitationId)),
-    )) > 0 ||
-    (await db.$count(
-      auth.member,
-      and(eq(auth.member.organizationId, organizationId), eq(auth.member.role, "super_admin")),
-    )) > 0
+// 한 스냅샷에서 최초 등록 증거와 현재 멤버십을 대조한다. 잠금·MFA 분실은 미등록이 아니다.
+export async function bootstrapFacts(db: DbExecutor, organizationId: string) {
+  const { member, organization } = auth;
+  const initial = and(
+    eq(registration.organizationId, organizationId),
+    isNull(registration.invitationId),
   );
+  const membership = eq(member.organizationId, organizationId);
+  const superAdmin = and(membership, eq(member.role, "super_admin"));
+  const [facts] = await db
+    .select({
+      registrations: db.$count(registration, initial),
+      members: db.$count(member, membership),
+      supers: db.$count(member, superAdmin),
+      matched: exists(
+        db
+          .select({ id: member.id })
+          .from(member)
+          .innerJoin(registration, eq(member.userId, registration.accountId))
+          .where(and(initial, superAdmin)),
+      ),
+    })
+    .from(organization)
+    .where(eq(organization.id, organizationId));
+  return facts;
 }
 
 export async function readSuper(tx: Transaction, organizationId: string, id: string) {
@@ -159,6 +173,15 @@ export async function recordAdminEvent(
   await tx.insert(consoleAdminEvent).values(event);
 }
 
+export async function recordRegistration(
+  tx: Transaction,
+  accountId: string,
+  organizationId: string,
+  invitationId: string | null,
+) {
+  await tx.insert(registration).values({ accountId, organizationId, invitationId });
+}
+
 export async function registerAdmin(
   tx: Transaction,
   grant: Grant,
@@ -173,7 +196,7 @@ export async function registerAdmin(
 ) {
   const { organizationId, invitationId, email, role } = grant;
   const now = new Date().toISOString();
-  await tx.insert(registration).values({ accountId, organizationId, invitationId });
+  await recordRegistration(tx, accountId, organizationId, invitationId);
   await tx.insert(account).values({ id: accountId, role: "ADMIN", status: "ACTIVE" });
   await tx.insert(passwordCredential).values({
     accountId,

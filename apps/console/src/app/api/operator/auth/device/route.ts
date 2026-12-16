@@ -8,6 +8,7 @@ import {
   assertOperatorCliRequest,
   operatorClientIp,
   operatorNoStore,
+  operatorOrganizationId,
   takeOperatorQuota,
 } from "@/server/operator/boundary";
 
@@ -17,7 +18,12 @@ export async function POST(request: Request) {
     assertOperatorCliRequest(request);
     takeOperatorQuota("create", operatorClientIp(request));
     z.strictObject({}).parse(await readBoundedJsonBody(request, 1024));
-    return operatorNoStore(jsonResponse(operatorDeviceGrantSchema, await createOperatorGrant()));
+    return operatorNoStore(
+      jsonResponse(
+        operatorDeviceGrantSchema,
+        await createOperatorGrant(new Date(), operatorOrganizationId()),
+      ),
+    );
   } catch (error) {
     return operatorNoStore(
       toErrorResponse(error, {

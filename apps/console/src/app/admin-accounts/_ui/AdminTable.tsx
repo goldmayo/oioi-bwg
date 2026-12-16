@@ -23,7 +23,7 @@ const expiry = new Intl.DateTimeFormat("ko-KR", {
   minute: "2-digit",
   hourCycle: "h23",
 });
-const permission = { read: "조회", update: "초안 저장", upload: "이미지 업로드" };
+const permission = { read: "홈 캐러셀 조회", update: "초안 저장", upload: "이미지 업로드" };
 type Entry = { id: string; name: string; detail: string; expiresAt?: string; actions: ReactNode };
 const column = createAppColumnHelper<Entry>();
 type Section = "members" | "roles" | "invitations";
@@ -37,7 +37,10 @@ function entries(section: Section, data: AdminOverview): Entry[] {
       return {
         id: role.id,
         name: role.role,
-        detail: role.actions.map((action) => permission[action]).join(" · "),
+        detail: [
+          ...role.actions.map((action) => permission[action]),
+          ...(role.operator ? ["파형 조회·등록"] : []),
+        ].join(" · "),
         actions: (
           <>
             <AdminDialog data={data} task={{ action: "updateRole", role }}>
@@ -146,7 +149,7 @@ export function AdminTable({
         column.accessor("detail", {
           header:
             section === "roles"
-              ? "홈 캐러셀 권한"
+              ? "허용한 작업"
               : section === "members"
                 ? "역할"
                 : "역할 · 만료 시간",

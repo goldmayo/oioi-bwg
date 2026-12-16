@@ -13,6 +13,7 @@ import {
 import { getDatabase, type Transaction } from "../db";
 import { createConsoleSessionReader } from "../auth/console-session-reader";
 import { deleteConsoleSession } from "../repositories/console-role-repository";
+import { disablePushInstallation } from "../repositories/push-installation-repository";
 import { AppError } from "../errors/app-error";
 import {
   lockConsoleAuthenticationFacts,
@@ -39,9 +40,36 @@ function loginFailure(error: unknown): never {
   throw new Error("CONSOLE_LOGIN_FAILED");
 }
 
-export async function logoutConsoleAdmin(config: ConsoleLoginConfig, cookie: string | null) {
-  const identity = await createConsoleSessionReader(config)(cookie).catch(loginFailure);
-  if (identity) await deleteConsoleSession(getDatabase(), identity).catch(loginFailure);
+type BrowserSession = { cookie: string | null; installationId?: string };
+
+async function previousSession(config: ConsoleLoginConfig, browser?: BrowserSession) {
+  if (!browser?.cookie) return null;
+  const identity = await createConsoleSessionReader(config)(browser.cookie);
+  if (!identity) return null;
+  return async (tx: Transaction) => {
+    await deleteConsoleSession(tx, identity);
+    if (browser.installationId)
+      await disablePushInstallation(tx, identity.userId, browser.installationId);
+  };
+}
+
+export async function logoutConsoleAdmin(
+  config: ConsoleLoginConfig,
+  cookie: string | null,
+  installationId?: string,
+  pending?: string,
+) {
+  const release = await previousSession(config, { cookie, installationId }).catch(loginFailure);
+  if (!release && !pending) return;
+  await getDatabase()
+    .transaction(async (tx) => {
+      if (pending) {
+        const proof = await findLoginProof(tx, identifier(pending));
+        if (proof) await consumeLoginProof(tx, proof);
+      }
+      await release?.(tx);
+    })
+    .catch(loginFailure);
 }
 
 function identifier(challenge: string) {
@@ -89,11 +117,21 @@ async function issueChallenge(config: ConsoleLoginConfig, email: string, passwor
   });
 }
 
-export function completeConsoleLogin(config: ConsoleLoginConfig, challenge: string, code: string) {
-  return verifyChallenge(config, challenge, code).catch(loginFailure);
+export function completeConsoleLogin(
+  config: ConsoleLoginConfig,
+  challenge: string,
+  code: string,
+  browser?: BrowserSession,
+) {
+  return verifyChallenge(config, challenge, code, browser).catch(loginFailure);
 }
 
-async function verifyChallenge(config: ConsoleLoginConfig, challenge: string, code: string) {
+async function verifyChallenge(
+  config: ConsoleLoginConfig,
+  challenge: string,
+  code: string,
+  browser?: BrowserSession,
+) {
   if (!/^[A-Za-z0-9.%_~-]{1,512}$/.test(challenge)) deny();
   const db = getDatabase();
   const proof = await findLoginProof(db, identifier(challenge));
@@ -108,6 +146,7 @@ async function verifyChallenge(config: ConsoleLoginConfig, challenge: string, co
   const { encryptedSecret, enabledAt } = facts;
   const secret = decryptAdminMfaSecret(facts.id, encryptedSecret, config.mfaKey);
   const step = verifyAdminMfaTotp(secret, code, Math.floor(Date.now() / 1000));
+  const release = await previousSession(config, browser);
   const session = await db.transaction(async (tx) => {
     await recheck(tx, facts);
     const login = await verifyConsoleTotp(tx, config, challenge, code);
@@ -131,6 +170,7 @@ async function verifyChallenge(config: ConsoleLoginConfig, challenge: string, co
         .length !== 1
     )
       deny();
+    await release?.(tx);
     return login.session;
   });
   // 인증 실패 자체는 트랜잭션 밖에서 전달해야 실패 횟수가 유지된다.

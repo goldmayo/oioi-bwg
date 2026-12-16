@@ -2,9 +2,11 @@ import { redirect } from "next/navigation";
 
 import { LazyLoginForm } from "@/features/auth";
 
+import { rethrowAdminPageError } from "@/server/auth/admin-page-context";
 import { getRequestContext } from "@/server/auth/request-context";
 
 import {
+  getConsoleAuthMode,
   isConsoleMfaEnrollmentEnabled,
   isConsoleOperatorEnabled,
 } from "@/shared/config/console-runtime";
@@ -18,8 +20,20 @@ export default async function AdminLoginPage({
   searchParams: Promise<{ code?: string | string[]; next?: string | string[] }>;
 }) {
   const { code, next } = await searchParams;
+  const { mode } = getConsoleAuthMode();
+  if (mode === "disabled") {
+    return (
+      <main className="bg-background text-foreground flex min-h-screen items-center justify-center p-4">
+        <p role="status">관리자 로그인 점검 중입니다. 잠시 후 다시 시도해 주세요.</p>
+      </main>
+    );
+  }
   const destination = next === "operator" && isConsoleOperatorEnabled() ? "operator" : "admin";
-  const context = await getRequestContext();
+  const context = await getRequestContext().catch(rethrowAdminPageError);
+  if (mode === "better-auth") {
+    if (context.user) redirect(destination === "operator" ? "/operator-connect" : "/");
+    redirect(destination === "operator" ? "/admin-access?next=operator" : "/admin-access");
+  }
   if (context.user) redirect(destination === "operator" ? "/operator-connect" : "/admin");
 
   return (

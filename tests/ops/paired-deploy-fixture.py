@@ -12,6 +12,8 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 SECRET = 'fixture-console-private-secret-32-characters'
+ROTATED = 'fixture-rotated-auth-secret-32-characters'
+BETTER_AUTH = base64.b64encode(bytes(range(32))).decode()
 
 
 def digest(c): return 'sha256:' + c * 64
@@ -64,11 +66,21 @@ import base64,os,sys
 if os.environ.get('MOCK_VAULT_FAIL'): print(''' + repr(SECRET) + ''', file=sys.stderr); sys.exit(1)
 key=sys.argv[sys.argv.index('--secret-id')+1].rsplit('.',1)[-1]
 values=dict(db='fixture-password',web=os.environ.get('MOCK_WEB_AUTH','fixture-web-secret'),auth=''' + repr(SECRET) + ''',mfa='AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',r2id='fixture-r2-id',r2secret='fixture-r2-secret',runner='a'*64)
+values['better'] = ''' + repr(BETTER_AUTH) + '''
+values['rotated'] = ''' + repr(ROTATED) + '''
 print(base64.b64encode(values[key].encode()).decode())
 ''')
         (self.bin / 'curl').write_text('''#!/usr/bin/python3
 import os,sys
 if os.environ.get('MOCK_SMOKE_FAIL') and ':3001/' in sys.argv[-1]: print(''' + repr(SECRET) + ''', file=sys.stderr); sys.exit(1)
+if '--write-out' in sys.argv:
+    from pathlib import Path
+    env=(Path(os.environ['OIOI_RUNTIME_ROOT'])/'console.env').read_text()
+    disabled='CONSOLE_AUTH_MODE=disabled' in env
+    if disabled and os.environ.get('MOCK_DISABLED_OPEN'): print(200)
+    elif disabled: print(503)
+    elif sys.argv[-1].endswith('/api/auth/session'): print(404)
+    else: print(200)
 ''')
         (self.bin / 'docker').write_text('''#!/usr/bin/python3
 import hashlib,json,os,pathlib,sys
@@ -127,6 +139,8 @@ elif args[0]=='compose':
                                     'M9_DEPLOY_TEST_MODE': '1', 'OIOI_RUNTIME_ROOT': str(self.runtime),
                                     'OIOI_CONFIG_ROOT': str(self.config), 'OIOI_COMPOSE_FILE': str(self.file), **extra})
         self.assertNotIn(SECRET, result.stdout + result.stderr)
+        self.assertNotIn(ROTATED, result.stdout + result.stderr)
+        self.assertNotIn(BETTER_AUTH, result.stdout + result.stderr)
         self.assertNotIn('fixture-password', result.stdout + result.stderr)
         return result
 
@@ -149,6 +163,85 @@ elif args[0]=='compose':
         if enabled:
             public.write_text(public.read_text()+'CONSOLE_WAVEFORM_RUNNER_ENABLED=true\n')
             mapping.write_text(mapping.read_text()+'CONSOLE_WAVEFORM_RUNNER_TOKEN=ocid1.vaultsecret.test.runner\n')
+
+    def test_auth_cutover_preserves_web_and_rolls_back_to_disabled(self):
+        public = self.config/'console-runtime-public.env'
+        mapping = self.config/'console-runtime-secrets.env'
+        config = public.read_text().replace('http://127.0.0.1:3001', 'https://console.example')
+        public.write_text(config + 'CONSOLE_AUTH_MODE=disabled\n')
+        value = self.next('console')
+        before = self.running()
+        stopped = (self.runtime/'console.env').read_bytes()
+        public.write_text(config + 'CONSOLE_AUTH_MODE=better-auth\n'
+                          'CONSOLE_BETTER_AUTH_ORGANIZATION_ID=019a0170-0000-7000-8000-000000000001\n')
+        mapping.write_text(mapping.read_text() + 'CONSOLE_BETTER_AUTH_SECRET=ocid1.vaultsecret.test.better\n')
+        self.assertEqual(self.execute(value, MOCK_WEB_AUTH=BETTER_AUTH).returncode, 1)
+        self.assertEqual(before, self.running())
+        result = self.execute(value, MOCK_FAIL_APP='console', MOCK_FAIL_DIGEST=digest('2'))
+        self.assertEqual(result.returncode, 20, result.stderr)
+        self.assertEqual((self.runtime/'console.env').read_bytes(), stopped)
+        self.assertEqual(self.execute(value).returncode, 0)
+        self.assertEqual(before['web'], self.running()['web'])
+        self.assertNotIn(BETTER_AUTH, (self.runtime/'web.env').read_text())
+        self.assertIn('CONSOLE_BETTER_AUTH_SECRET=' + BETTER_AUTH + '\n',
+                      (self.runtime/'console.env').read_text())
+
+    def test_auth_cutover_then_manual_stop_uses_new_baselines_and_never_restores_old_jwt(self):
+        public = self.config/'console-runtime-public.env'
+        mapping = self.config/'console-runtime-secrets.env'
+        config = public.read_text().replace('http://127.0.0.1:3001', 'https://console.example')
+        original = mapping.read_text()
+        rotated = original.replace('vaultsecret.test.auth', 'vaultsecret.test.rotated')
+        closed = config + 'CONSOLE_AUTH_MODE=disabled\n'
+        opened = config + ('CONSOLE_AUTH_MODE=better-auth\n'
+                           'CONSOLE_BETTER_AUTH_ORGANIZATION_ID=019a0170-0000-7000-8000-000000000001\n')
+        target = 'CONSOLE_BETTER_AUTH_SECRET=ocid1.vaultsecret.test.better\n'
+        active = self.runtime/'console.env'
+        current = self.state/'current-pair'/'candidate.json'
+
+        def promote(previous, source):
+            value = candidate(source, baseline=dict(releaseId=identity(previous), artifactId=99,
+                                                    runId=31, runAttempt=1))
+            value['images'] = {app: dict(image, origin='reused') for app, image in previous['images'].items()}
+            return value
+
+        maintenance = self.next('console')
+        web = self.running()['web']
+        public.write_text(opened)
+        mapping.write_text(rotated + target)
+        self.assertEqual(self.execute(maintenance).returncode, 1)  # no disabled baseline
+        public.write_text(closed)
+        mapping.write_text(original)
+        self.assertEqual(self.execute(maintenance).returncode, 1)  # previous signing key
+        self.assertEqual(json.loads(current.read_text()), self.first)
+        mapping.write_text(rotated)
+        self.assertEqual(self.execute(maintenance).returncode, 0)
+        stopped = active.read_bytes()
+        self.assertIn(ROTATED.encode(), stopped)
+        self.assertNotIn(SECRET.encode(), stopped)
+
+        switch = promote(maintenance, '3')
+        public.write_text(config)
+        self.assertEqual(self.execute(switch).returncode, 1)  # omission cannot reopen Auth.js
+        public.write_text(opened)
+        mapping.write_text(original + target)
+        self.assertEqual(self.execute(switch).returncode, 1)
+        mapping.write_text(rotated + target)
+        self.assertEqual(self.execute(switch).returncode, 0)
+        self.assertEqual(self.execute(switch).returncode, 1)  # stale baseline
+        self.assertEqual(json.loads(current.read_text()), switch)
+        public.write_text(closed)
+        mapping.write_text(rotated)
+        abort = promote(switch, '4')
+        # A failed stop can roll back to Better Auth. Access must stay closed outside the host.
+        self.assertEqual(self.execute(abort, MOCK_DISABLED_OPEN='1').returncode, 20)
+        self.assertEqual(json.loads(current.read_text()), switch)
+        self.assertIn('CONSOLE_AUTH_MODE=better-auth\n', active.read_text())
+        self.assertEqual(self.execute(abort).returncode, 0)
+        self.assertEqual(json.loads(current.read_text()), abort)
+        self.assertEqual(active.read_bytes(), stopped)
+        self.assertEqual(web, self.running()['web'])
+        self.assertFalse((self.state/'pending-pair').exists())
 
     def test_waveform_enable_preserves_web(self):
         value = self.next('console'); before = self.running()

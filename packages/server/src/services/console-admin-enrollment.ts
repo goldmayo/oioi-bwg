@@ -71,6 +71,18 @@ export async function deliverGrant(config: AdminConfig, id: string, deliver: Del
   }
 }
 
+function classifyBootstrap(facts: Awaited<ReturnType<typeof repo.bootstrapFacts>>) {
+  if (!facts) return "new";
+  if (facts.registrations === 0 && facts.members === 0) return "pending";
+  if (facts.registrations === 1 && facts.supers === 1 && facts.matched) return "registered";
+  return "inconsistent";
+}
+
+export async function consoleBootstrapStatus(organizationId: string) {
+  const facts = await repo.bootstrapFacts(getDatabase(), entityIdSchema.parse(organizationId));
+  return classifyBootstrap(facts);
+}
+
 async function checkOperator(tx: Transaction, grant: repo.Grant) {
   const { account, mfa } = await lockConsoleAuthenticationFacts(tx, grant.actorId);
   if (
@@ -79,7 +91,7 @@ async function checkOperator(tx: Transaction, grant: repo.Grant) {
     !mfa?.enabledAt ||
     mfa.version !== grant.version ||
     !(await findConsoleAuthorizationFacts(tx, grant.actorId)) ||
-    (await repo.hasSuper(tx, grant.organizationId))
+    classifyBootstrap(await repo.bootstrapFacts(tx, grant.organizationId)) !== "pending"
   )
     deny();
 }
@@ -119,7 +131,7 @@ export async function issueFirstSuper(
   return deliverGrant(config, id, deliver).catch(adminFailure);
 }
 
-async function readGrant(config: AdminConfig, token: string) {
+async function readGrant(config: AdminConfig, token: string, purpose?: "bootstrap") {
   validateAdminConfig(config);
   const [id, mac, ...extra] = token.split(".");
   if (!id || !mac || extra.length || !entityIdSchema.safeParse(id).success) deny();
@@ -138,14 +150,21 @@ async function readGrant(config: AdminConfig, token: string) {
     .parse(JSON.parse(proof.value));
   if (
     grant.organizationId !== config.organizationId ||
+    (purpose === "bootstrap" &&
+      (grant.invitationId !== null ||
+        proof.identifier !== "admin-bootstrap-" + config.organizationId)) ||
     (grant.role === "super_admin") !== (grant.invitationId === null)
   )
     deny();
   return { proof, grant };
 }
 
-export async function beginAdminEnrollment(config: AdminConfig, token: string) {
-  await readGrant(config, token).catch(adminFailure);
+export async function beginAdminEnrollment(
+  config: AdminConfig,
+  token: string,
+  purpose?: "bootstrap",
+) {
+  await readGrant(config, token, purpose).catch(adminFailure);
   const secret = generateAdminMfaSecret();
   return { secret, signature: signature(config, [token, secret]) };
 }
@@ -154,8 +173,9 @@ export async function completeAdminEnrollment(
   config: AdminConfig,
   token: string,
   input: { secret: string; signature: string; password: string; otp: string },
+  purpose?: "bootstrap",
 ) {
-  const { proof, grant } = await readGrant(config, token).catch(adminFailure);
+  const { proof, grant } = await readGrant(config, token, purpose).catch(adminFailure);
   if (!matches(input.signature, signature(config, [token, input.secret]))) deny();
   const password = completeSignupSchema.shape.password.safeParse(input.password);
   if (!password.success) deny();
