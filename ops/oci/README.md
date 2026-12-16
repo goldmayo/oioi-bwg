@@ -558,11 +558,11 @@ root 보호 경로에 백업한다. GA4를 지원하는 materializer와 두 입�
 `CONSOLE_MFA_ENCRYPTION_KEY`는 모든 모드에서 필요하다. 아래 두 신규 모드는
 `CONSOLE_MFA_ENROLLMENT_ENABLED=false`를 사용한다.
 
-| `console-runtime-public.env`의 `CONSOLE_AUTH_MODE` | 조직과 Vault 설정 | 동작 |
-| --- | --- | --- |
-| 미설정 | 두 신규 항목 모두 생략 | 기존 배포의 Auth.js 경로 유지 |
-| `disabled` | 두 신규 항목 모두 생략 | 인증 중단. `/admin-login`은 중단 안내를 표시한다. |
-| `better-auth` | 공개 설정의 `CONSOLE_BETTER_AUTH_ORGANIZATION_ID`와 비밀 매핑의 `CONSOLE_BETTER_AUTH_SECRET` 필수 | Better Auth만 허용. `/admin-login`은 `/admin-access`로 이동한다. |
+| `console-runtime-public.env`의 `CONSOLE_AUTH_MODE` | 조직과 Vault 설정                                                                                 | 동작                                                             |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| 미설정                                             | 두 신규 항목 모두 생략                                                                            | 기존 배포의 Auth.js 경로 유지                                    |
+| `disabled`                                         | 두 신규 항목 모두 생략                                                                            | 인증 중단. `/admin-login`은 중단 안내를 표시한다.                |
+| `better-auth`                                      | 공개 설정의 `CONSOLE_BETTER_AUTH_ORGANIZATION_ID`와 비밀 매핑의 `CONSOLE_BETTER_AUTH_SECRET` 필수 | Better Auth만 허용. `/admin-login`은 `/admin-access`로 이동한다. |
 
 각 모드 변경은 [정상 Promotion](../../docs/migration/oioi-bwg-architecture-clean-v1/12-deployment-migration-runbook.md#21-cicd)으로 진행한다.
 성공한 후보의 재실행은 현재 baseline과 맞지 않는다. 다음 단계는 직전 수용 근거와 다음 승인 조건을
@@ -589,20 +589,20 @@ root 보호 경로에 백업한다. GA4를 지원하는 materializer와 두 입�
    호스트에서 구 세션 경로와 신규 로그인 화면을 검사한다. 전환 시 각각 404·200이어야 한다.
    외부 차단을 유지하고 승인한 제한 경로에서 아래 항목을 확인한 후에만 접근과 작업자를 재개한다.
 
-| 대상 | 공개 재개 조건 |
-| --- | --- |
-| Web·Console | 두 앱의 실행 digest·설정과 receipt 일치, pending 없음. Web 공개 화면·세션 동작 유지, Console 전용 설정 유출 없음 |
-| 인증·권한 | `/admin-login`에서 `/admin-access` 이동, 기존 JWT·구세션 거절, 슈퍼 MFA 성공, 위임한 업무만 허용, 금지된 변경의 API 거절과 감사 확인 |
-| Rust Operator | 이전 토큰·대기 승인 거절, 브라우저 MFA로 재승인, `auth status`·허용 곡 조회 성공, 미위임 계정 거절. 실데이터 변경은 별도 승인 |
+| 대상          | 공개 재개 조건                                                                                                                       |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Web·Console   | 두 앱의 실행 digest·설정과 receipt 일치, pending 없음. Web 공개 화면·세션 동작 유지, Console 전용 설정 유출 없음                     |
+| 인증·권한     | `/admin-login`에서 `/admin-access` 이동, 기존 JWT·구세션 거절, 슈퍼 MFA 성공, 위임한 업무만 허용, 금지된 변경의 API 거절과 감사 확인 |
+| Rust Operator | 이전 토큰·대기 승인 거절, 브라우저 MFA로 재승인, `auth status`·허용 곡 조회 성공, 미위임 계정 거절. 실데이터 변경은 별도 승인        |
 
 #### 중단과 복귀 판정 (#506)
 
-| 상황 | 외부 접근을 닫은 채 수행할 작업 |
-| --- | --- |
-| 최초 중단 실패 | 기존 Auth.js가 계속 실행될 수 있다. 이전과 회수를 시작하지 않고 직전 pair와 실패 원인을 대조한다. |
-| 전환 후보 실패 | 변경 전 거절 또는 exit 20이면 직전 성공 `disabled` pair의 두 503·서명 키 버전·receipt를 대조한다. 후보가 기동했다면 아래 중단 회수를 수행한다. |
-| 성공 후 수동 중단 | 계정 불일치·권한 오류·슈퍼 접근 상실 시 먼저 외부 차단과 작업 중지를 확인한다. 새 Promotion으로 `disabled`를 명시하고 조직 ID와 전용 키 매핑을 함께 뺀다. 이 배포의 exit 20은 `better-auth` 복귀일 수 있다. 실제 중단 확인 전에는 회수 완료로 처리하지 않는다. |
-| exit 21·pending·receipt 누락 | §9.3에 따라 증거를 대조하고 복구 대상을 확정한다. 일괄 재시도·스냅샷 임의 복사·모드 삭제를 금지한다. |
+| 상황                         | 외부 접근을 닫은 채 수행할 작업                                                                                                                                                                                                                                |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 최초 중단 실패               | 기존 Auth.js가 계속 실행될 수 있다. 이전과 회수를 시작하지 않고 직전 pair와 실패 원인을 대조한다.                                                                                                                                                              |
+| 전환 후보 실패               | 변경 전 거절 또는 exit 20이면 직전 성공 `disabled` pair의 두 503·서명 키 버전·receipt를 대조한다. 후보가 기동했다면 아래 중단 회수를 수행한다.                                                                                                                 |
+| 성공 후 수동 중단            | 계정 불일치·권한 오류·슈퍼 접근 상실 시 먼저 외부 차단과 작업 중지를 확인한다. 새 Promotion으로 `disabled`를 명시하고 조직 ID와 전용 키 매핑을 함께 뺀다. 이 배포의 exit 20은 `better-auth` 복귀일 수 있다. 실제 중단 확인 전에는 회수 완료로 처리하지 않는다. |
+| exit 21·pending·receipt 누락 | §9.3에 따라 증거를 대조하고 복구 대상을 확정한다. 일괄 재시도·스냅샷 임의 복사·모드 삭제를 금지한다.                                                                                                                                                           |
 
 중단 회수는 실제 `disabled`와 차단을 확인한 뒤 현재 배포에 맞춰 운영자 설정을 다시 승인한다.
 §10.1의 `auth-cutover`를 `abort`로 새로 점검하고 같은 조건의 확인값으로 적용한 다음 네 가지 회수 건수가
@@ -620,11 +620,11 @@ Web 메일 비밀을 Console에 복사하지 않는다. 설정 검증 중에는 
 계정·주소·설정값·해시·DB 출력은 보호된 환경에서만 대조한다. 이슈에는 승인 참조, 소스 커밋,
 검사 시각, 건수와 판정만 남긴다.
 
-| 담당 | 사전에 모아 둘 항목 |
-| --- | --- |
-| 서비스 책임자 | 점검 시간대와 중단 결정자, 운영자와 최초 슈퍼관리자, 기존 관리자별 유지·제외·위임 역할, Rust Operator 사용자, 실수신 담당자 |
-| 운영 담당자 | 서로 다른 개인 SSH 계정과 녹화 없는 터미널, 독립적인 본인 확인 수단, 백업·복원 담당자, Vault와 메일 발신 권한, 중단 후보와 복구 연락망 |
-| 승인자 | 운영 조회·백업, DB 적용과 권한 보정, 호스트 설치, 키 공급·교체, 계정 이전·세션 회수, 단계별 Promotion, 실발송의 대상과 승인 범위를 각각 구분한다. |
+| 담당          | 사전에 모아 둘 항목                                                                                                                               |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 서비스 책임자 | 점검 시간대와 중단 결정자, 운영자와 최초 슈퍼관리자, 기존 관리자별 유지·제외·위임 역할, Rust Operator 사용자, 실수신 담당자                       |
+| 운영 담당자   | 서로 다른 개인 SSH 계정과 녹화 없는 터미널, 독립적인 본인 확인 수단, 백업·복원 담당자, Vault와 메일 발신 권한, 중단 후보와 복구 연락망            |
+| 승인자        | 운영 조회·백업, DB 적용과 권한 보정, 호스트 설치, 키 공급·교체, 계정 이전·세션 회수, 단계별 Promotion, 실발송의 대상과 승인 범위를 각각 구분한다. |
 
 승인된 소스에서 §10의 `pnpm build:console-operator`를 한 번 실행한다. 로컬
 `.local/console-operator/provenance.json`의 `migrations`와 `hostHashes`는 비교할 원본이다.
@@ -816,15 +816,15 @@ MFA reset은 암호문을 폐기하므로 새 등록이 필요하다. 이전 JWT
    읽는다. 등록 상태 조회와 전체 회수에는 키 파일이 필요 없다. 종료 후 임시 키 파일과 승인 설정을 회수하고
    전환 시 동일한 대상 키를 Vault에서 공급한다.
 
-| action.command | 점검과 적용 |
-| --- | --- |
-| `bootstrap-status` | `apply: false`. 승인한 조직의 최초 등록 기록과 현재 멤버십을 대조한다. |
-| `first-super` | `apply: true`. 비공개 터미널에서 신규 주소를 두 번 입력하고 기존 관리자의 이메일·비밀번호·TOTP를 확인한다. |
-| `accept-first`, `accept-recovery` | `apply: true`, 본인 전용 `recipientUid`, 해당 링크 토큰의 첫 점 앞 UUIDv7인 `grantId`만 승인한다. 링크 전체나 서명을 요청에 넣지 않는다. |
-| `prepare-role` | `apply: true`, `recipientUid`, `role`, `permission`으로 위임 역할 하나를 만든다. 예를 들어 `editor`에 `{"HomeCarousel":["read","update"]}`를 부여한다. |
-| `admin-recovery` | 사전 본인 확인과 증빙 확보 후 `apply: true`, `identityVerified: true`, `accountId`, `expectedVersion`, 증빙 UUIDv7 `requestId`를 준다. 대상 UUID를 터미널에서 재확인한다. |
-| `admin-transfer` | [배정표](../../docs/migration/implementation/LOCAL-DEVELOPMENT-ENVIRONMENT.md#console-관리자-계정-이전-점검과-실행)를 `plan`으로 넣고 `apply: false`로 점검한다. [최초 본인 지정](../../docs/migration/oioi-bwg-architecture-clean-v1/06-server-data-access-architecture.md#solo-registration)은 한 명만 별도로 점검한다. 명단 대조 후 같은 계획에 `apply: true`, 점검 결과의 `confirm`을 넣고 운영자 인증을 진행한다. |
-| `auth-cutover` | `mode`는 `cutover` 또는 `abort`다. `apply: false`로 점검하고 전체 조직 회수 범위와 건수를 대조한다. 적용 요청에는 `apply: true`, `allConsole: true`, 같은 모드에서 받은 `confirm`이 모두 필요하다. |
+| action.command                    | 점검과 적용                                                                                                                                                                                                                                                                                                                                                                                                            |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bootstrap-status`                | `apply: false`. 승인한 조직의 최초 등록 기록과 현재 멤버십을 대조한다.                                                                                                                                                                                                                                                                                                                                                 |
+| `first-super`                     | `apply: true`. 비공개 터미널에서 신규 주소를 두 번 입력하고 기존 관리자의 이메일·비밀번호·TOTP를 확인한다.                                                                                                                                                                                                                                                                                                             |
+| `accept-first`, `accept-recovery` | `apply: true`, 본인 전용 `recipientUid`, 해당 링크 토큰의 첫 점 앞 UUIDv7인 `grantId`만 승인한다. 링크 전체나 서명을 요청에 넣지 않는다.                                                                                                                                                                                                                                                                               |
+| `prepare-role`                    | `apply: true`, `recipientUid`, `role`, `permission`으로 위임 역할 하나를 만든다. 예를 들어 `editor`에 `{"HomeCarousel":["read","update"]}`를 부여한다.                                                                                                                                                                                                                                                                 |
+| `admin-recovery`                  | 사전 본인 확인과 증빙 확보 후 `apply: true`, `identityVerified: true`, `accountId`, `expectedVersion`, 증빙 UUIDv7 `requestId`를 준다. 대상 UUID를 터미널에서 재확인한다.                                                                                                                                                                                                                                              |
+| `admin-transfer`                  | [배정표](../../docs/migration/implementation/LOCAL-DEVELOPMENT-ENVIRONMENT.md#console-관리자-계정-이전-점검과-실행)를 `plan`으로 넣고 `apply: false`로 점검한다. [최초 본인 지정](../../docs/migration/oioi-bwg-architecture-clean-v1/06-server-data-access-architecture.md#solo-registration)은 한 명만 별도로 점검한다. 명단 대조 후 같은 계획에 `apply: true`, 점검 결과의 `confirm`을 넣고 운영자 인증을 진행한다. |
+| `auth-cutover`                    | `mode`는 `cutover` 또는 `abort`다. `apply: false`로 점검하고 전체 조직 회수 범위와 건수를 대조한다. 적용 요청에는 `apply: true`, `allConsole: true`, 같은 모드에서 받은 `confirm`이 모두 필요하다.                                                                                                                                                                                                                     |
 
 점검은 §10의 고정 호출에서 `--apply`를 `--check`로 바꾼다. 실제 변경에는 요청의 적용 표시와
 launcher의 `--apply`가 모두 필요하다. 점검은 반복 가능하며 적용 요청은 한 번만 접수한다.
@@ -860,6 +860,7 @@ launcher의 `--apply`가 모두 필요하다. 점검은 반복 가능하며 적�
    새 인증기에 표시된 등록 키를 넣고 6자리 코드를 제출한다. 연결 대기부터 완료까지 5분 이내이며
    발급 시각 기준 최초 24시간·복구 10분의 만료도 적용한다. 복구 키를 한 번 조회하면 다시 볼 수 없다.
    중단·만료·결과 불명 시 감사와 상태부터 대조하고 필요한 경우 새 승인으로 재발급한다.
+
 5. `registered`를 다시 확인한다. 최초 등록 후 위임 역할이 필요하면 `prepare-role`을 별도 승인해
    같은 방식으로 연결한다. 슈퍼관리자가 권한을 읽고 역할 이름을 다시 입력한 뒤 이메일·비밀번호와
    다음 TOTP로 인증한다. 반환된 `roleId`와 역할 이름을 배정표에 함께 기록해 `admin-transfer`를
