@@ -15,22 +15,27 @@ import { OperatorError } from "./console-mfa-operator-policy";
 import { operatorFailure } from "./console-operator-runtime";
 
 const version = z.int().positive().max(2147483647);
-export const transferPlanSchema = z.strictObject({
-  operatorId: entityIdSchema,
-  operatorVersion: version,
-  requestId: entityIdSchema,
-  assignments: z
-    .array(
-      z.strictObject({
-        accountId: entityIdSchema,
-        organizationId: entityIdSchema,
-        roleId: entityIdSchema,
-        role: z.string().min(1),
-        mfaVersion: version,
-      }),
-    )
-    .nonempty(),
-});
+export const transferPlanSchema = z
+  .strictObject({
+    operatorId: entityIdSchema,
+    operatorVersion: version,
+    requestId: entityIdSchema,
+    assignments: z
+      .array(
+        z.strictObject({
+          accountId: entityIdSchema,
+          organizationId: entityIdSchema,
+          roleId: entityIdSchema.nullable(),
+          role: z.string().min(1),
+          mfaVersion: version,
+        }),
+      )
+      .nonempty(),
+  })
+  .refine(
+    ({ assignments }) =>
+      assignments.length === 1 || assignments.every(({ roleId }) => roleId !== null),
+  );
 
 type TransferPlan = z.infer<typeof transferPlanSchema>;
 type TransferKeys = { sourceKey: Buffer; targetKey: string };
@@ -82,10 +87,12 @@ export async function executeTransfer(
     .digest("hex");
   if (confirm !== undefined && digest !== confirm) throw new OperatorError("CONFIRMATION_MISMATCH");
 
-  const [permissions] = await db.$client`select
-      has_table_privilege(current_user,'public.console_auth_transfer','SELECT') and
-      has_table_privilege(current_user,'public.console_auth_transfer','INSERT') and
-      not has_table_privilege(current_user,'public.console_auth_transfer','UPDATE,DELETE,TRUNCATE') as valid`;
+  const [permissions] = await db.$client`select bool_and(
+      has_table_privilege(current_user, relation, 'SELECT') and
+      has_table_privilege(current_user, relation, 'INSERT') and
+      not has_table_privilege(current_user, relation, 'UPDATE,DELETE,TRUNCATE')
+    ) as valid from (values ('public.console_auth_transfer'), ('public.console_admin_registration'),
+      ('public.console_admin_event')) as tables(relation)`;
   if (!permissions?.valid) throw new OperatorError("DATABASE_TARGET_REJECTED");
   const { pending, issues, skipped: existing } = await checkBatch(batch, keys);
   let skipped = existing;

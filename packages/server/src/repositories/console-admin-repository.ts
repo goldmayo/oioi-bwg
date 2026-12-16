@@ -173,6 +173,15 @@ export async function recordAdminEvent(
   await tx.insert(consoleAdminEvent).values(event);
 }
 
+export async function recordRegistration(
+  tx: Transaction,
+  accountId: string,
+  organizationId: string,
+  invitationId: string | null,
+) {
+  await tx.insert(registration).values({ accountId, organizationId, invitationId });
+}
+
 export async function registerAdmin(
   tx: Transaction,
   grant: Grant,
@@ -187,7 +196,7 @@ export async function registerAdmin(
 ) {
   const { organizationId, invitationId, email, role } = grant;
   const now = new Date().toISOString();
-  await tx.insert(registration).values({ accountId, organizationId, invitationId });
+  await recordRegistration(tx, accountId, organizationId, invitationId);
   await tx.insert(account).values({ id: accountId, role: "ADMIN", status: "ACTIVE" });
   await tx.insert(passwordCredential).values({
     accountId,

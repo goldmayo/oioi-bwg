@@ -409,7 +409,12 @@ DB 대상과 예상 version을 확인하고 한 번만 credential을 생성한�
 
 `pnpm console:transfer`는 위와 같은 로컬 Compose 운영자 설정만 사용한다. 운영 호스트에는 연결하지 않는다.
 먼저 [이전·회수 계약](../oioi-bwg-architecture-clean-v1/06-server-data-access-architecture.md#221-계정별-이전회수-2026-12-13)에 따라
-0016·0017과 앱 역할 권한을 확인한다. 대상 조직과 동적 역할은 미리 존재해야 한다. 고정 슈퍼 생성은 지원하지 않는다.
+인증 마이그레이션과 앱 역할 권한을 확인한다. 일반 이전에서는 대상 조직과 동적 역할이 미리 존재해야 한다.
+
+기존 관리자를 [최초 슈퍼관리자로 지정](../oioi-bwg-architecture-clean-v1/06-server-data-access-architecture.md#solo-registration)할 때는
+아래 배정표에 본인 한 명만 넣고 `role`은 `"super_admin"`, `roleId`는 JSON `null`로 지정한다.
+`accountId`와 `operatorId`, `mfaVersion`과 `operatorVersion`은 각각 같아야 한다.
+신규 조직 또는 최초 등록과 멤버가 없는 조직에만 적용한다. 재점검에는 같은 요청 ID를 사용한다.
 
 입력 파일은 모두 실행자 소유의 0600 일반 파일로 단일 링크·최대 8 KiB다. 저장소에 커밋하지 않는다.
 
@@ -441,7 +446,8 @@ pnpm console:transfer --config .local/operator.json --plan .local/transfer-plan.
 두 번째 명령은 전체 사전 점검을 다시 수행한다. 처리할 계정이 있으면 TTY에서 운영자 본인의 이메일·
 비밀번호·TOTP를 숨김 입력한다. 성공하면 해당 OTP는 소모된다. 처리 중 실패하면 남은 계정은 중단하고
 이미 저장된 계정 수를 확인한다. 같은 배정표로 다시 점검하면 일치하는 완료 건은 건너뛴다.
-이전 이후에도 로그인 경로는 Auth.js로 유지한다.
+이전 명령은 로그인 모드를 변경하지 않는다. 최초 지정이 완료된 계정은 기존 Auth.js 인증 대상에서 제외된다.
+커밋 후 전환에 실패하면 [중단과 재전환 절차](../oioi-bwg-architecture-clean-v1/12-deployment-migration-runbook.md#solo-operations)를 따른다.
 
 #### 계정 이전 중단과 복구 리허설
 

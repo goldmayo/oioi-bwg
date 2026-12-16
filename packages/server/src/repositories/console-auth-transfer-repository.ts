@@ -6,6 +6,7 @@ import type { DbExecutor, Transaction } from "../db";
 import {
   account,
   adminMfa,
+  consoleAdminEvent,
   consoleAuthSchema as auth,
   consoleAuthTransfer,
   passwordCredential,
@@ -53,6 +54,14 @@ export async function transferUserExists(tx: Transaction, id: string, email: str
     .where(or(eq(auth.user.id, id), eq(auth.user.email, email)))
     .limit(1);
   return !!row;
+}
+
+export async function readTransferEvent(tx: Transaction, requestId: string) {
+  const [event] = await tx
+    .select()
+    .from(consoleAdminEvent)
+    .where(eq(consoleAdminEvent.id, requestId));
+  return event;
 }
 
 export async function readCompletedTransfer(tx: Transaction, id: string, lock: boolean) {

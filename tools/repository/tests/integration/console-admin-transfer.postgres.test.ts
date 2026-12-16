@@ -166,6 +166,22 @@ test("실제 CLI는 전체 사전 점검·승인 확인·운영자 MFA 후에만
   expect((await check()).output).toContain("INVALID_CREDENTIAL");
 }, 60000);
 
+test("최초 슈퍼 지정은 단독 배정만 승인하고 본인 인증 후 같은 요청은 건너뛴다", async () => {
+  const { actor, row, plan, check, approval } = await fixture();
+  const owner = { ...row, roleId: null, role: "super_admin" };
+  file("plan", { ...plan, assignments: [owner, { ...row, accountId: createEntityId() }] });
+  expect((await check()).exit).not.toBe(0);
+  file("plan", { ...plan, assignments: [owner] });
+  const preview = JSON.parse((await check()).output);
+  expect(preview).toMatchObject({ success: true, ready: 1 });
+  const apply = approval(preview.confirm);
+  const result = await execute(apply, actor);
+  expect(result.exit, result.output).toBe(0);
+  expect(result.output).toContain('"transferred":1');
+  const retry = await runInTerminal(apply, []);
+  expect(JSON.parse(retry.output)).toMatchObject({ success: true, skipped: 1, transferred: 0 });
+}, 60000);
+
 test("실행 중 두 번째 역할이 무효화되면 첫 계정만 보존하고 재승인 후 누락 없이 이어간다", async () => {
   const { actor, source, row, plan, check, approval } = await fixture();
   const second = await sourceAdmin(source);

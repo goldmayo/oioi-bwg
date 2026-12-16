@@ -823,7 +823,7 @@ MFA reset은 암호문을 폐기하므로 새 등록이 필요하다. 이전 JWT
 | `accept-first`, `accept-recovery` | `apply: true`, 본인 전용 `recipientUid`, 해당 링크 토큰의 첫 점 앞 UUIDv7인 `grantId`만 승인한다. 링크 전체나 서명을 요청에 넣지 않는다. |
 | `prepare-role` | `apply: true`, `recipientUid`, `role`, `permission`으로 위임 역할 하나를 만든다. 예를 들어 `editor`에 `{"HomeCarousel":["read","update"]}`를 부여한다. |
 | `admin-recovery` | 사전 본인 확인과 증빙 확보 후 `apply: true`, `identityVerified: true`, `accountId`, `expectedVersion`, 증빙 UUIDv7 `requestId`를 준다. 대상 UUID를 터미널에서 재확인한다. |
-| `admin-transfer` | [배정표](../../docs/migration/implementation/LOCAL-DEVELOPMENT-ENVIRONMENT.md#console-관리자-계정-이전-점검과-실행)를 `plan`으로 넣고 `apply: false`로 점검한다. 전체 명단 대조 후 같은 계획에 `apply: true`, 점검 결과의 `confirm`을 넣고 운영자 인증을 진행한다. |
+| `admin-transfer` | [배정표](../../docs/migration/implementation/LOCAL-DEVELOPMENT-ENVIRONMENT.md#console-관리자-계정-이전-점검과-실행)를 `plan`으로 넣고 `apply: false`로 점검한다. [최초 본인 지정](../../docs/migration/oioi-bwg-architecture-clean-v1/06-server-data-access-architecture.md#solo-registration)은 한 명만 별도로 점검한다. 명단 대조 후 같은 계획에 `apply: true`, 점검 결과의 `confirm`을 넣고 운영자 인증을 진행한다. |
 | `auth-cutover` | `mode`는 `cutover` 또는 `abort`다. `apply: false`로 점검하고 전체 조직 회수 범위와 건수를 대조한다. 적용 요청에는 `apply: true`, `allConsole: true`, 같은 모드에서 받은 `confirm`이 모두 필요하다. |
 
 점검은 §10의 고정 호출에서 `--apply`를 `--check`로 바꾼다. 실제 변경에는 요청의 적용 표시와
