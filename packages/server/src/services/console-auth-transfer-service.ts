@@ -8,19 +8,28 @@ import { symmetricDecrypt, symmetricEncrypt } from "better-auth/crypto";
 
 import { readDelegatedAbility } from "../auth/console-ability";
 import { reencryptConsoleTotp } from "../auth/console-credential-migration";
-import { getDatabase } from "../db";
+import { getDatabase, type Transaction } from "../db";
 import {
   findConsoleAuthorizationFacts,
   lockConsoleAuthenticationFacts,
 } from "../repositories/admin-mfa-repository";
 import {
+  bootstrapFacts,
+  lockOrganization,
+  recordAdminEvent,
+  recordRegistration,
+} from "../repositories/console-admin-repository";
+import {
+  insertConsoleIdentity,
   insertConsoleTransfer,
   lockTransferAccounts,
   readTransferRole,
   transferUserExists,
   readCompletedTransfer,
+  readTransferEvent,
   readTransferSource,
 } from "../repositories/console-auth-transfer-repository";
+import { readLoginFacts } from "../repositories/console-login-repository";
 
 type Assignment = {
   operatorId: string;
@@ -28,7 +37,7 @@ type Assignment = {
   requestId: string;
   accountId: string;
   organizationId: string;
-  roleId: string;
+  roleId: string | null;
   role: string;
   mfaVersion: number;
 };
@@ -64,15 +73,75 @@ export function preflightConsoleAdmin(assignment: Assignment, keys: Keys) {
   return runTransfer(assignment, keys, "check");
 }
 
-async function runTransfer(assignment: Assignment, keys: Keys, mode: "apply" | "check") {
-  const apply = mode === "apply";
-  const { accountId, organizationId, roleId, role, mfaVersion, operatorId, requestId } = assignment;
-  if (
-    ![accountId, organizationId, roleId, operatorId, requestId].every(
-      (id) => typeof id === "string" && entityIdSchema.safeParse(id).data === id,
+// 고정 역할에는 위임 역할 ID가 없다. 최초 등록과 본인 명의의 감사 이벤트가 이전 증명이다.
+async function transferFirstSuper(
+  tx: Transaction,
+  assignment: Assignment,
+  data: Parameters<typeof insertConsoleIdentity>[2],
+  apply: boolean,
+) {
+  const { organizationId, accountId, requestId, role } = assignment;
+  const facts = await bootstrapFacts(tx, organizationId);
+  const event = await readTransferEvent(tx, requestId);
+  if (event) {
+    if (
+      event.action !== "bootstrap" ||
+      event.organizationId !== organizationId ||
+      event.actorId !== accountId ||
+      event.targetId !== accountId ||
+      event.role !== role ||
+      !facts?.matched ||
+      facts.supers !== 1
     )
+      throw new TransferError("TRANSFER_CONFLICT");
+    const previous = await readLoginFacts(tx, organizationId, { id: accountId }, apply);
+    if (
+      previous?.role !== role ||
+      previous.email !== data.email ||
+      previous.hash !== data.passwordHash
+    )
+      throw new TransferError("TRANSFER_CONFLICT");
+    return { storedSecret: previous.factor };
+  }
+  if (
+    facts?.members ||
+    facts?.registrations ||
+    (await transferUserExists(tx, accountId, data.email)) ||
+    (await readCompletedTransfer(tx, accountId, apply))
+  )
+    throw new TransferError("TRANSFER_CONFLICT");
+  if (!apply) return "ready" as const;
+  await insertConsoleIdentity(tx, assignment, data);
+  await recordRegistration(tx, accountId, organizationId, null);
+  await recordAdminEvent(tx, {
+    id: requestId,
+    organizationId,
+    action: "bootstrap",
+    actorId: accountId,
+    targetId: accountId,
+    role,
+  });
+  return "transferred" as const;
+}
+
+function validateAssignment(assignment: Assignment) {
+  const { accountId, organizationId, roleId, role, operatorId, requestId } = assignment;
+  const ids = [accountId, organizationId, operatorId, requestId];
+  if (roleId !== null) ids.push(roleId);
+  if (!ids.every((id) => typeof id === "string" && entityIdSchema.safeParse(id).data === id))
+    throw new TransferError("INVALID_ASSIGNMENT");
+  if ((role === "super_admin") !== (roleId === null)) throw new TransferError("INVALID_ASSIGNMENT");
+  if (
+    roleId === null &&
+    (operatorId !== accountId || assignment.operatorVersion !== assignment.mfaVersion)
   )
     throw new TransferError("INVALID_ASSIGNMENT");
+}
+
+async function runTransfer(assignment: Assignment, keys: Keys, mode: "apply" | "check") {
+  validateAssignment(assignment);
+  const apply = mode === "apply";
+  const { accountId, organizationId, roleId, role, mfaVersion, operatorId, requestId } = assignment;
   const db = getDatabase();
   const source = await readTransferSource(db, accountId).catch(() => {
     throw new TransferError("TRANSFER_READ_FAILED");
@@ -100,12 +169,21 @@ async function runTransfer(assignment: Assignment, keys: Keys, mode: "apply" | "
   const result = await db
     .transaction(
       async (tx) => {
+        if (apply && roleId === null && !(await lockOrganization(tx, organizationId, true)))
+          throw new TransferError("TRANSFER_CONFLICT");
         if (apply && operatorId !== accountId)
           await lockTransferAccounts(tx, operatorId, accountId);
         const current = apply
           ? await lockConsoleAuthenticationFacts(tx, accountId)
           : await readTransferSource(tx, accountId);
         if (!isDeepStrictEqual(source, current)) throw new TransferError("SOURCE_CHANGED");
+        if (roleId === null)
+          return transferFirstSuper(
+            tx,
+            assignment,
+            { email, passwordHash, secret, backupCodes },
+            apply,
+          );
         const actor = await findConsoleAuthorizationFacts(tx, operatorId);
         if (
           actor?.status !== "ACTIVE" ||
