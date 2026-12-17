@@ -2,6 +2,7 @@ import base64
 import json
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import tempfile
 import unittest
@@ -12,9 +13,11 @@ BETTER_AUTH = base64.b64encode(bytes(range(32))).decode()
 ORGANIZATION = '019a0170-0000-7000-8000-000000000001'
 GA4 = json.dumps(dict(type='service_account', client_email='ga4@fixture.iam.gserviceaccount.com',
                      private_key='fixture-ga4-key\nsecond-line'))
-MAIL = dict(tenancyId='fixture-tenancy', userId='fixture-user', fingerprint='fixture-fingerprint',
-            privateKey='fixture-mail-key\nsecond-line', region='ap-osaka-1',
-            compartmentId='fixture-compartment', senderAddress='invite@example.test')
+# 형식 검사 전용 모의 PEM이며 실제 서명 키가 아니다.
+MAIL = dict(tenancyId='ocid1.tenancy.oc1..fixture', userId='ocid1.user.oc1..fixture',
+            fingerprint=':'.join(['ab'] * 16), region='ap-osaka-1',
+            privateKey='-----BEGIN PRIVATE KEY-----\nZml4dHVyZQ==\n-----END PRIVATE KEY-----\nOCI_API_KEY\n',
+            compartmentId='ocid1.compartment.oc1..fixture', senderAddress='no-reply@example.test')
 VALUES = dict(db='fixture-p@ss', web='fixture-web-auth-secret',
               auth='fixture-console-auth-secret-32-characters', mfa=MFA,
               r2id='fixture-r2-id', r2secret='fixture-r2-secret', runner='a'*64, ga4=GA4,
@@ -58,6 +61,11 @@ class RuntimeEnvTest(unittest.TestCase):
             if variant.startswith('mail-'):
                 if app == 'console' and variant != 'mail-http':
                     public = 'CONSOLE_ORIGIN=https://console.example\n'
+                if variant == 'mail-loopback':
+                    public = 'CONSOLE_ORIGIN=https://localhost:3001\n'
+                if variant == 'mail-ready':
+                    public += f'CONSOLE_AUTH_MODE=better-auth\nCONSOLE_BETTER_AUTH_ORGANIZATION_ID={ORGANIZATION}\n'
+                    mapping += 'CONSOLE_BETTER_AUTH_SECRET=ocid1.vaultsecret.test.better\n'
                 if variant != 'mail-no-flag':
                     flag = {'mail-disabled': 'false', 'mail-invalid': 'TRUE'}.get(variant, 'true')
                     public += f'CONSOLE_INVITATION_EMAIL_ENABLED={flag}\n'
@@ -66,7 +74,7 @@ class RuntimeEnvTest(unittest.TestCase):
                 if variant == 'mail-public':
                     public += 'CONSOLE_INVITATION_EMAIL_JSON=invalid-public-secret\n'
                 if variant == 'mail-bad-key':
-                    secrets['mail'] = json.dumps(dict(MAIL, privateKey=' '))
+                    secrets['mail'] = json.dumps(dict(MAIL, privateKey='fixture-invalid-value'))
                 if variant == 'mail-missing-field':
                     secrets['mail'] = json.dumps({'privateKey': MAIL['privateKey']})
             if variant.startswith('waveform-'):
@@ -260,10 +268,24 @@ print(base64.b64encode(json.loads((root/'values').read_text())[key].encode()).de
             self.assertEqual(output, 'previous-env')
             self.assertEqual(calls, [])
 
+    def test_invitation_email_format(self):
+        validate = runpy.run_path(str(ROOT / 'ops/oci/materialize-runtime-env.py'))['require_invitation_email']
+        pem = MAIL['privateKey'].removesuffix('OCI_API_KEY\n')
+        validate(json.dumps(dict(MAIL, privateKey=pem.replace('PRIVATE KEY', 'RSA PRIVATE KEY'))))
+        for field in (*MAIL, 'extra'):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                validate(json.dumps({**MAIL, field: 'fixture-invalid-value'}))
+        for key in (' ', ' ' + pem, pem.replace('Zml4dHVyZQ==', '!'), pem.replace('END ', 'END RSA ')):
+            with self.assertRaises(ValueError):
+                validate(json.dumps(dict(MAIL, privateKey=key)))
+        with self.assertRaises(ValueError):
+            validate(json.dumps(dict(MAIL, senderAddress='no..reply@example.test')))
+
     def test_invitation_email_requires_explicit_https_console_and_vault(self):
         result, output, calls, mode = self.run_case('console', 'mail-ready')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(mode, 0o600)
+        self.assertIn('CONSOLE_BETTER_AUTH_SECRET=' + BETTER_AUTH + '\n', output)
         self.assertIn('CONSOLE_INVITATION_EMAIL_ENABLED=true\n', output)
         self.assertIn('CONSOLE_INVITATION_EMAIL_JSON=' + VALUES['mail'] + '\n', output)
         self.assertEqual(sum('ocid1.vaultsecret.test.mail' in args for args in calls), 1)
@@ -271,13 +293,16 @@ print(base64.b64encode(json.loads((root/'values').read_text())[key].encode()).de
                              ('console', 'mail-http'), ('console', 'mail-invalid'),
                              ('console', 'mail-no-flag'), ('console', 'mail-disabled'),
                              ('console', 'mail-no-secret'), ('console', 'mail-public'),
-                             ('console', 'mail-bad-key'), ('console', 'mail-missing-field')]:
+                             ('console', 'mail-loopback'), ('console', 'mail-missing-field'),
+                             ('console', 'mail-bad-key')]:
             with self.subTest(app=app, variant=variant):
                 result, output, calls, _ = self.run_case(app, variant)
                 self.assertEqual(result.returncode, 1)
                 self.assertEqual(output, 'previous-env')
-                self.assertNotIn('fixture-mail-key', result.stderr)
-                if variant not in {'mail-bad-key', 'mail-missing-field'}:
+                self.assertEqual(result.stderr, 'Runtime env materialization failed\n')
+                if variant in {'mail-bad-key', 'mail-missing-field'}:
+                    self.assertTrue(any('ocid1.vaultsecret.test.mail' in args for args in calls))
+                else:
                     self.assertEqual(calls, [])
 
     def test_ga4_configuration_is_paired_and_console_only(self):
