@@ -13,7 +13,7 @@ import { authorizeCarouselMutation } from "../_lib/request";
 export async function PUT(request: Request) {
   let authorization: RequestAuthorization | undefined;
   try {
-    authorization = await authorizeCarouselMutation(request);
+    authorization = await authorizeCarouselMutation(request, "update");
     const input = saveHomeCarouselDraftSchema.parse(await readBoundedJsonBody(request, 256 * 1024));
     return jsonResponse(
       adminHomeCarouselSchema,

@@ -113,6 +113,41 @@
       "when": 1795513420858,
       "tag": "0015_home_carousel",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797133928979,
+      "tag": "0016_console_auth",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797139627508,
+      "tag": "0017_console_auth_transfer",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797202595000,
+      "tag": "0018_console_admin_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797310961135,
+      "tag": "0019_console_admin_recovery",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797314872163,
+      "tag": "0020_operator_console_session",
+      "breakpoints": true
     }
   ]
 }

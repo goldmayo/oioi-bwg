@@ -4,6 +4,8 @@ import { LogOut } from "lucide-react";
 
 import { useSignOut } from "@/features/auth";
 
+import { logoutAdmin } from "@/entities/console-admin";
+
 import { Button } from "@/shared/ui/button";
 import {
   Dialog,
@@ -15,8 +17,13 @@ import {
   DialogTrigger,
 } from "@/shared/ui/dialog";
 
-export function AdminLogoutAction() {
-  const logout = useSignOut();
+async function endConsoleSession() {
+  await logoutAdmin();
+  window.location.replace("/admin-access");
+}
+
+export function AdminLogoutAction({ consoleSession }: { consoleSession: boolean }) {
+  const logout = useSignOut(consoleSession ? endConsoleSession : undefined);
   return (
     <Dialog
       open={logout.open}

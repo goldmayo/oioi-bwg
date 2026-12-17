@@ -40,6 +40,20 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+describe("인증 전환 시 기존 서버 액션 차단", () => {
+  it.each(["better-auth", "disabled", "unknown"])(
+    "%s 모드에서는 기존 로그인과 로그아웃 액션을 호출하지 않는다",
+    async (mode) => {
+      vi.stubEnv("CONSOLE_AUTH_MODE", mode);
+      const { signIn, signOut } = await import("@/auth");
+      await expect(signIn(new FormData())).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(signOut()).rejects.toMatchObject({ code: "FORBIDDEN" });
+      expect(authSignIn).not.toHaveBeenCalled();
+      expect(authSignOut).not.toHaveBeenCalled();
+    },
+  );
+});
+
 describe("Console MFA 예약", () => {
   const trusted = (ip: string) =>
     new Headers({

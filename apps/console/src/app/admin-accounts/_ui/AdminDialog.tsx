@@ -1,0 +1,315 @@
+import { type ReactNode, useState } from "react";
+import { useForm, useWatch } from "react-hook-form";
+import { adminCommandSchema, delegatedWaveformActions } from "@oioi-bwg/contracts/console-admin";
+import { toast } from "sonner";
+
+import { type AdminCommand, type AdminOverview, useAdminCommand } from "@/entities/console-admin";
+
+import { ApiError } from "@/shared/api/http-errors";
+import { Button } from "@/shared/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/shared/ui/dialog";
+import { Input } from "@/shared/ui/input";
+
+type Role = AdminOverview["roles"][number];
+type Task =
+  | { action: "createRole" | "invite" }
+  | { action: "updateRole" | "deleteRole"; role: Role }
+  | { action: "revoke" | "assign"; member: AdminOverview["members"][number] }
+  | { action: "resend" | "cancel"; invitation: AdminOverview["invitations"][number] };
+type Props = { task: Task; data: AdminOverview };
+type Fields = {
+  email: string;
+  role: string;
+  read: boolean;
+  update: boolean;
+  upload: boolean;
+  operator: boolean;
+};
+const copy = {
+  invite: [
+    "관리자 초대",
+    "새 관리자는 초대를 수락하고 다단계 인증을 등록해야 합니다.",
+    "초대장을 만들었습니다.",
+  ],
+  resend: ["초대 재발송", "이전 초대 링크를 새 링크로 교체합니다.", "초대장을 다시 만들었습니다."],
+  cancel: ["초대 취소", "초대 링크를 더 이상 사용할 수 없습니다.", "초대를 취소했습니다."],
+  createRole: ["역할 만들기", "허용할 작업을 하나 이상 선택합니다.", "역할을 만들었습니다."],
+  updateRole: [
+    "권한 수정",
+    "기존 관리자와 초대를 수락할 관리자에게 변경한 권한이 적용됩니다.",
+    "역할 권한을 변경했습니다.",
+  ],
+  deleteRole: ["역할 삭제", "이 역할을 삭제하면 되돌릴 수 없습니다.", "역할을 삭제했습니다."],
+  assign: ["역할 배정", "선택한 역할의 권한이 기존 권한을 대체합니다.", "역할을 배정했습니다."],
+  revoke: [
+    "역할 회수",
+    "관리 권한이 사라지고 현재 관리 세션이 종료됩니다.",
+    "역할을 회수했습니다.",
+  ],
+};
+
+function command(task: Task, fields: Fields): AdminCommand {
+  const { action } = task;
+  const { role, email, update, upload } = fields;
+  switch (action) {
+    case "invite":
+      return { action, email: email.trim(), role };
+    case "cancel":
+    case "resend":
+      return { action, invitationId: task.invitation.id };
+    case "assign":
+      return { action, userId: task.member.userId, role };
+    case "revoke":
+      return { action, userId: task.member.userId };
+    case "deleteRole":
+      return { action, role: task.role.role };
+    case "createRole":
+    case "updateRole": {
+      const actions: Role["actions"] = ["read"];
+      if (update) actions.push("update");
+      if (upload) actions.push("upload");
+      return {
+        action,
+        role: task.action === "updateRole" ? task.role.role : role,
+        permission: {
+          ...(fields.read ? { HomeCarousel: actions } : {}),
+          ...(fields.operator ? { WaveformSource: [...delegatedWaveformActions] } : {}),
+        },
+      };
+    }
+  }
+}
+
+export function AdminDialog({ data, task, children }: Props & { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const primary = task.action === "invite" || task.action === "createRole";
+  const danger = ["revoke", "cancel", "deleteRole"].includes(task.action);
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!busy) setOpen(next);
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button
+          type="button"
+          variant={primary ? "default" : "ghost"}
+          className={
+            primary
+              ? "max-md:h-11"
+              : "px-2 max-md:h-11 " + (danger ? "text-destructive hover:text-destructive" : "")
+          }
+        >
+          {children}
+        </Button>
+      </DialogTrigger>
+      {open && (
+        <DialogContent
+          showCloseButton={false}
+          className="max-h-[90dvh] overflow-y-auto motion-reduce:animate-none sm:max-w-md"
+        >
+          <ActionForm
+            data={data}
+            task={task}
+            danger={danger}
+            setBusy={setBusy}
+            close={() => setOpen(false)}
+          />
+        </DialogContent>
+      )}
+    </Dialog>
+  );
+}
+
+function ActionForm({
+  data,
+  task,
+  danger,
+  setBusy,
+  close,
+}: Props & { danger: boolean; setBusy: (busy: boolean) => void; close: () => void }) {
+  const { action } = task;
+  const [title, description, success] = copy[action];
+  const assigned = "member" in task ? task.member.role : null;
+  const target =
+    "member" in task
+      ? task.member.email
+      : "invitation" in task
+        ? task.invitation.email
+        : "role" in task
+          ? task.role.role
+          : null;
+  const actions = task.action === "updateRole" ? task.role.actions : [];
+  const {
+    control,
+    setValue,
+    register,
+    handleSubmit,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm<Fields>({
+    defaultValues: {
+      read: task.action !== "updateRole" || actions.includes("read"),
+      update: actions.includes("update"),
+      upload: actions.includes("upload"),
+      operator: task.action === "updateRole" && !!task.role.operator,
+    },
+  });
+  const read = useWatch({ control, name: "read" });
+  const mutation = useAdminCommand();
+  async function submit(fields: Fields) {
+    if ((action === "createRole" || action === "updateRole") && !fields.read && !fields.operator) {
+      setError("root", { message: "허용할 작업을 하나 이상 선택해 주세요." });
+      return;
+    }
+    const parsed = adminCommandSchema.safeParse(command(task, fields));
+    if (!parsed.success) {
+      setError("root", {
+        message:
+          action === "createRole"
+            ? "사용 가능한 역할 이름을 입력해 주세요."
+            : "이메일과 역할을 확인해 주세요.",
+      });
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = await mutation.mutateAsync(parsed.data);
+      if (result.delivery === "failed")
+        toast.error(
+          "초대장을 만들었지만 전달 여부를 확인할 수 없습니다. 초대 대기에서 재발송해 주세요.",
+        );
+      else toast.success(success);
+      close();
+    } catch (error) {
+      const status = error instanceof ApiError ? error.status : undefined;
+      setError("root", {
+        type: String(status),
+        message:
+          status === 401
+            ? "인증 시간이 지났습니다. 다시 로그인해 주세요."
+            : status === 403
+              ? "변경할 수 없습니다. 권한과 대상의 현재 상태를 확인해 주세요."
+              : "작업을 완료하지 못했습니다. 목록을 확인한 후 다시 시도해 주세요.",
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form className="space-y-5 text-sm" onSubmit={handleSubmit(submit)} aria-busy={isSubmitting}>
+      <DialogHeader className="text-left">
+        <DialogTitle>{title}</DialogTitle>
+        <DialogDescription>{description}</DialogDescription>
+      </DialogHeader>
+      {target && (
+        <p className="bg-muted rounded-md p-3 font-medium [overflow-wrap:anywhere]">
+          {target} {assigned && " · " + assigned}
+          {"invitation" in task && " · " + task.invitation.role}
+          {"member" in task && " · #" + task.member.userId.slice(-8)}
+          {"invitation" in task && " · #" + task.invitation.id.slice(-8)}
+        </p>
+      )}
+      {action === "invite" && (
+        <label className="grid gap-2">
+          이메일
+          <Input type="email" required maxLength={254} autoComplete="off" {...register("email")} />
+        </label>
+      )}
+      {(action === "invite" || action === "assign") && (
+        <label className="grid gap-2">
+          역할
+          <select
+            required
+            defaultValue=""
+            className="bg-control-surface border-input focus-visible:outline-ring h-10 w-full min-w-0 rounded-md border px-2"
+            {...register("role")}
+          >
+            <option value="" disabled>
+              역할 선택
+            </option>
+            {data.roles
+              .filter((r) => r.role !== assigned)
+              .map((r) => (
+                <option key={r.id} value={r.role}>
+                  {r.role}
+                </option>
+              ))}
+          </select>
+        </label>
+      )}
+      {action === "createRole" && (
+        <label className="grid gap-2">
+          역할 이름
+          <Input required maxLength={63} placeholder="carousel-editor" {...register("role")} />
+          <span className="text-muted-foreground text-xs">
+            영문자로 시작하고 영문, 숫자, 하이픈, 밑줄만 사용합니다. 소문자로 저장됩니다.
+          </span>
+        </label>
+      )}
+      {(action === "createRole" || action === "updateRole") && (
+        <fieldset>
+          <legend className="mb-2 font-medium">허용할 작업</legend>
+          <label className="flex min-h-10 items-center gap-2">
+            <input
+              type="checkbox"
+              className="size-4"
+              {...register("read", {
+                onChange: (event) => {
+                  if (!event.target.checked) {
+                    setValue("update", false);
+                    setValue("upload", false);
+                  }
+                },
+              })}
+            />
+            홈 캐러셀 조회
+          </label>
+          <label className="flex min-h-10 items-center gap-2">
+            <input type="checkbox" className="size-4" disabled={!read} {...register("update")} />
+            초안 저장
+          </label>
+          <label className="flex min-h-10 items-center gap-2">
+            <input type="checkbox" className="size-4" disabled={!read} {...register("upload")} />
+            이미지 업로드
+          </label>
+          <label className="flex min-h-10 items-center gap-2">
+            <input type="checkbox" className="size-4" {...register("operator")} />
+            파형 조회·등록 (Operator CLI)
+          </label>
+          <p className="text-muted-foreground text-xs">
+            파형 권한을 회수하면 승인한 CLI 연결도 종료됩니다.
+          </p>
+        </fieldset>
+      )}
+      {errors.root && (
+        <p role="alert" className="text-destructive">
+          {errors.root.message}{" "}
+          {errors.root.type === "401" && (
+            <a className="underline" href="/admin-access">
+              다시 로그인
+            </a>
+          )}
+        </p>
+      )}
+      <DialogFooter>
+        <Button disabled={isSubmitting} type="button" variant="outline" onClick={close}>
+          닫기
+        </Button>
+        <Button disabled={isSubmitting} type="submit" variant={danger ? "destructive" : "default"}>
+          {isSubmitting ? "처리 중…" : title}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}

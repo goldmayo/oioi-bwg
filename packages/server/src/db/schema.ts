@@ -66,6 +66,300 @@ export const account = pgTable(
   ],
 );
 
+// Better Auth의 논리 모델명은 아래 consoleAuthSchema에서 별도로 매핑한다.
+const authId = () => uuid().primaryKey().$defaultFn(v7);
+const authTime = (name: string) => timestamp(name, { withTimezone: true });
+const authCreatedAt = () => authTime("created_at").defaultNow().notNull();
+const authUpdatedAt = () =>
+  authTime("updated_at")
+    .defaultNow()
+    .notNull()
+    .$onUpdate(() => new Date());
+
+export const consoleAuthUser = pgTable(
+  "console_auth_user",
+  {
+    id: uuid()
+      .primaryKey()
+      .references(() => account.id, { onDelete: "restrict" }),
+    name: text().notNull(),
+    email: text().notNull().unique(),
+    emailVerified: boolean("email_verified").default(false).notNull(),
+    image: text(),
+    twoFactorEnabled: boolean("two_factor_enabled").default(false).notNull(),
+    createdAt: authCreatedAt(),
+    updatedAt: authUpdatedAt(),
+  },
+  (t) => [
+    check(
+      "console_auth_user_email_check",
+      sql`${t.email} <> '' and ${t.email} = lower(btrim(${t.email}))`,
+    ),
+  ],
+);
+
+const authUserId = () =>
+  uuid("user_id")
+    .notNull()
+    .references(() => consoleAuthUser.id, { onDelete: "cascade" });
+
+export const consoleAuthAccount = pgTable(
+  "console_auth_account",
+  {
+    id: authId(),
+    userId: authUserId(),
+    accountId: text("account_id").notNull(),
+    providerId: text("provider_id").notNull(),
+    password: text(),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: authTime("access_token_expires_at"),
+    refreshTokenExpiresAt: authTime("refresh_token_expires_at"),
+    scope: text(),
+    createdAt: authCreatedAt(),
+    updatedAt: authUpdatedAt(),
+  },
+  (t) => [
+    unique("console_auth_provider_account_key").on(t.providerId, t.accountId),
+    index("console_auth_account_user_idx").on(t.userId),
+    check(
+      "console_auth_credential_owner_check",
+      sql`${t.providerId} <> 'credential' or
+      (${t.accountId} = ${t.userId}::text and ${t.password} is not null and ${t.password} <> '')`,
+    ),
+  ],
+);
+
+export const consoleAuthVerification = pgTable(
+  "console_auth_verification",
+  {
+    id: authId(),
+    identifier: text().notNull(),
+    value: text().notNull(),
+    expiresAt: authTime("expires_at").notNull(),
+    createdAt: authCreatedAt(),
+    updatedAt: authUpdatedAt(),
+  },
+  (t) => [
+    index("console_auth_verification_identifier_idx").on(t.identifier),
+    index("console_auth_verification_expiry_idx").on(t.expiresAt),
+  ],
+);
+
+export const consoleAuthTwoFactor = pgTable(
+  "console_auth_two_factor",
+  {
+    id: authId(),
+    userId: authUserId().unique(),
+    secret: text().notNull(),
+    backupCodes: text("backup_codes").notNull(),
+    verified: boolean().default(false).notNull(),
+    failedVerificationCount: integer("failed_verification_count").default(0).notNull(),
+    lockedUntil: authTime("locked_until"),
+  },
+  (t) => [check("console_auth_two_factor_count_check", sql`${t.failedVerificationCount} >= 0`)],
+);
+
+export const consoleAuthOrganization = pgTable("console_auth_organization", {
+  id: authId(),
+  name: text().notNull(),
+  slug: text().notNull().unique(),
+  logo: text(),
+  metadata: text(),
+  createdAt: authCreatedAt(),
+});
+
+export const consoleAuthSession = pgTable(
+  "console_auth_session",
+  {
+    id: authId(),
+    userId: authUserId(),
+    token: text().notNull().unique(),
+    expiresAt: authTime("expires_at").notNull(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    activeOrganizationId: uuid("active_organization_id"),
+    mfaVersion: integer("mfa_version"),
+    createdAt: authCreatedAt(),
+    updatedAt: authUpdatedAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: "console_auth_session_org_fk",
+      columns: [t.activeOrganizationId],
+      foreignColumns: [consoleAuthOrganization.id],
+    }).onDelete("set null"),
+    check("console_auth_session_mfa_version_check", sql`${t.mfaVersion} > 0`),
+    index("console_auth_session_user_idx").on(t.userId),
+    index("console_auth_session_org_idx").on(t.activeOrganizationId),
+    index("console_auth_session_expiry_idx").on(t.expiresAt),
+  ],
+);
+
+export const consoleAuthMember = pgTable(
+  "console_auth_member",
+  {
+    id: authId(),
+    organizationId: uuid("organization_id").notNull(),
+    userId: authUserId(),
+    role: text().notNull(),
+    createdAt: authCreatedAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: "console_auth_member_org_fk",
+      columns: [t.organizationId],
+      foreignColumns: [consoleAuthOrganization.id],
+    }).onDelete("cascade"),
+    unique("console_auth_member_org_user_key").on(t.organizationId, t.userId),
+    index("console_auth_member_user_idx").on(t.userId),
+  ],
+);
+
+export const consoleAuthInvitation = pgTable(
+  "console_auth_invitation",
+  {
+    id: authId(),
+    organizationId: uuid("organization_id").notNull(),
+    inviterId: uuid("inviter_id")
+      .notNull()
+      .references(() => consoleAuthUser.id, { onDelete: "restrict" }),
+    email: text().notNull(),
+    role: text(),
+    status: text().default("pending").notNull(),
+    expiresAt: authTime("expires_at").notNull(),
+    createdAt: authCreatedAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: "console_auth_invitation_org_fk",
+      columns: [t.organizationId],
+      foreignColumns: [consoleAuthOrganization.id],
+    }).onDelete("cascade"),
+    check(
+      "console_auth_invitation_status_check",
+      sql`${t.status} in ('pending','accepted','rejected','canceled')`,
+    ),
+    index("console_auth_invitation_org_email_idx").on(
+      t.organizationId,
+      t.email,
+      t.status,
+      t.expiresAt,
+    ),
+    index("console_auth_invitation_inviter_idx").on(t.inviterId),
+  ],
+);
+
+export const consoleAuthOrganizationRole = pgTable(
+  "console_auth_organization_role",
+  {
+    id: authId(),
+    organizationId: uuid("organization_id").notNull(),
+    role: text().notNull(),
+    permission: text().notNull(),
+    createdAt: authCreatedAt(),
+    updatedAt: authTime("updated_at"),
+  },
+  (t) => [
+    foreignKey({
+      name: "console_auth_role_org_fk",
+      columns: [t.organizationId],
+      foreignColumns: [consoleAuthOrganization.id],
+    }).onDelete("cascade"),
+    unique("console_auth_org_role_key").on(t.organizationId, t.role),
+    check(
+      "console_auth_role_name_check",
+      sql`${t.role} = lower(btrim(${t.role})) and
+      ${t.role} not in ('', 'owner', 'super_admin') and strpos(${t.role}, ',') = 0`,
+    ),
+    check(
+      "console_auth_role_permission_check",
+      sql`jsonb_typeof(${t.permission}::jsonb) = 'object'`,
+    ),
+  ],
+);
+
+export const consoleAuthSchema = {
+  user: consoleAuthUser,
+  account: consoleAuthAccount,
+  session: consoleAuthSession,
+  verification: consoleAuthVerification,
+  twoFactor: consoleAuthTwoFactor,
+  organization: consoleAuthOrganization,
+  organizationRole: consoleAuthOrganizationRole,
+  member: consoleAuthMember,
+  invitation: consoleAuthInvitation,
+};
+
+// 이전이 완료된 시점의 기록이다. 이후 계정·조직 변경에 따라 수정하거나 연쇄 삭제하지 않는다.
+export const consoleAuthTransfer = pgTable("console_auth_transfer", {
+  accountId: uuid("account_id").primaryKey(),
+  operatorId: uuid("operator_id").notNull(),
+  requestId: uuid("request_id").notNull(),
+  organizationId: uuid("organization_id").notNull(),
+  roleId: uuid("role_id").notNull(),
+  role: text().notNull(),
+  mfaVersion: integer("mfa_version").notNull(),
+  emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true, mode: "string" }).notNull(),
+  passwordChangedAt: timestamp("password_changed_at", {
+    withTimezone: true,
+    mode: "string",
+  }).notNull(),
+  createdAt: authCreatedAt(),
+});
+
+// 신규 계정의 인증 경계를 감사 로그 보존 기간과 분리한다. 최초 지정은 조직당 한 번뿐이다.
+export const consoleAdminRegistration = pgTable(
+  "console_admin_registration",
+  {
+    accountId: uuid("account_id").primaryKey(),
+    organizationId: uuid("organization_id").notNull(),
+    invitationId: uuid("invitation_id").unique(),
+    createdAt: authCreatedAt(),
+  },
+  (t) => [
+    uniqueIndex("console_admin_first_super")
+      .on(t.organizationId)
+      .where(sql`${t.invitationId} is null`),
+  ],
+);
+
+export const consoleAdminEvent = pgTable(
+  "console_admin_event",
+  {
+    id: authId(),
+    organizationId: uuid("organization_id").notNull(),
+    actorId: uuid("actor_id"),
+    operatorUid: integer("operator_uid"),
+    recoveryRequestId: uuid("recovery_request_id"),
+    action: text().notNull(),
+    targetId: uuid("target_id").notNull(),
+    role: text(),
+    actions: text().array(),
+    createdAt: authCreatedAt(),
+  },
+  (t) => [
+    index("console_admin_event_org_time").on(t.organizationId, t.createdAt),
+    check(
+      "console_admin_event_action",
+      sql`${t.action} in ('bootstrap','invite','cancel','accept','createRole','updateRole','deleteRole','assign','revoke','issueRecovery','recover')`,
+    ),
+    uniqueIndex("console_admin_event_recovery")
+      .on(t.recoveryRequestId, t.action)
+      .where(sql`${t.recoveryRequestId} is not null`),
+    check(
+      "console_admin_event_actor",
+      sql`case when ${t.action} = 'issueRecovery' then
+        ${t.actorId} is null and ${t.operatorUid} is not null and ${t.operatorUid} >= 0 and ${t.recoveryRequestId} is not null
+      else
+        ${t.actorId} is not null and ${t.operatorUid} is null and
+        ((${t.action} = 'recover') = (${t.recoveryRequestId} is not null))
+      end`,
+    ),
+  ],
+);
+
 export const profile = pgTable(
   "profile",
   {
@@ -788,6 +1082,10 @@ export const operatorSession = pgTable(
     id: uuid().primaryKey().$defaultFn(v7),
     deviceHash: text("device_hash").notNull().unique("operator_session_device_hash_key"),
     userCodeHash: text("user_code_hash").notNull().unique("operator_session_user_code_hash_key"),
+    organizationId: uuid("organization_id"),
+    consoleSessionId: uuid("console_session_id").references(() => consoleAuthSession.id, {
+      onDelete: "cascade",
+    }),
     accountId: uuid("account_id").references(() => account.id, { onDelete: "cascade" }),
     mfaVersion: integer("mfa_version"),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
@@ -802,6 +1100,16 @@ export const operatorSession = pgTable(
   },
   (t) => [
     index("operator_session_account_id_idx").on(t.accountId),
+    foreignKey({
+      name: "operator_session_org_fk",
+      columns: [t.organizationId],
+      foreignColumns: [consoleAuthOrganization.id],
+    }).onDelete("cascade"),
+    index("operator_session_console_session_idx").on(t.consoleSessionId),
+    check(
+      "operator_session_console_approval_check",
+      sql`(${t.consoleSessionId} is not null) = (${t.organizationId} is not null and ${t.approvedAt} is not null)`,
+    ),
     index("operator_session_expires_at_idx").on(t.expiresAt),
     check(
       "operator_session_hash_check",

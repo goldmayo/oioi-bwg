@@ -12,7 +12,10 @@ import {
 import { forbidden, notFound, redirect } from "next/navigation";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { getAdminWorkspaceAuthorization } from "@/server/auth/admin-page-context";
 import { getRequestContext } from "@/server/auth/request-context";
+
+import { getConsoleSessionConfig } from "@/shared/config/console-runtime";
 
 import AdminAlbumsPage from "./albums/page";
 import GuideEditPage from "./cheer-guides/[id]/edit/page";
@@ -33,6 +36,10 @@ vi.mock("@/server/auth/request-context", () => {
     }),
   };
 });
+vi.mock("@/shared/config/console-runtime", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/shared/config/console-runtime")>()),
+  getConsoleSessionConfig: vi.fn(),
+}));
 vi.mock("@/features/auth", () => ({
   authAbilityQueryKeys: { ability: () => ["auth", "ability"] },
 }));
@@ -99,6 +106,36 @@ beforeEach(() => {
   vi.mocked(listAdminAlbums).mockResolvedValue({ items: [], nextCursor: null });
   vi.mocked(listAdminSongs).mockResolvedValue({ items: [], nextCursor: null });
   vi.mocked(listAdminCheerGuides).mockResolvedValue({ items: [], nextCursor: null });
+});
+
+it("새 인증이 활성화된 요청의 세션 만료 시 관리자 로그인으로 보낸다", async () => {
+  vi.mocked(getConsoleSessionConfig).mockReturnValueOnce({
+    baseURL: "http://localhost",
+    organizationId: "organization",
+    secret: "fixture",
+  });
+  vi.mocked(getRequestContext).mockResolvedValue({
+    user: null,
+    ability: buildAbility({ accountId: null, role: null }),
+  });
+  await expect(HomeCarouselPage()).rejects.toBe(login);
+  expect(redirect).toHaveBeenCalledWith("/admin-access");
+});
+
+it("홈 이미지 조회 권한으로 셸과 캐러셀을 열 수 있어도 다른 업무 URL은 차단한다", async () => {
+  const user = { id: "019a0170-0000-7000-8000-00000000002a" };
+  const ability = buildAbility({ accountId: user.id, role: null });
+  ability.update([{ action: "read", subject: "HomeCarousel" }]);
+  vi.mocked(getRequestContext).mockResolvedValue({ user, ability });
+  const failure = new Error("service reached");
+  vi.mocked(getAdminHomeCarousel).mockRejectedValueOnce(failure);
+  await expect(getAdminWorkspaceAuthorization()).resolves.toMatchObject({ context: { user } });
+  await expect(HomeCarouselPage()).rejects.toBe(failure);
+  for (const [name, render, service] of pages) {
+    if (name === "home carousel") continue;
+    await expect(render()).rejects.toBe(denied);
+    expect(service).not.toHaveBeenCalled();
+  }
 });
 
 describe.each(pages)("%s RSC auth delivery", (_name, render, service) => {
@@ -238,10 +275,12 @@ it("Guide 편집은 전역 브레드크럼에 제목을 전달하고 별도 복�
   });
   const page = await GuideEditPage({
     params: Promise.resolve({ id: guideId }),
+    searchParams: Promise.resolve({ returnTo: "/admin/cheer-guides?mode=FESTIVAL&page=2" }),
   });
   expect(page.props.children[0].props.title).toBe("곡 · 페스티벌 편집");
   expect(page.props.children[1].props.id).toBe(guideId);
   expect(page.props.children[1].props.returnTo).toBeUndefined();
+  expect(page.props.children[0].props.parentHref).toBe("/admin/cheer-guides?mode=FESTIVAL&page=2");
 });
 it("Guide 편집의 없는 대상은 404이고 잘못된 UUID는 조회 전에 차단한다", async () => {
   vi.mocked(getAdminCheerGuideEditor).mockRejectedValue(new AppError("CHEER_GUIDE_NOT_FOUND"));

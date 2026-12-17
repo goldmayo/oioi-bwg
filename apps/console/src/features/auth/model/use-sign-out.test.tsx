@@ -17,6 +17,14 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
+it("Console 세션은 지정한 요청으로만 종료한다", async () => {
+  const endSession = vi.fn().mockResolvedValue(undefined);
+  const { result } = renderHook(() => useSignOut(endSession));
+  await act(async () => result.current.confirm());
+  expect(endSession).toHaveBeenCalledOnce();
+  expect(signOut).not.toHaveBeenCalled();
+});
+
 it("확인을 열거나 취소하는 단계에서는 세션을 종료하지 않는다", () => {
   const { result } = renderHook(useSignOut);
   act(() => result.current.request());

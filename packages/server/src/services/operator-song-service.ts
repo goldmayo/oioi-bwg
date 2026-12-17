@@ -8,7 +8,7 @@ import { findSongsByVideoIds } from "../repositories/song-repository";
 /** youtubeId의 중복을 임의의 한 곡으로 축약하거나 새 곡을 생성하지 않는다. */
 export async function resolveOperatorSongs(ctx: RequestContext, videoIds: string[]) {
   requireUser(ctx);
-  if (ctx.ability.cannot("manage", "all")) throw new AppError("FORBIDDEN");
+  if (ctx.ability.cannot("read", "WaveformSource")) throw new AppError("FORBIDDEN");
   const rows = await findSongsByVideoIds(getDatabase(), videoIds);
   const groups = new Map<string, typeof rows>();
   for (const row of rows) {

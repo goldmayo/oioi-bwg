@@ -7,16 +7,24 @@ import { z } from "zod";
 
 import { jsonResponse, toErrorResponse } from "@/server/http/api-response";
 import { readBoundedJsonBody } from "@/server/http/bounded-json-body";
-import { getOperatorToken, operatorNoStore } from "@/server/operator/boundary";
+import {
+  getOperatorToken,
+  operatorNoStore,
+  operatorOrganizationId,
+} from "@/server/operator/boundary";
 
 import { readRequestObservation } from "@/shared/lib/observability-correlation";
 export async function POST(request: Request) {
   try {
     const token = getOperatorToken(request);
-    await authorizeOperatorToken(token);
+    const organizationId = operatorOrganizationId();
+    await authorizeOperatorToken(token, new Date(), organizationId);
     z.strictObject({}).parse(await readBoundedJsonBody(request, 1024));
     return operatorNoStore(
-      jsonResponse(operatorRevokeResultSchema, await revokeOperatorToken(token)),
+      jsonResponse(
+        operatorRevokeResultSchema,
+        await revokeOperatorToken(token, new Date(), organizationId),
+      ),
     );
   } catch (error) {
     return operatorNoStore(

@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { buildAbility } from "@oioi-bwg/server/auth/ability";
+import { buildAbility, createEmptyAbility } from "@oioi-bwg/server/auth/ability";
 import { AppError } from "@oioi-bwg/server/errors/app-error";
 import { beforeEach, expect, it, vi } from "vitest";
 
@@ -78,6 +78,19 @@ it.each([
   expect(state.save).not.toHaveBeenCalled();
   expect(state.upload).not.toHaveBeenCalled();
 });
+
+it("초안 편집자는 저장만 가능하며 업로드와 공개 변경은 본문을 읽기 전에 거절한다", async () => {
+  const ability = createEmptyAbility();
+  ability.update([{ action: ["read", "update"], subject: "HomeCarousel" }]);
+  state.auth.mockResolvedValue({ context: { user: { id }, ability }, mfaVersion: 3 });
+  expect((await PUT(request({ expectedLockVersion: 0, items: [] }, "PUT"))).status).toBe(200);
+  for (const handler of [upload, publish, hide]) {
+    const input = request({ expectedLockVersion: 1 });
+    expect((await handler(input)).status).toBe(403);
+    expect(input.bodyUsed).toBe(false);
+  }
+});
+
 it("다른 origin, 큰 JSON과 저장 경합을 명시적인 실패로 반환한다", async () => {
   expect(
     (await publish(request({ expectedLockVersion: 1 }, "POST", "https://evil.example"))).status,

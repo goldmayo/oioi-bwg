@@ -18,6 +18,7 @@ import {
   getConsoleCookies,
   getConsoleOrigin,
   getConsoleRuntimeConfig,
+  isLegacyConsoleAuthEnabled,
 } from "@/shared/config/console-runtime";
 
 // Console은 Web과 별도 프로세스다. Auth.js URL 추론도 명시적 설정에 고정한다.
@@ -42,6 +43,7 @@ const {
   signIn: authSignIn,
   signOut: authSignOut,
 } = NextAuth(async () => {
+  if (!isLegacyConsoleAuthEnabled()) throw new AppError("FORBIDDEN");
   const observation = await getRequestObservation();
   const config = getConsoleRuntimeConfig();
   return {
@@ -121,6 +123,7 @@ export { auth, handlers };
 
 /** 기존 feature Action은 FormData만 전달하고 request/Auth.js 경계는 이 adapter가 소유한다. */
 export async function signIn(formData: FormData) {
+  if (!isLegacyConsoleAuthEnabled()) throw new AppError("FORBIDDEN");
   try {
     assertConsoleOrigin(await headers());
     // 성공 시 쿠키를 발급하고 반환한다. 폼은 redirect 예외 없이 고정된 관리 화면으로 이동한다.
@@ -148,6 +151,7 @@ export async function signIn(formData: FormData) {
 }
 
 export async function signOut() {
+  if (!isLegacyConsoleAuthEnabled()) throw new AppError("FORBIDDEN");
   assertConsoleOrigin(await headers());
   await authSignOut({ redirectTo: "/admin-login" });
 }

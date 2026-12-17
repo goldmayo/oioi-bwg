@@ -12,12 +12,14 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/sh
 import styles from "./admin-shell.module.css";
 
 export function AdminShell({
+  canManage,
   navigation: navContent,
   breadcrumbs,
   headerActions,
   sidebarFooter,
   children,
 }: {
+  canManage: boolean;
   navigation: ReactNode;
   breadcrumbs: ReactNode;
   headerActions: ReactNode;
@@ -26,10 +28,12 @@ export function AdminShell({
 }) {
   const [isMinimized, setIsMinimized] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const home = canManage ? adminPaths.dashboard : adminPaths.homeCarousel;
+  const homeLabel = canManage ? "OIOIBWG 대시보드 홈" : "OIOIBWG 홈 이미지 관리";
   const brand = (
     <Link
-      href={adminPaths.dashboard}
-      aria-label="OIOIBWG 대시보드 홈"
+      href={home}
+      aria-label={homeLabel}
       className="text-sidebar-foreground flex min-h-11 min-w-11 items-center gap-2 rounded-md group-data-[collapsed=true]/sidebar:justify-center focus-visible:outline-2 focus-visible:outline-offset-4 md:min-h-8"
     >
       <AppLogo className="md:text-base" />
@@ -95,8 +99,8 @@ export function AdminShell({
         <header className="border-border flex min-h-13 shrink-0 items-center justify-between gap-2 border-b px-3 md:min-h-10 md:px-4">
           <div className="md:hidden">
             <Link
-              href={adminPaths.dashboard}
-              aria-label="OIOIBWG 대시보드 홈"
+              href={home}
+              aria-label={homeLabel}
               className="flex size-11 items-center justify-center rounded-md focus-visible:outline-2"
             >
               <AppLogo compact />

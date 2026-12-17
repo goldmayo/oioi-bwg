@@ -81,6 +81,7 @@ export function GuideFilters({
       <div className="hidden flex-wrap gap-2 md:flex">{fields}</div>
       <ListFilterSheet
         id="guide-filters"
+        urlBacked
         title="응원법 필터"
         activeCount={activeCount}
         values={values}

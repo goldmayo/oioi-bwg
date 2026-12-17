@@ -13,6 +13,7 @@ import type { AlbumFormValues } from "./schemas";
 export function useAlbumScreen(
   album: AdminAlbumSummary | undefined,
   onMutationError?: (error: unknown) => void,
+  returnTo: string = adminPaths.albumList,
 ) {
   const queryClient = useQueryClient();
   const create = useMutation({ ...albumMutations.create(), onError: onMutationError });
@@ -30,6 +31,6 @@ export function useAlbumScreen(
       } else await create.mutateAsync(input);
       await queryClient.invalidateQueries({ queryKey: albumQueryKeys.adminList() });
     },
-    saved: () => window.location.replace(adminPaths.albumList),
+    saved: () => window.location.replace(returnTo),
   };
 }

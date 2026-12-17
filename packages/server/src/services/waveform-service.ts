@@ -51,7 +51,8 @@ export async function getWaveformJob(ctx: RequestContext, id: string) {
 }
 /** JSON 조회는 생성 권한/Queue와 독립이며 기존 가사와 Cue를 변경하지 않는다. */
 export async function getSongWaveform(ctx: RequestContext, id: string) {
-  admin(ctx);
+  requireUser(ctx);
+  if (ctx.ability.cannot("read", "WaveformSource")) throw new AppError("FORBIDDEN");
   const row = await findSongWaveform(getDatabase(), id);
   if (!row) throw new AppError("SONG_NOT_FOUND");
   return row.data && row.data.source.id === row.videoId ? row.data : null;
@@ -63,7 +64,9 @@ export async function importSongWaveform(
   result: WaveformData,
   options: { replaceExisting?: boolean } = {},
 ) {
-  const accountId = admin(ctx);
+  requireUser(ctx);
+  if (ctx.ability.cannot("register", "WaveformSource")) throw new AppError("FORBIDDEN");
+  const accountId = ctx.user.id;
   return getDatabase().transaction(async (tx) => {
     const song = await lockWaveformSong(tx, songId);
     if (!song) throw new AppError("SONG_NOT_FOUND");

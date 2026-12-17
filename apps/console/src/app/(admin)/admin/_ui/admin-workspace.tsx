@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 
+import type { WorkspaceAccess } from "../_config/admin-navigation";
 import { AdminLocationProvider, useAdminNavigation } from "../_model/admin-location";
 
 import { AdminBreadcrumbs } from "./admin-breadcrumbs";
@@ -11,29 +12,37 @@ import AdminSidebar from "./admin-sidebar";
 import { NotificationBell } from "./notification-bell";
 import { ThemeToggle } from "./theme-toggle";
 
-function Workspace({ children }: { children: ReactNode }) {
+type WorkspaceProps = { children: ReactNode; access: WorkspaceAccess };
+
+function Workspace({ children, access }: WorkspaceProps) {
   const { backLink, breadcrumbs, section } = useAdminNavigation();
   return (
     <AdminShell
-      navigation={<AdminSidebar activeHref={section?.href} />}
-      breadcrumbs={<AdminBreadcrumbs items={breadcrumbs} backLink={backLink} />}
+      canManage={access.canManage}
+      navigation={<AdminSidebar access={access} activeHref={section?.href} />}
+      breadcrumbs={
+        <AdminBreadcrumbs
+          items={access.canManage ? breadcrumbs : breadcrumbs.slice(-1)}
+          backLink={access.canManage ? backLink : undefined}
+        />
+      }
       headerActions={
         <>
           <ThemeToggle />
-          <NotificationBell />
+          {access.canManage && <NotificationBell />}
         </>
       }
-      sidebarFooter={<AdminLogoutAction />}
+      sidebarFooter={<AdminLogoutAction consoleSession={access.consoleSession} />}
     >
       {children}
     </AdminShell>
   );
 }
 
-export function AdminWorkspace({ children }: { children: ReactNode }) {
+export function AdminWorkspace(props: WorkspaceProps) {
   return (
     <AdminLocationProvider>
-      <Workspace>{children}</Workspace>
+      <Workspace {...props} />
     </AdminLocationProvider>
   );
 }

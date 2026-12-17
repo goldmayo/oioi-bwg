@@ -98,6 +98,9 @@
       "dependsOn": ["^transit"],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "!public/**/*.{avif,gif,ico,jpeg,jpg,png,svg,webp,woff,woff2,ttf,otf,eot,txt}",
+        "!**/*.css",
+        "!**/*.md",
         "!**/.next/**",
         "!**/.turbo/**",
         "!*.tsbuildinfo",
@@ -120,6 +123,9 @@
       "dependsOn": ["^transit"],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "!public/**/*.{avif,gif,ico,jpeg,jpg,png,svg,webp,woff,woff2,ttf,otf,eot,txt}",
+        "!**/*.css",
+        "!**/*.md",
         "!**/.next/**",
         "!**/.turbo/**",
         "!*.tsbuildinfo",
@@ -153,6 +159,9 @@
       "dependsOn": ["^transit"],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "!public/**/*.{avif,gif,ico,jpeg,jpg,png,svg,webp,woff,woff2,ttf,otf,eot,txt}",
+        "!**/*.css",
+        "!**/*.md",
         "!**/.next/**",
         "!**/.turbo/**",
         "!*.tsbuildinfo",
@@ -175,6 +184,9 @@
       "dependsOn": ["^transit"],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "!public/**/*.{avif,gif,ico,jpeg,jpg,png,svg,webp,woff,woff2,ttf,otf,eot,txt}",
+        "!**/*.css",
+        "!**/*.md",
         "!**/.next/**",
         "!**/.turbo/**",
         "!*.tsbuildinfo",

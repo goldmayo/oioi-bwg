@@ -22,7 +22,14 @@ function values(data: AdminHomeCarousel): SaveHomeCarouselDraft {
   };
 }
 
-export function useCarouselEditor() {
+export interface CarouselAccess {
+  canUpdate: boolean;
+  canUpload: boolean;
+  canPublish: boolean;
+  canUnpublish: boolean;
+}
+
+export function useCarouselEditor(access: CarouselAccess) {
   const { data, isFetching } = useSuspenseQuery(homeCarouselQueries.admin());
   const client = useQueryClient();
   const [base, setBase] = useState(data);
@@ -71,10 +78,13 @@ export function useCarouselEditor() {
   };
   const saveDraft = form.handleSubmit(
     async (input) => {
+      if (!access.canUpdate) return;
       try {
         accept(
           await save.mutateAsync(input),
-          "초안을 저장했습니다. 공개본에 반영하려면 저장된 초안 공개를 눌러 주세요.",
+          access.canPublish
+            ? "초안을 저장했습니다. 공개본에 반영하려면 저장된 초안 공개를 눌러 주세요."
+            : "초안을 저장했습니다. 공개하려면 슈퍼 관리자에게 요청해 주세요.",
         );
       } catch (reason) {
         fail(reason);
@@ -86,6 +96,7 @@ export function useCarouselEditor() {
     },
   );
   const changePublication = async (show: boolean) => {
+    if (show ? !access.canPublish : !access.canUnpublish) return;
     if (form.formState.isDirty || busy || conflict || data.lockVersion !== base.lockVersion) return;
     try {
       const input = { expectedLockVersion: base.lockVersion };
@@ -100,6 +111,7 @@ export function useCarouselEditor() {
     }
   };
   const uploadImage = async (file: File, index?: number) => {
+    if (!access.canUpdate || !access.canUpload) return;
     if (busy || (index === undefined && fields.fields.length >= 10)) return;
     if (
       !["image/avif", "image/jpeg", "image/png", "image/webp"].includes(file.type) ||
@@ -132,6 +144,7 @@ export function useCarouselEditor() {
     form,
     fields,
     base,
+    canUpload: access.canUpdate && access.canUpload,
     data,
     busy,
     isFetching,

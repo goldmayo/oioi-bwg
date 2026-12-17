@@ -142,6 +142,37 @@ def compose(file, environment, *args):
     return run(['docker', 'compose', '-p', 'oioi-bwg-development', *files, *args], environment)
 
 
+def check_auth_transition(before, after):
+    previous = before.get('CONSOLE_AUTH_MODE') if before else None
+    mode = after.get('CONSOLE_AUTH_MODE')
+    if previous is None and mode is None:
+        return
+    # Once the host enters maintenance, omitting configuration must never reopen Auth.js.
+    require(mode in ('disabled', 'better-auth'))
+    if previous is None:
+        require(mode == 'disabled')
+    if not before:
+        return
+    require(before['CONSOLE_MFA_ENCRYPTION_KEY'] == after['CONSOLE_MFA_ENCRYPTION_KEY'])
+    # Rotate before recording the disabled rollback snapshot, never during its restoration.
+    same_key = before['CONSOLE_AUTH_SECRET'] == after['CONSOLE_AUTH_SECRET']
+    require(same_key == (previous is not None))
+    if previous == mode == 'better-auth':
+        for key in ('CONSOLE_BETTER_AUTH_SECRET', 'CONSOLE_BETTER_AUTH_ORGANIZATION_ID'):
+            require(before[key] == after[key])
+
+
+def smoke_auth(config, console):
+    mode = console.get('CONSOLE_AUTH_MODE')
+    if mode is None:
+        return
+    statuses = ('503', '503') if mode == 'disabled' else ('404', '200')
+    for path, expected in zip(('/api/auth/session', '/admin-access'), statuses):
+        actual = run(['curl', '--silent', '--max-time', '15', '--output', '/dev/null',
+                      '--write-out', '%{http_code}', 'http://127.0.0.1:' + config['CONSOLE_PORT'] + path])
+        require(actual == expected)
+
+
 def smoke(config, apps=APPS):
     for app in apps:
         port = config['APP_PORT' if app == 'web' else 'CONSOLE_PORT']
@@ -235,7 +266,10 @@ def deploy(digests, encoded):
                 materializer.materialize(app, public, mapping, snapshot / (app + '.env'))
         web = materializer.read_env(snapshot / 'web.env')
         console = materializer.read_env(snapshot / 'console.env')
-        require(web['AUTH_SECRET'] not in {console['CONSOLE_AUTH_SECRET'], console['CONSOLE_MFA_ENCRYPTION_KEY']})
+        old_console = materializer.read_env(old / 'console.env') if old else None
+        check_auth_transition(old_console, console)
+        require(web['AUTH_SECRET'] not in {console['CONSOLE_AUTH_SECRET'], console['CONSOLE_MFA_ENCRYPTION_KEY'],
+                                           console.get('CONSOLE_BETTER_AUTH_SECRET')})
         require(web['DATABASE_URL'] == console['DATABASE_URL'])
         require(bool(gid) == (console.get('CONSOLE_WAVEFORM_RUNNER_ENABLED') == 'true'))
         require(web['AUTH_SECRET'] != console.get('CONSOLE_WAVEFORM_RUNNER_TOKEN'))
@@ -263,6 +297,7 @@ def deploy(digests, encoded):
                 compose(file, environment, 'up', '-d', '--wait', 'web', 'console')
             with timing('smoke'):
                 smoke(config)
+                smoke_auth(config, console)
             (snapshot / 'containers.json').write_text(json.dumps(containers(file, environment, candidate)))
             if legacy_digest:
                 compose(legacy / 'compose.yml', legacy_env, 'rm', '-f', 'app')
@@ -288,6 +323,7 @@ def deploy(digests, encoded):
                             atomic(file.with_name('compose.waveform.yml'), (old / 'compose.waveform.yml').read_bytes())
                         compose(file, old_environment, 'up', '-d', '--wait', 'web', 'console')
                         smoke(old_config)
+                        smoke_auth(old_config, old_console)
                         require(containers(file, old_environment, old_candidate) == json.loads((old / 'containers.json').read_text()))
                     elif legacy_digest:
                         compose(file, compose_env(candidate, config, runtime), 'stop', 'web', 'console')

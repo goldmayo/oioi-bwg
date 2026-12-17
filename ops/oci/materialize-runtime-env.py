@@ -13,19 +13,42 @@ SECRETS = {
     'web': {'DB_APP_PASSWORD', 'AUTH_SECRET', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY'},
     'console': {'DB_APP_PASSWORD', 'CONSOLE_AUTH_SECRET', 'CONSOLE_MFA_ENCRYPTION_KEY',
                 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'FIREBASE_SERVICE_ACCOUNT_JSON',
-                'CONSOLE_WAVEFORM_RUNNER_TOKEN', 'GA4_SERVICE_ACCOUNT_JSON'},
+                'CONSOLE_WAVEFORM_RUNNER_TOKEN', 'GA4_SERVICE_ACCOUNT_JSON',
+                'CONSOLE_INVITATION_EMAIL_JSON', 'CONSOLE_BETTER_AUTH_SECRET'},
 }
 CONSOLE_PUBLIC = {'CONSOLE_ORIGIN', 'CONSOLE_MFA_ENROLLMENT_ENABLED', 'CONSOLE_OPERATOR_ENABLED',
+                  'CONSOLE_AUTH_MODE', 'CONSOLE_BETTER_AUTH_ORGANIZATION_ID',
                   'R2_ENDPOINT', 'R2_BUCKET', 'ASSETS_PUBLIC_BASE_URL', 'CONSOLE_PUSH_ENABLED',
                   'FIREBASE_PROJECT_ID', 'FIREBASE_API_KEY', 'FIREBASE_APP_ID',
                   'FIREBASE_MESSAGING_SENDER_ID', 'FIREBASE_VAPID_PUBLIC_KEY',
                   'CONSOLE_WAVEFORM_RUNNER_ENABLED', 'CONSOLE_WAVEFORM_GENERATION_ENABLED',
-                  'CONSOLE_WAVEFORM_ALLOWED_VIDEO_IDS', 'GA4_PROPERTY_ID'}
+                  'CONSOLE_WAVEFORM_ALLOWED_VIDEO_IDS', 'GA4_PROPERTY_ID',
+                  'CONSOLE_INVITATION_EMAIL_ENABLED'}
 
 
 def require(condition):
     if not condition:
         raise ValueError('Invalid runtime configuration')
+
+
+def require_auth_key(key):
+    decoded = base64.b64decode(key, validate=True)
+    require(len(decoded) == 32 and base64.b64encode(decoded).decode() == key)
+
+
+def console_auth_secrets(public, mapping, origin):
+    mode = public.get('CONSOLE_AUTH_MODE')
+    require(mode in {None, 'disabled', 'better-auth'})
+    if mode is not None:
+        require(public['CONSOLE_MFA_ENROLLMENT_ENABLED'] == 'false')
+    organization = public.get('CONSOLE_BETTER_AUTH_ORGANIZATION_ID')
+    if mode != 'better-auth':
+        require(organization is None and 'CONSOLE_BETTER_AUTH_SECRET' not in mapping)
+        return set()
+    require(origin.scheme == 'https' and origin.hostname not in {'127.0.0.1', 'localhost', '::1'})
+    require(organization and
+            re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}', organization))
+    return {'CONSOLE_BETTER_AUTH_SECRET'}
 
 
 def read_env(path):
@@ -66,6 +89,7 @@ def materialize(app, public_path, map_path, output):
         require(public['CONSOLE_MFA_ENROLLMENT_ENABLED'] in {'true', 'false'})
         required = {'DB_APP_PASSWORD', 'CONSOLE_AUTH_SECRET', 'CONSOLE_MFA_ENCRYPTION_KEY',
                     'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY'}
+        required.update(console_auth_secrets(public, mapping, origin))
         public.setdefault('CONSOLE_OPERATOR_ENABLED', 'false')
         require(public['CONSOLE_OPERATOR_ENABLED'] in {'true', 'false'})
         public.setdefault('CONSOLE_PUSH_ENABLED', 'false')
@@ -80,6 +104,13 @@ def materialize(app, public_path, map_path, output):
             required.add('GA4_SERVICE_ACCOUNT_JSON')
         else:
             require('GA4_SERVICE_ACCOUNT_JSON' not in mapping)
+        invitation_email = public.get('CONSOLE_INVITATION_EMAIL_ENABLED', 'false')
+        require(invitation_email in {'true', 'false'})
+        if invitation_email == 'true':
+            require(origin.scheme == 'https')
+            required.add('CONSOLE_INVITATION_EMAIL_JSON')
+        else:
+            require('CONSOLE_INVITATION_EMAIL_JSON' not in mapping)
         for flag in ('CONSOLE_WAVEFORM_RUNNER_ENABLED', 'CONSOLE_WAVEFORM_GENERATION_ENABLED'):
             if flag in public:
                 require(public[flag] in {'true', 'false'})
@@ -116,9 +147,12 @@ def materialize(app, public_path, map_path, output):
         values[key] = value
     if app == 'console':
         key = values['CONSOLE_MFA_ENCRYPTION_KEY']
-        decoded = base64.b64decode(key, validate=True)
-        require(len(decoded) == 32 and base64.b64encode(decoded).decode() == key
-                and key != values['CONSOLE_AUTH_SECRET'] and len(values['CONSOLE_AUTH_SECRET'].encode('utf-16-le')) >= 64)
+        require_auth_key(key)
+        require(key != values['CONSOLE_AUTH_SECRET'] and len(values['CONSOLE_AUTH_SECRET'].encode('utf-16-le')) >= 64)
+        if 'CONSOLE_BETTER_AUTH_SECRET' in values:
+            secret = values['CONSOLE_BETTER_AUTH_SECRET']
+            require_auth_key(secret)
+            require(secret not in {key, values['CONSOLE_AUTH_SECRET']})
         token = values.get('CONSOLE_WAVEFORM_RUNNER_TOKEN')
         if token is not None:
             require(re.fullmatch(r'[0-9a-f]{64}', token) and token != values['CONSOLE_AUTH_SECRET'])
@@ -127,6 +161,12 @@ def materialize(app, public_path, map_path, output):
             require(isinstance(account, dict) and account.get('type') == 'service_account'
                     and all(isinstance(account.get(field), str) and account[field].strip()
                             for field in ('client_email', 'private_key')))
+        if 'CONSOLE_INVITATION_EMAIL_JSON' in values:
+            mail = json.loads(values['CONSOLE_INVITATION_EMAIL_JSON'])
+            require(isinstance(mail, dict) and mail.keys() == {
+                'tenancyId', 'userId', 'fingerprint', 'privateKey',
+                'region', 'compartmentId', 'senderAddress',
+            } and all(isinstance(value, str) and value.strip() for value in mail.values()))
     password = values.pop('DB_APP_PASSWORD')
     values['DATABASE_URL'] = f'postgresql://{user}:{quote(password, safe="")}@{host}:{port}/{name}'
     required_keys = os.environ.get('REQUIRED_RUNTIME_KEYS', '').split()

@@ -6,6 +6,8 @@ import { AdminPageLocation } from "../_model/admin-location";
 import { AdminWorkspace } from "./admin-workspace";
 
 const route = vi.hoisted(() => ({ pathname: "/admin/songs" }));
+const legacy = { canManage: true, consoleSession: false, canUseOperator: false };
+vi.mock("@/entities/console-admin", () => ({ logoutAdmin: vi.fn() }));
 vi.mock("next/navigation", () => ({ usePathname: () => route.pathname }));
 vi.mock("@/features/auth", () => ({
   useSignOut: () => ({
@@ -19,6 +21,36 @@ vi.mock("@/features/auth", () => ({
 }));
 vi.mock("./notification-bell", () => ({ NotificationBell: () => <button>알림</button> }));
 afterEach(cleanup);
+
+it("홈 이미지 담당자에게 대시보드 링크나 알림을 제공하지 않는다", () => {
+  route.pathname = "/admin/home-carousel";
+  const access = { canManage: false, consoleSession: true, canUseOperator: false };
+  const { rerender } = render(<AdminWorkspace access={access}>홈 이미지</AdminWorkspace>);
+  const menu = within(screen.getByRole("navigation", { name: "관리자 메뉴" }));
+  expect(menu.getAllByRole("link").map((link) => link.textContent)).toEqual(["홈 이미지 관리"]);
+  expect(screen.queryByRole("button", { name: "알림" })).toBeNull();
+  expect(
+    screen
+      .getAllByRole("link")
+      .every((link) => link.getAttribute("href") === "/admin/home-carousel"),
+  ).toBe(true);
+  rerender(<AdminWorkspace access={{ ...access, canUseOperator: true }}>홈 이미지</AdminWorkspace>);
+  expect(menu.getByRole("link", { name: "Operator 연결" }).getAttribute("href")).toBe(
+    "/operator-connect",
+  );
+  expect(menu.queryByRole("link", { name: "관리자 관리" })).toBeNull();
+});
+
+it("새 인증으로 로그인한 슈퍼 관리자에게만 관리자 관리 링크를 제공한다", () => {
+  route.pathname = "/admin";
+  const { rerender } = render(<AdminWorkspace access={legacy}>대시보드</AdminWorkspace>);
+  expect(screen.queryByRole("link", { name: "관리자 관리" })).toBeNull();
+  rerender(<AdminWorkspace access={{ ...legacy, consoleSession: true }}>대시보드</AdminWorkspace>);
+  expect(screen.getByRole("link", { name: "관리자 관리" }).getAttribute("href")).toBe(
+    "/admin-accounts",
+  );
+  expect(screen.getByRole("button", { name: "알림" })).toBeTruthy();
+});
 it("대시보드·목록·상세·편집 모두 같은 루트 헤더와 사이드바를 사용한다", () => {
   for (const pathname of [
     "/admin",
@@ -31,7 +63,7 @@ it("대시보드·목록·상세·편집 모두 같은 루트 헤더와 사이�
   ]) {
     route.pathname = pathname;
     const { unmount } = render(
-      <AdminWorkspace>
+      <AdminWorkspace access={legacy}>
         <h1>화면 본문</h1>
       </AdminWorkspace>,
     );
@@ -46,7 +78,7 @@ it("대시보드·목록·상세·편집 모두 같은 루트 헤더와 사이�
 });
 it("대시보드 관리와 대시보드를 오갈 때 같은 주소의 경로 항목을 중복 표시하지 않는다", () => {
   route.pathname = "/admin/dashboard/settings";
-  const workspace = () => <AdminWorkspace>화면 본문</AdminWorkspace>;
+  const workspace = () => <AdminWorkspace access={legacy}>화면 본문</AdminWorkspace>;
   const { rerender } = render(workspace());
   const breadcrumbs = screen.getByRole("navigation", { name: "현재 위치" });
   const labels = () =>
@@ -67,7 +99,7 @@ it("대시보드 관리와 대시보드를 오갈 때 같은 주소의 경로 �
 it("페이지가 제공한 제목을 표시하며 다른 경로로 넘어가면 이전 제목을 쓰지 않는다", async () => {
   route.pathname = "/admin/songs/123";
   const { rerender } = render(
-    <AdminWorkspace>
+    <AdminWorkspace access={legacy}>
       <AdminPageLocation title="곡 A · 곡 정보" />
     </AdminWorkspace>,
   );
@@ -78,7 +110,7 @@ it("페이지가 제공한 제목을 표시하며 다른 경로로 넘어가면 
   );
   route.pathname = "/admin/notifications";
   rerender(
-    <AdminWorkspace>
+    <AdminWorkspace access={legacy}>
       <p>알림 본문</p>
     </AdminWorkspace>,
   );
@@ -90,7 +122,7 @@ it("페이지 제목과 경로가 바뀌어도 접힘 상태와 마운트된 본
   route.pathname = "/admin/songs/123";
   const content = <input aria-label="편집 초안" defaultValue="" />;
   const { rerender } = render(
-    <AdminWorkspace>
+    <AdminWorkspace access={legacy}>
       <AdminPageLocation title="곡 A · 곡 정보" />
       {content}
     </AdminWorkspace>,
@@ -101,7 +133,7 @@ it("페이지 제목과 경로가 바뀌어도 접힘 상태와 마운트된 본
   fireEvent.click(screen.getByRole("button", { name: "사이드바 접기" }));
   route.pathname = "/admin/songs/456";
   rerender(
-    <AdminWorkspace>
+    <AdminWorkspace access={legacy}>
       <AdminPageLocation title="곡 B · 곡 정보" />
       {content}
     </AdminWorkspace>,

@@ -1,6 +1,3 @@
-import { Writable } from "node:stream";
-import { createInterface } from "node:readline/promises";
-
 import { getDatabase } from "@oioi-bwg/server/db";
 import { bootstrapConsoleAdminCredential } from "@oioi-bwg/server/services/console-admin-bootstrap-service";
 
@@ -11,24 +8,7 @@ import {
   verifyOperatorReason,
 } from "./console-mfa-operator-policy";
 
-async function hiddenLine(prompt: string) {
-  if (!process.stdin.isTTY) throw new Error("TTY_REQUIRED");
-  const muted = new Writable({
-    write(_chunk, _encoding, done) {
-      done();
-    },
-  });
-  const input = createInterface({ input: process.stdin, output: muted, terminal: true });
-  const controller = new AbortController();
-  input.once("SIGINT", () => controller.abort());
-  process.stderr.write(prompt);
-  try {
-    return await input.question("", { signal: controller.signal });
-  } finally {
-    input.close();
-    process.stderr.write("\n");
-  }
-}
+import { hiddenLine } from "./hidden-line";
 
 async function main() {
   const request = parseOperatorArguments(["mfa-reset", ...process.argv.slice(2)]);
