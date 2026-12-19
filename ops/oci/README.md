@@ -609,10 +609,19 @@ root 보호 경로에 백업한다. GA4를 지원하는 materializer와 두 입�
 모두 0인지 확인한다. 기존 전환 확인값을 재사용하지 않는다. 계정·MFA 버전·사용한 OTP·역할·감사와
 이전용 키는 보존한다. 원인 해결 후 다시 `cutover`부터 검증한다. DB 백업 복원으로 로그인 상태를 되살리지 않는다.
 
-초대 메일은 별도 승인 후 HTTPS 환경에서 `CONSOLE_INVITATION_EMAIL_ENABLED=true`와
-`CONSOLE_INVITATION_EMAIL_JSON` 전용 Vault 매핑을 함께 추가한다. 필수 필드는
-[매핑 예시](console-runtime-secrets.env.example)를 따른다. 비활성일 때 매핑을 생략한다.
-Web 메일 비밀을 Console에 복사하지 않는다. 설정 검증 중에는 메일을 보내지 않는다.
+초대 메일은 [Console 초대 메일 계약](../../docs/migration/oioi-bwg-architecture-clean-v1/11-content-i18n-assets-runtime-architecture.md#console-관리자-초대-메일)에
+따라 별도 승인 후 운영 HTTPS Console에서만 활성화한다. 호스트가 Instance Principal로 Vault를 읽고
+Console은 전용 OCI 사용자의 서명 키로 제출한다. [Instance Principal 인증](https://docs.oracle.com/en-us/iaas/tools/python/latest/api/signing.html)은
+인스턴스 메타데이터에 의존하므로 컨테이너에서는 사용하지 않는다. 두 앱의 IMDS 차단을 유지한다.
+
+- §9.2.3의 절차로 기존 `runtime_secret_ocids`를 보존하고 초대 전용 Secret OCID 한 건만 추가한다.
+  [호스트 권한](../../infra/oci/iam.tf) 변경 계획에서 해당 Secret의 `read secret-bundles` 추가만 확인한다.
+  Web 메일 비밀을 복사하거나 GitHub에 Vault 권한을 부여하지 않는다.
+- `console-runtime-public.env`의 `CONSOLE_INVITATION_EMAIL_ENABLED=true`와
+  [비밀 매핑](console-runtime-secrets.env.example)의 `CONSOLE_INVITATION_EMAIL_JSON`을 함께 적용한다.
+  비활성화 시 플래그를 끄고 매핑을 뺀다. 기존 인증·MFA 설정은 유지한다.
+- §9.2.5의 호스트 파일 대조 후 보호된 임시 파일에서 설정 생성을 확인한다. 이때 메일을 보내지 않는다.
+  발신 주소·리전·OCID·지문과 PEM의 형식만 검사한다. 키 일치와 제출 권한은 별도로 확인한다.
 
 ### 9.2.5. 운영 준비와 승인 순서
 
@@ -684,11 +693,14 @@ Web 메일 비밀을 Console에 복사하지 않는다. 설정 검증 중에는 
 
 #### 초대 메일 수용
 
-1. 전용 OCI 발신 주소 승인·리전·구획·제출 권한과 전용 서명 키·지문을 대조한다.
-   [발송 어댑터](../../packages/server/src/email/console-admin-invitation.ts)의 입력 규격과 HTTPS
-   Console 주소를 확인한다. 설정 생성 성공만으로 OCI 제출이나 수신 성공을 판정하지 않는다.
-2. 승인 전에는 발송을 끄고 전용 매핑을 생략한다. 승인 후 §9.2.4 설정을 적용하고 기존 계정과
-   겹치지 않는 담당자 소유 수신함 하나에 최소 권한의 초대 한 건으로 제한한다.
+1. 기존 `no-reply` 주소가 [승인된 발신자](https://docs.oracle.com/en-us/iaas/Content/Email/Reference/gettingstarted_topic-Create_an_approved_sender.htm)인지
+   등록 리전과 구획을 대조한다. 전용 사용자에게 해당 구획의 발송에 필요한 권한만 있으면 주소를 재사용한다.
+   [등록한 공개키의 지문](https://docs.oracle.com/en-us/iaas/Content/API/Concepts/apisigningkey.htm)과
+   전용 서명 키의 일치 여부, [발송 어댑터](../../packages/server/src/email/console-admin-invitation.ts)가
+   지원하는 리전과 HTTPS Console 주소를 확인한다. 불일치하면 활성화를 보류한다.
+2. 승인 전에는 발송을 끄고 전용 매핑을 생략한다. §9.2.4 설정을 승인된 정상 Promotion으로 적용한 뒤
+   실발송·계정 등록 승인을 별도로 확인한다. 기존 계정과 겹치지 않는 담당자 소유 수신함 하나에
+   최소 권한의 초대 한 건으로 제한한다.
 3. 제출 결과·실수신·정상 도메인·수락·MFA 로그인·권한 제한과 사용한 링크 거절을 확인한다.
    결과가 불명확하면 자동 재전송하지 않는다. 승인 후 재발송했다면 이전 링크 거절도 확인한다.
    실패 시 남은 초대를 취소하고 발송을 중지한다. 검증용 역할과 세션을 정리하고 실수신 근거로

@@ -36,6 +36,33 @@ def require_auth_key(key):
     require(len(decoded) == 32 and base64.b64encode(decoded).decode() == key)
 
 
+def require_invitation_email(raw):
+    mail = json.loads(raw)
+    require(isinstance(mail, dict) and mail.keys() == {
+        'tenancyId', 'userId', 'fingerprint', 'privateKey',
+        'region', 'compartmentId', 'senderAddress',
+    } and all(isinstance(value, str) and value.strip() for value in mail.values()))
+    for kind in ('tenancy', 'user', 'compartment'):
+        require(re.fullmatch(rf'ocid1\.{kind}\.[a-z0-9.-]+', mail[kind + 'Id']))
+    require(re.fullmatch(r'(?:[A-Fa-f0-9]{2}:){15}[A-Fa-f0-9]{2}', mail['fingerprint']))
+    require(re.fullmatch(r'[a-z]+(?:-[a-z0-9]+)+-[0-9]+', mail['region']))
+    # Match the invitation adapter's z.email() format.
+    require(re.fullmatch(r"(?!\.)(?!.*\.\.)[\w'+.-]*[\w+-]@(?:[a-z0-9][a-z0-9-]*\.)+[a-z]{2,}",
+                         mail['senderAddress'], re.ASCII | re.IGNORECASE))
+
+    # Check PEM framing only. Key ownership, fingerprint and sender approval need separate checks.
+    lines = mail['privateKey'].rstrip().splitlines()
+    if lines[-1] == 'OCI_API_KEY':
+        lines.pop()
+    require(len(lines) >= 3 and lines[0] in {'-----BEGIN PRIVATE KEY-----', '-----BEGIN RSA PRIVATE KEY-----'})
+    require(lines[-1] == lines[0].replace('BEGIN', 'END'))
+    require(base64.b64decode(''.join(lines[1:-1]), validate=True))
+
+
+def require_console_https(origin):
+    require(origin.scheme == 'https' and origin.hostname not in {'127.0.0.1', 'localhost', '::1'})
+
+
 def console_auth_secrets(public, mapping, origin):
     mode = public.get('CONSOLE_AUTH_MODE')
     require(mode in {None, 'disabled', 'better-auth'})
@@ -45,7 +72,7 @@ def console_auth_secrets(public, mapping, origin):
     if mode != 'better-auth':
         require(organization is None and 'CONSOLE_BETTER_AUTH_SECRET' not in mapping)
         return set()
-    require(origin.scheme == 'https' and origin.hostname not in {'127.0.0.1', 'localhost', '::1'})
+    require_console_https(origin)
     require(organization and
             re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}', organization))
     return {'CONSOLE_BETTER_AUTH_SECRET'}
@@ -107,7 +134,7 @@ def materialize(app, public_path, map_path, output):
         invitation_email = public.get('CONSOLE_INVITATION_EMAIL_ENABLED', 'false')
         require(invitation_email in {'true', 'false'})
         if invitation_email == 'true':
-            require(origin.scheme == 'https')
+            require_console_https(origin)
             required.add('CONSOLE_INVITATION_EMAIL_JSON')
         else:
             require('CONSOLE_INVITATION_EMAIL_JSON' not in mapping)
@@ -162,11 +189,7 @@ def materialize(app, public_path, map_path, output):
                     and all(isinstance(account.get(field), str) and account[field].strip()
                             for field in ('client_email', 'private_key')))
         if 'CONSOLE_INVITATION_EMAIL_JSON' in values:
-            mail = json.loads(values['CONSOLE_INVITATION_EMAIL_JSON'])
-            require(isinstance(mail, dict) and mail.keys() == {
-                'tenancyId', 'userId', 'fingerprint', 'privateKey',
-                'region', 'compartmentId', 'senderAddress',
-            } and all(isinstance(value, str) and value.strip() for value in mail.values()))
+            require_invitation_email(values['CONSOLE_INVITATION_EMAIL_JSON'])
     password = values.pop('DB_APP_PASSWORD')
     values['DATABASE_URL'] = f'postgresql://{user}:{quote(password, safe="")}@{host}:{port}/{name}'
     required_keys = os.environ.get('REQUIRED_RUNTIME_KEYS', '').split()
