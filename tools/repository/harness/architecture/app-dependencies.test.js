@@ -213,7 +213,6 @@ test("task inputs preserve required invalidation and unrelated cache hashes", (c
     ({ command, resolvedTaskDefinition }) =>
       command !== "<NONEXISTENT>" && resolvedTaskDefinition.cache,
   );
-  assert.equal(baseline.length, 22);
   for (const name of ["type-check", "lint"])
     assert.equal(
       tasks.find(({ taskId }) => taskId === `@oioi-bwg/repository-tools#${name}`)
@@ -231,6 +230,10 @@ test("task inputs preserve required invalidation and unrelated cache hashes", (c
   const appLint = ids(apps, ["lint"]);
   const appUnit = ids(apps, ["test"]);
   const configChecks = ids(["config"], ["type-check", "lint"]);
+  assert.deepEqual(
+    baseline.map(({ taskId }) => taskId).sort(),
+    [...ids(products, ["type-check", "lint", "test"]), ...appBuilds, ...configChecks].sort(),
+  );
   for (const directory of [
     "apps/web",
     "apps/console",
@@ -326,6 +329,13 @@ test("task inputs preserve required invalidation and unrelated cache hashes", (c
       [
         ...ids(apps, ["type-check", "lint", "test", "build"]),
         ...ids(["server", "authorization", "contracts"], ["type-check", "lint", "test"]),
+      ],
+    ],
+    [
+      "packages/authorization/src/home-carousel.ts",
+      [
+        ...ids(apps, ["type-check", "lint", "test", "build"]),
+        ...ids(["server", "authorization"], ["type-check", "lint", "test"]),
       ],
     ],
     [
