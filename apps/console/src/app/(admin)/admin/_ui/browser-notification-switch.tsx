@@ -6,7 +6,7 @@ import { Loader2 } from "lucide-react";
 import { cn } from "@/shared/lib/utils";
 import { Switch } from "@/shared/ui/switch";
 
-import { useNotificationContext } from "./notification-provider";
+import { useNotificationContext } from "../../_ui/notification-provider";
 
 const messages = {
   unavailable: "브라우저 알림을 사용할 수 없습니다. 결과는 알림함에서 확인할 수 있습니다.",

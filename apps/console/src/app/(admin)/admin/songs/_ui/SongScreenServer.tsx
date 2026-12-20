@@ -16,7 +16,7 @@ import { getRequestAuthorization } from "@/server/auth/request-context";
 
 import { getQueryClient } from "@/shared/api/query/get-query-client";
 
-import { AdminPageLocation } from "../../_model/admin-location";
+import { AdminPageLocation } from "../../../_model/admin-location";
 
 import { AdminSongScreen } from "./AdminSongScreen";
 

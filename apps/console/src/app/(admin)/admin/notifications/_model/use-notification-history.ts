@@ -7,7 +7,7 @@ import { parseAsInteger, parseAsStringEnum, useQueryStates } from "nuqs";
 
 import { notificationQueries } from "@/entities/notification";
 
-import { useNotificationActions } from "../../_model/use-notification-actions";
+import { useNotificationActions } from "../../../_model/use-notification-actions";
 
 const queryState = {
   view: parseAsStringEnum(["all", "unread"]).withDefault("all"),

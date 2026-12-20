@@ -101,7 +101,7 @@ const recordRegressions = process.argv.includes("--record-regressions");
 const regressions = [];
 const fixtureSource = `import React from 'react';import {createRoot} from 'react-dom/client';import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import Editor from '${app}/src/features/manage-lyrics/ui/LyricsEditorClient.tsx';
-import {AdminWorkspace} from '${app}/src/app/(admin)/admin/_ui/admin-sidebar.tsx';
+import {AdminWorkspace} from '${app}/src/app/(admin)/_ui/admin-workspace.tsx';
 import {Toaster} from '${app}/src/shared/ui/sonner.tsx';import {toast} from 'sonner';window.__dismissToasts=toast.dismiss;
 window.YT={PlayerState:{PLAYING:1},Player:class{
  constructor(el,options){this.time=4;this.state=2;this.options=options;this.videoId=options.videoId;window.__iframe=this;(window.__players??=[]).push(this);el.innerHTML='<div style="height:100%;display:grid;place-items:center;background:#202c35;color:#dce9f1;font-size:13px">YouTube IFrame 검증 대역</div>';queueMicrotask(()=>options.events.onReady({target:this}));}
@@ -111,7 +111,7 @@ window.YT={PlayerState:{PLAYING:1},Player:class{
 }};
 const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
 const song=new URLSearchParams(location.search).has("actual")?await fetch("/actual-song"+location.search).then(r=>r.json()):${JSON.stringify(song)};
-createRoot(document.getElementById('root')).render(<QueryClientProvider client={client}><AdminWorkspace><Editor song={song} accountId="test-admin" waveformImport={{videoId:song.youtubeId,onError(){}}} saveSongData={async(id,input)=>{const response=await fetch('/save',{method:'POST',body:JSON.stringify(input)});if(!response.ok)throw Error('save rejected');return {id};}}/></AdminWorkspace><Toaster/></QueryClientProvider>);`;
+createRoot(document.getElementById('root')).render(<QueryClientProvider client={client}><AdminWorkspace access={{ canManage: true, consoleSession: true }}><Editor song={song} accountId="test-admin" waveformImport={{videoId:song.youtubeId,onError(){}}} saveSongData={async(id,input)=>{const response=await fetch('/save',{method:'POST',body:JSON.stringify(input)});if(!response.ok)throw Error('save rejected');return {id};}}/></AdminWorkspace><Toaster/></QueryClientProvider>);`;
 const bundling = {
   stdin: { contents: fixtureSource, loader: "tsx", resolveDir: app },
   bundle: true,
@@ -149,7 +149,7 @@ const bundling = {
                   : path === "next/dynamic"
                     ? `import React,{lazy,Suspense} from 'react';export default (load,options)=>{const Component=lazy(load);return props=>React.createElement(Suspense,{fallback:options.loading?React.createElement(options.loading):null},React.createElement(Component,props));};`
                     : path === "auth"
-                      ? `export const signOut=async()=>{};`
+                      ? `export const useSignOut=()=>({open:false,pending:false,request(){},cancel(){},confirm(){}});`
                       : path === "notifications"
                         ? `export const useNotificationContext=()=>({accountId:'test-admin'});`
                         : "export {};",

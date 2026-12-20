@@ -17,6 +17,8 @@ import { getRequestContext } from "@/server/auth/request-context";
 
 import { getConsoleSessionConfig } from "@/shared/config/console-runtime";
 
+import AdminAccountsPage from "../admin-accounts/page";
+
 import AdminAlbumsPage from "./albums/page";
 import GuideEditPage from "./cheer-guides/[id]/edit/page";
 import AdminCheerGuidesPage from "./cheer-guides/page";
@@ -25,6 +27,9 @@ import HomeCarouselPage from "./home-carousel/page";
 import AdminPage from "./page";
 import AdminSongsPage from "./songs/page";
 
+vi.mock("next/server", () => ({ connection: vi.fn() }));
+vi.mock("@/server/auth/admin-access", () => ({ adminAccessEnabled: () => true }));
+vi.mock("../admin-accounts/_ui/AdminAccounts", () => ({ AdminAccounts: () => null }));
 vi.mock("@/server/auth/request-context", () => {
   const getRequestContext = vi.fn();
   return {
@@ -131,6 +136,7 @@ it("홈 이미지 조회 권한으로 셸과 캐러셀을 열 수 있어도 다�
   vi.mocked(getAdminHomeCarousel).mockRejectedValueOnce(failure);
   await expect(getAdminWorkspaceAuthorization()).resolves.toMatchObject({ context: { user } });
   await expect(HomeCarouselPage()).rejects.toBe(failure);
+  await expect(AdminAccountsPage()).rejects.toBe(denied);
   for (const [name, render, service] of pages) {
     if (name === "home carousel") continue;
     await expect(render()).rejects.toBe(denied);

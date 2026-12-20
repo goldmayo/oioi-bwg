@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { http } from "@/shared/api/http-client";
 
-import { createQueryClientFixture } from "../../../../../tests/query-client";
+import { createQueryClientFixture } from "../../../../tests/query-client";
 
 import { NotificationProvider, useNotificationContext } from "./notification-provider";
 

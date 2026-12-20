@@ -3,7 +3,6 @@ import { ReactNode } from "react";
 import { getAdminWorkspaceAuthorization } from "@/server/auth/admin-page-context";
 import { getPushConfig } from "@/server/notifications/config";
 
-import { isConsoleOperatorEnabled } from "@/shared/config/console-runtime";
 import { NavigationConfirmationProvider } from "@/shared/model/navigation-confirmation";
 
 import { AdminWorkspace } from "./_ui/admin-workspace";
@@ -16,17 +15,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   } = await getAdminWorkspaceAuthorization();
   const canManage = ability.can("manage", "all");
   const workspace = (
-    <AdminWorkspace
-      access={{
-        canManage,
-        consoleSession: !!consoleSession,
-        canUseOperator:
-          !!consoleSession &&
-          isConsoleOperatorEnabled() &&
-          ability.can("read", "WaveformSource") &&
-          ability.can("register", "WaveformSource"),
-      }}
-    >
+    <AdminWorkspace access={{ canManage, consoleSession: !!consoleSession }}>
       {children}
     </AdminWorkspace>
   );
