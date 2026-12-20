@@ -5,6 +5,7 @@ import { getAdminPageId } from "@/shared/config/admin-routes";
 import { getAdminNavigation } from "./admin-navigation";
 
 it.each([
+  ["/admin-accounts", ["콘솔", "관리자 계정"]],
   ["/admin/home-carousel", ["콘솔", "홈 이미지 관리"]],
   ["/admin", ["대시보드"]],
   ["/admin/dashboard/settings", ["대시보드", "대시보드 관리"]],

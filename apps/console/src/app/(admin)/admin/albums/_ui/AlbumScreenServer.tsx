@@ -13,7 +13,7 @@ import { getQueryClient } from "@/shared/api/query/get-query-client";
 import { adminPaths } from "@/shared/config/admin-routes";
 import { safeReturnPath } from "@/shared/lib/safe-return-path";
 
-import { AdminPageLocation } from "../../_model/admin-location";
+import { AdminPageLocation } from "../../../_model/admin-location";
 
 import { AdminAlbumScreen } from "./AdminAlbumScreen";
 

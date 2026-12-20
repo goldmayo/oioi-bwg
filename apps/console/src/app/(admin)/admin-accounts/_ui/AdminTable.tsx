@@ -138,7 +138,7 @@ export function AdminTable({
                 )}
               </span>
               {!wide && (
-                <span className="text-muted-foreground block text-xs [overflow-wrap:anywhere]">
+                <span className="text-muted-foreground block text-xs [overflow-wrap:anywhere] break-keep">
                   {item.detail}
                   {item.expiresAt && <span className="block">{item.expiresAt}</span>}
                 </span>

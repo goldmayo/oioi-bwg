@@ -15,8 +15,8 @@ import { getRequestAuthorization } from "@/server/auth/request-context";
 import { getQueryClient } from "@/shared/api/query/get-query-client";
 import { adminLinks } from "@/shared/config/admin-routes";
 
+import { AdminPageLocation } from "../../../_model/admin-location";
 import { getEditorReturnTarget } from "../../_lib/editor-return-target";
-import { AdminPageLocation } from "../../_model/admin-location";
 
 import { AdminLyricsEditor } from "./_ui/AdminLyricsEditor";
 

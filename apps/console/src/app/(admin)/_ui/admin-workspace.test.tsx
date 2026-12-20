@@ -6,7 +6,7 @@ import { AdminPageLocation } from "../_model/admin-location";
 import { AdminWorkspace } from "./admin-workspace";
 
 const route = vi.hoisted(() => ({ pathname: "/admin/songs" }));
-const legacy = { canManage: true, consoleSession: false, canUseOperator: false };
+const legacy = { canManage: true, consoleSession: false };
 vi.mock("@/entities/console-admin", () => ({ logoutAdmin: vi.fn() }));
 vi.mock("next/navigation", () => ({ usePathname: () => route.pathname }));
 vi.mock("@/features/auth", () => ({
@@ -24,8 +24,8 @@ afterEach(cleanup);
 
 it("홈 이미지 담당자에게 대시보드 링크나 알림을 제공하지 않는다", () => {
   route.pathname = "/admin/home-carousel";
-  const access = { canManage: false, consoleSession: true, canUseOperator: false };
-  const { rerender } = render(<AdminWorkspace access={access}>홈 이미지</AdminWorkspace>);
+  const access = { canManage: false, consoleSession: true };
+  render(<AdminWorkspace access={access}>홈 이미지</AdminWorkspace>);
   const menu = within(screen.getByRole("navigation", { name: "관리자 메뉴" }));
   expect(menu.getAllByRole("link").map((link) => link.textContent)).toEqual(["홈 이미지 관리"]);
   expect(screen.queryByRole("button", { name: "알림" })).toBeNull();
@@ -34,21 +34,21 @@ it("홈 이미지 담당자에게 대시보드 링크나 알림을 제공하지 
       .getAllByRole("link")
       .every((link) => link.getAttribute("href") === "/admin/home-carousel"),
   ).toBe(true);
-  rerender(<AdminWorkspace access={{ ...access, canUseOperator: true }}>홈 이미지</AdminWorkspace>);
-  expect(menu.getByRole("link", { name: "Operator 연결" }).getAttribute("href")).toBe(
-    "/operator-connect",
-  );
-  expect(menu.queryByRole("link", { name: "관리자 관리" })).toBeNull();
+  expect(menu.queryByRole("link", { name: "관리자 계정" })).toBeNull();
 });
 
-it("새 인증으로 로그인한 슈퍼 관리자에게만 관리자 관리 링크를 제공한다", () => {
-  route.pathname = "/admin";
+it("새 인증으로 로그인한 슈퍼 관리자에게만 관리자 계정 링크를 제공한다", () => {
+  route.pathname = "/admin-accounts";
   const { rerender } = render(<AdminWorkspace access={legacy}>대시보드</AdminWorkspace>);
-  expect(screen.queryByRole("link", { name: "관리자 관리" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "관리자 계정" })).toBeNull();
   rerender(<AdminWorkspace access={{ ...legacy, consoleSession: true }}>대시보드</AdminWorkspace>);
-  expect(screen.getByRole("link", { name: "관리자 관리" }).getAttribute("href")).toBe(
-    "/admin-accounts",
+  const link = screen.getByRole("link", { name: "관리자 계정" });
+  expect(link.getAttribute("href")).toBe("/admin-accounts");
+  expect(link.getAttribute("aria-current")).toBe("page");
+  expect(screen.getByRole("navigation", { name: "현재 위치" }).textContent).toContain(
+    "관리자 계정",
   );
+  expect(screen.queryByRole("link", { name: "Operator 연결" })).toBeNull();
   expect(screen.getByRole("button", { name: "알림" })).toBeTruthy();
 });
 it("대시보드·목록·상세·편집 모두 같은 루트 헤더와 사이드바를 사용한다", () => {

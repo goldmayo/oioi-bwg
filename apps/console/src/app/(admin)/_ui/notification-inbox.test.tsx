@@ -11,7 +11,7 @@ import {
   useNavigationBlocker,
 } from "@/shared/model/navigation-confirmation";
 
-import { createQueryClientFixture } from "../../../../../tests/query-client";
+import { createQueryClientFixture } from "../../../../tests/query-client";
 
 import { NotificationInbox } from "./notification-inbox";
 import { NotificationProvider } from "./notification-provider";

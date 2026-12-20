@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from "react";
-import { useForm, useWatch } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { adminCommandSchema, delegatedWaveformActions } from "@oioi-bwg/contracts/console-admin";
 import { toast } from "sonner";
 
@@ -7,6 +7,7 @@ import { type AdminCommand, type AdminOverview, useAdminCommand } from "@/entiti
 
 import { ApiError } from "@/shared/api/http-errors";
 import { Button } from "@/shared/ui/button";
+import { Checkbox } from "@/shared/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -17,6 +18,8 @@ import {
   DialogTrigger,
 } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
+import { Label } from "@/shared/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 
 type Role = AdminOverview["roles"][number];
 type Task =
@@ -33,10 +36,16 @@ type Fields = {
   upload: boolean;
   operator: boolean;
 };
+const permissions = [
+  ["read", "홈 캐러셀 조회"],
+  ["update", "초안 저장"],
+  ["upload", "이미지 업로드"],
+  ["operator", "파형 조회·등록 (Operator CLI)"],
+] as const;
 const copy = {
   invite: [
     "관리자 초대",
-    "새 관리자는 초대를 수락하고 다단계 인증을 등록해야 합니다.",
+    "선택한 역할로 초대 메일을 보냅니다. 초대를 수락하려면 다단계 인증을 등록해야 합니다.",
     "초대장을 만들었습니다.",
   ],
   resend: ["초대 재발송", "이전 초대 링크를 새 링크로 교체합니다.", "초대장을 다시 만들었습니다."],
@@ -103,7 +112,7 @@ export function AdminDialog({ data, task, children }: Props & { children: ReactN
       <DialogTrigger asChild>
         <Button
           type="button"
-          variant={primary ? "default" : "ghost"}
+          variant={primary ? "q" : "ghost"}
           className={
             primary
               ? "max-md:h-11"
@@ -159,6 +168,7 @@ function ActionForm({
     formState: { errors, isSubmitting },
   } = useForm<Fields>({
     defaultValues: {
+      role: "",
       read: task.action !== "updateRole" || actions.includes("read"),
       update: actions.includes("update"),
       upload: actions.includes("upload"),
@@ -221,72 +231,105 @@ function ActionForm({
         </p>
       )}
       {action === "invite" && (
-        <label className="grid gap-2">
-          이메일
-          <Input type="email" required maxLength={254} autoComplete="off" {...register("email")} />
-        </label>
+        <div className="grid gap-2">
+          <Label htmlFor="admin-email">이메일</Label>
+          <Input
+            id="admin-email"
+            className="h-11 md:h-9"
+            type="email"
+            placeholder="name@example.com"
+            required
+            maxLength={254}
+            autoComplete="off"
+            {...register("email")}
+          />
+        </div>
       )}
       {(action === "invite" || action === "assign") && (
-        <label className="grid gap-2">
-          역할
-          <select
-            required
-            defaultValue=""
-            className="bg-control-surface border-input focus-visible:outline-ring h-10 w-full min-w-0 rounded-md border px-2"
-            {...register("role")}
-          >
-            <option value="" disabled>
-              역할 선택
-            </option>
-            {data.roles
-              .filter((r) => r.role !== assigned)
-              .map((r) => (
-                <option key={r.id} value={r.role}>
-                  {r.role}
-                </option>
-              ))}
-          </select>
-        </label>
+        <div className="grid min-w-0 gap-2">
+          <Label htmlFor="admin-role">역할</Label>
+          <Controller
+            control={control}
+            name="role"
+            rules={{ required: "역할을 선택해 주세요." }}
+            render={({ field }) => (
+              <Select value={field.value} onValueChange={field.onChange}>
+                <SelectTrigger
+                  id="admin-role"
+                  ref={field.ref}
+                  onBlur={field.onBlur}
+                  aria-invalid={!!errors.role}
+                  aria-describedby={errors.role ? "admin-role-error" : undefined}
+                  className="w-full min-w-0 max-md:data-[size=default]:h-11 [&_[data-slot=select-value]]:truncate"
+                >
+                  <SelectValue placeholder="역할 선택" />
+                </SelectTrigger>
+                <SelectContent position="popper">
+                  {data.roles
+                    .filter((r) => r.role !== assigned)
+                    .map((r) => (
+                      <SelectItem
+                        key={r.id}
+                        value={r.role}
+                        className="max-w-[var(--radix-select-trigger-width)] [overflow-wrap:anywhere] max-md:min-h-11"
+                      >
+                        {r.role}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+            )}
+          />
+          {errors.role && (
+            <p role="alert" id="admin-role-error" className="text-destructive">
+              {errors.role.message}
+            </p>
+          )}
+        </div>
       )}
       {action === "createRole" && (
-        <label className="grid gap-2">
-          역할 이름
-          <Input required maxLength={63} placeholder="carousel-editor" {...register("role")} />
-          <span className="text-muted-foreground text-xs">
+        <div className="grid gap-2">
+          <Label htmlFor="role-name">역할 이름</Label>
+          <Input
+            id="role-name"
+            className="h-11 md:h-9"
+            required
+            maxLength={63}
+            placeholder="carousel-editor"
+            {...register("role")}
+            aria-describedby="role-hint"
+          />
+          <p id="role-hint" className="text-muted-foreground text-xs">
             영문자로 시작하고 영문, 숫자, 하이픈, 밑줄만 사용합니다. 소문자로 저장됩니다.
-          </span>
-        </label>
+          </p>
+        </div>
       )}
       {(action === "createRole" || action === "updateRole") && (
         <fieldset>
           <legend className="mb-2 font-medium">허용할 작업</legend>
-          <label className="flex min-h-10 items-center gap-2">
-            <input
-              type="checkbox"
-              className="size-4"
-              {...register("read", {
-                onChange: (event) => {
-                  if (!event.target.checked) {
-                    setValue("update", false);
-                    setValue("upload", false);
-                  }
-                },
-              })}
-            />
-            홈 캐러셀 조회
-          </label>
-          <label className="flex min-h-10 items-center gap-2">
-            <input type="checkbox" className="size-4" disabled={!read} {...register("update")} />
-            초안 저장
-          </label>
-          <label className="flex min-h-10 items-center gap-2">
-            <input type="checkbox" className="size-4" disabled={!read} {...register("upload")} />
-            이미지 업로드
-          </label>
-          <label className="flex min-h-10 items-center gap-2">
-            <input type="checkbox" className="size-4" {...register("operator")} />
-            파형 조회·등록 (Operator CLI)
-          </label>
+          {permissions.map(([name, label]) => (
+            <Label key={name} className="min-h-11 md:min-h-9">
+              <Controller
+                name={name}
+                control={control}
+                render={({ field }) => (
+                  <Checkbox
+                    ref={field.ref}
+                    checked={field.value}
+                    disabled={!read && (name === "update" || name === "upload")}
+                    onCheckedChange={(checked) => {
+                      field.onChange(checked === true);
+                      if (name === "read" && !checked) {
+                        setValue("update", false);
+                        setValue("upload", false);
+                      }
+                    }}
+                  />
+                )}
+              />
+              {label}
+            </Label>
+          ))}
           <p className="text-muted-foreground text-xs">
             파형 권한을 회수하면 승인한 CLI 연결도 종료됩니다.
           </p>
@@ -303,11 +346,22 @@ function ActionForm({
         </p>
       )}
       <DialogFooter>
-        <Button disabled={isSubmitting} type="button" variant="outline" onClick={close}>
+        <Button
+          className="max-md:h-11"
+          disabled={isSubmitting}
+          type="button"
+          variant="outline"
+          onClick={close}
+        >
           닫기
         </Button>
-        <Button disabled={isSubmitting} type="submit" variant={danger ? "destructive" : "default"}>
-          {isSubmitting ? "처리 중…" : title}
+        <Button
+          className="max-md:h-11"
+          disabled={isSubmitting}
+          type="submit"
+          variant={danger ? "destructive" : "q"}
+        >
+          {isSubmitting ? "처리 중…" : action === "invite" ? "초대 메일 보내기" : title}
         </Button>
       </DialogFooter>
     </form>

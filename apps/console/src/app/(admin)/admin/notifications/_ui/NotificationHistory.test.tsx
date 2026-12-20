@@ -41,7 +41,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock("@/shared/model/useMediaQuery", () => ({ useMediaQuery: () => mocks.wide }));
-vi.mock("../../_ui/notification-provider", () => ({
+vi.mock("../../../_ui/notification-provider", () => ({
   useNotificationContext: () => ({
     accountId,
     pushState: "enabled",
