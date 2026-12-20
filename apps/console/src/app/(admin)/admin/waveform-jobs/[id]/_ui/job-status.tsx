@@ -7,7 +7,7 @@ import { waveformQueries } from "@/entities/waveform";
 import { adminLinks } from "@/shared/config/admin-routes";
 import { Button } from "@/shared/ui/button";
 
-import { useNotificationContext } from "../../../_ui/notification-provider";
+import { useNotificationContext } from "../../../../_ui/notification-provider";
 
 const states = {
   QUEUED: {

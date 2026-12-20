@@ -1,18 +1,10 @@
-import {
-  AudioLines,
-  Bell,
-  Disc3,
-  Headphones,
-  Image,
-  LayoutDashboard,
-  Megaphone,
-  Users,
-} from "lucide-react";
+import { Bell, Disc3, Headphones, Image, LayoutDashboard, Megaphone, Users } from "lucide-react";
 
 import { type AdminPageId, adminPaths } from "@/shared/config/admin-routes";
 import { safeReturnPath } from "@/shared/lib/safe-return-path";
 
 const sections = {
+  adminAccounts: { href: adminPaths.adminAccounts, label: "관리자 계정", icon: Users },
   homeCarousel: { href: adminPaths.homeCarousel, label: "홈 이미지 관리", icon: Image },
   dashboard: { href: adminPaths.dashboard, label: "대시보드", icon: LayoutDashboard },
   albums: { href: adminPaths.albumList, label: "앨범 관리", icon: Disc3 },
@@ -32,21 +24,18 @@ const menuOrder: readonly SectionId[] = [
 export interface WorkspaceAccess {
   canManage: boolean;
   consoleSession: boolean;
-  canUseOperator: boolean;
 }
 
-export function getAdminMenu({ canManage, consoleSession, canUseOperator }: WorkspaceAccess) {
+export function getAdminMenu({ canManage, consoleSession }: WorkspaceAccess) {
   const items: { href: string; label: string; icon: typeof Image }[] = canManage
     ? menuOrder.map((id) => sections[id])
     : [sections.homeCarousel];
-  if (consoleSession && canManage)
-    items.push({ href: "/admin-accounts", label: "관리자 관리", icon: Users });
-  if (canUseOperator)
-    items.push({ href: "/operator-connect", label: "Operator 연결", icon: AudioLines });
+  if (consoleSession && canManage) items.push(sections.adminAccounts);
   return items;
 }
 
 const pages: Record<AdminPageId, { section: SectionId; title?: string }> = {
+  adminAccounts: { section: "adminAccounts" },
   homeCarousel: { section: "homeCarousel" },
   dashboard: { section: "dashboard" },
   dashboardSettings: { section: "dashboard", title: "대시보드 관리" },

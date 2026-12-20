@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
+import { Tabs } from "radix-ui";
 
 import { cn } from "../lib/utils";
 
@@ -85,5 +86,29 @@ export function ListSelection({
         선택 해제
       </Button>
     </div>
+  );
+}
+
+export function ListTabs({ className, ...props }: ComponentProps<typeof Tabs.List>) {
+  return (
+    <Tabs.List
+      className={cn(
+        "bg-muted inline-flex max-w-full items-center gap-1 rounded-md px-1 md:h-9 md:p-1",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+export function ListTab({ className, ...props }: ComponentProps<typeof Tabs.Trigger>) {
+  return (
+    <Tabs.Trigger
+      className={cn(
+        "text-muted-foreground data-[state=active]:bg-card data-[state=active]:text-foreground focus-visible:outline-ring h-11 shrink-0 rounded px-2.5 md:h-7 md:px-3 text-sm font-medium whitespace-nowrap outline-none hover:text-foreground focus-visible:outline-2 flex items-center gap-2",
+        className,
+      )}
+      {...props}
+    />
   );
 }

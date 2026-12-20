@@ -7,7 +7,7 @@ import { Tabs } from "radix-ui";
 import { useMediaQuery } from "@/shared/model/useMediaQuery";
 import { Button } from "@/shared/ui/button";
 import { FilterSelect, ListFilterSheet } from "@/shared/ui/list-filter-sheet";
-import { ListHeader } from "@/shared/ui/list-layout";
+import { ListHeader, ListTab, ListTabs } from "@/shared/ui/list-layout";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import {
   Sheet,
@@ -19,14 +19,12 @@ import {
   SheetTrigger,
 } from "@/shared/ui/sheet";
 
+import { useNotificationContext } from "../../../_ui/notification-provider";
 import { BrowserNotificationSwitch } from "../../_ui/browser-notification-switch";
-import { useNotificationContext } from "../../_ui/notification-provider";
 import { useNotificationHistory } from "../_model/use-notification-history";
 
 import { NotificationTable } from "./NotificationTable";
 
-const tabClass =
-  "text-muted-foreground data-[state=active]:bg-card data-[state=active]:text-foreground focus-visible:outline-ring h-11 shrink-0 rounded px-2.5 md:h-7 md:px-3 text-sm font-medium whitespace-nowrap outline-none hover:text-foreground focus-visible:outline-2";
 export function NotificationHistory({ selectedId }: { selectedId?: string }) {
   const wide = useMediaQuery("(min-width: 768px)");
   const { accountId } = useNotificationContext();
@@ -93,22 +91,17 @@ export function NotificationHistory({ selectedId }: { selectedId?: string }) {
         >
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-2 md:w-auto md:justify-start md:gap-3">
-              <Tabs.List
-                aria-label="알림 모아보기"
-                className="bg-muted inline-flex h-11 shrink-0 items-center gap-1 rounded-md px-1 md:h-9 md:p-1"
-              >
-                <Tabs.Trigger value="all" className={tabClass}>
-                  {wide ? "전체 알림" : "전체"}
-                </Tabs.Trigger>
-                <Tabs.Trigger value="unread" className={`${tabClass} flex items-center gap-2`}>
+              <ListTabs aria-label="알림 모아보기">
+                <ListTab value="all">{wide ? "전체 알림" : "전체"}</ListTab>
+                <ListTab value="unread">
                   {wide ? "안 읽은 알림" : "안 읽음"}
                   {query.data && (
                     <span className="bg-card md:text-muted-foreground min-w-5 rounded px-1 text-center text-xs leading-5 tabular-nums md:bg-transparent md:px-0">
                       {history.unreadCount}
                     </span>
                   )}
-                </Tabs.Trigger>
-              </Tabs.List>
+                </ListTab>
+              </ListTabs>
               <Select
                 value={filters.result}
                 onValueChange={(value) => history.changeResult(value as NotificationType | "all")}
