@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useMemo } from "react";
+import { consolePolicy } from "@oioi-bwg/authorization";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 
 import {
@@ -30,7 +31,7 @@ export function AdminAlbumManager() {
     <>
       <AdminReauthenticationNotice recovery={recovery} />
       <AlbumManagerClient
-        canManage={ability.can("manage", "all") && !recovery.requiresReauthentication}
+        canManage={consolePolicy.canManage(ability) && !recovery.requiresReauthentication}
         onMutationError={recovery.handleMutationError}
         onNameChangeOrDelete={handleNameChangeOrDelete}
       />

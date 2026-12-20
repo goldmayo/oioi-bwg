@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { consolePolicy } from "@oioi-bwg/authorization";
 import { useSuspenseQuery } from "@tanstack/react-query";
 
 import {
@@ -29,7 +30,7 @@ export function AdminAlbumScreen({
     <AlbumScreen
       album={album}
       returnTo={returnTo}
-      canManage={ability.can("manage", "all") && !recovery.requiresReauthentication}
+      canManage={consolePolicy.canManage(ability) && !recovery.requiresReauthentication}
       onUploadImage={uploadAlbumImageAction}
       onMutationError={recovery.handleMutationError}
       submissionNotice={<AdminReauthenticationNotice recovery={recovery} />}

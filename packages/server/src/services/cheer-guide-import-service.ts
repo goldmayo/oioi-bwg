@@ -1,3 +1,4 @@
+import { consolePolicy } from "@oioi-bwg/authorization";
 import "server-only";
 
 import { createHash } from "node:crypto";
@@ -96,7 +97,7 @@ function hasContent(value: unknown) {
 }
 function requireAdmin(ctx: RequestContext) {
   requireUser(ctx);
-  if (ctx.ability.cannot("manage", "all")) throw new AppError("FORBIDDEN");
+  if (!consolePolicy.canManage(ctx.ability)) throw new AppError("FORBIDDEN");
   return ctx.user.id;
 }
 export async function planLegacyGuideImport(ctx: RequestContext) {

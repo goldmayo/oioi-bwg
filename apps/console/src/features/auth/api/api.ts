@@ -1,4 +1,4 @@
-import { serializedAbilityResponseSchema } from "@oioi-bwg/contracts/authorization";
+import { consoleAbilityResponseSchema } from "@oioi-bwg/contracts/authorization";
 import {
   type ConsoleMfaConfirm,
   consoleMfaConfirmResponseSchema,
@@ -11,8 +11,8 @@ import { parseClientResponse } from "@/shared/api/http-errors";
 
 /** 현재 사용자의 직렬화된 CASL rules를 조회하고 응답 계약으로 검증한다. */
 export async function getCurrentAbility(signal?: AbortSignal) {
-  const data = await http.get("/api/auth/ability", { signal });
-  return parseClientResponse(serializedAbilityResponseSchema, data);
+  const data = await http.get("/api/auth/ability", { signal, cache: "no-store" });
+  return parseClientResponse(consoleAbilityResponseSchema, data);
 }
 
 // 인증 입력과 QR은 일회성 폼 메모리에만 둔다. Query/mutation cache에 보관하지 않는다.

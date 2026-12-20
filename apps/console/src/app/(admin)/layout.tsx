@@ -1,5 +1,8 @@
 import { ReactNode } from "react";
 import { consolePolicy, homeCarouselPolicy } from "@oioi-bwg/authorization";
+import { consoleAbilityResponseSchema } from "@oioi-bwg/contracts/authorization";
+
+import { ConsoleSessionBoundary } from "@/features/auth";
 
 import { getAdminWorkspaceAuthorization } from "@/server/auth/admin-page-context";
 import { getPushConfig } from "@/server/notifications/config";
@@ -23,14 +26,19 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   );
 
   return (
-    <NavigationConfirmationProvider key={user.id}>
-      {canManage ? (
-        <NotificationProvider accountId={user.id} config={getPushConfig()}>
-          {workspace}
-        </NotificationProvider>
-      ) : (
-        workspace
-      )}
-    </NavigationConfirmationProvider>
+    <ConsoleSessionBoundary
+      initial={consoleAbilityResponseSchema.parse({ accountId: user.id, rules: ability.rules })}
+      linked={!!consoleSession}
+    >
+      <NavigationConfirmationProvider>
+        {canManage ? (
+          <NotificationProvider accountId={user.id} config={getPushConfig()}>
+            {workspace}
+          </NotificationProvider>
+        ) : (
+          workspace
+        )}
+      </NavigationConfirmationProvider>
+    </ConsoleSessionBoundary>
   );
 }

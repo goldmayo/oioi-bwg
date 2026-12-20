@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { consolePolicy } from "@oioi-bwg/authorization";
 import { useSuspenseQuery } from "@tanstack/react-query";
 
 import {
@@ -39,7 +40,7 @@ export function AdminGuideList() {
     onPageOverflow,
     returnTo,
   } = useGuideList();
-  const canManage = ability.can("manage", "all");
+  const canManage = consolePolicy.canManage(ability);
   const deletion = useGuideDeletion(canManage, (ids) =>
     setSelection((previous) =>
       Object.fromEntries(Object.entries(previous).filter(([id]) => !ids.includes(id))),

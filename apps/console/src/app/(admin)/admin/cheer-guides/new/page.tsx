@@ -1,10 +1,7 @@
-import { serializedAbilityResponseSchema } from "@oioi-bwg/contracts/authorization";
 import { entityIdSchema } from "@oioi-bwg/contracts/entity-id";
 import { listAdminSongs } from "@oioi-bwg/server/services/song-service";
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
 import { notFound } from "next/navigation";
-
-import { authAbilityQueryKeys } from "@/features/auth";
 
 import { songQueryKeys } from "@/entities/song";
 
@@ -33,10 +30,6 @@ export default async function GuideCreationPage({
   if (initialSongId && !songs.items.some(({ id }) => id === initialSongId)) notFound();
   const client = getQueryClient();
   client.setQueryData(songQueryKeys.adminList(), songs);
-  client.setQueryData(
-    authAbilityQueryKeys.ability(),
-    serializedAbilityResponseSchema.parse({ rules: context.ability.rules }),
-  );
   return (
     <div className="min-w-0 p-4 sm:p-6 lg:p-8">
       <div className="mx-auto max-w-3xl">

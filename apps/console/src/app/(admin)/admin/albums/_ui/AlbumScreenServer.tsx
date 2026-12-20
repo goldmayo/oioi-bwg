@@ -1,15 +1,10 @@
-import { serializedAbilityResponseSchema } from "@oioi-bwg/contracts/authorization";
 import { entityIdSchema } from "@oioi-bwg/contracts/entity-id";
 import { listAdminAlbums } from "@oioi-bwg/server/services/album-service";
-import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
 import { notFound } from "next/navigation";
-
-import { authAbilityQueryKeys } from "@/features/auth";
 
 import { getAdminPageContext, rethrowAdminPageError } from "@/server/auth/admin-page-context";
 import { getRequestAuthorization } from "@/server/auth/request-context";
 
-import { getQueryClient } from "@/shared/api/query/get-query-client";
 import { adminPaths } from "@/shared/config/admin-routes";
 import { safeReturnPath } from "@/shared/lib/safe-return-path";
 
@@ -34,11 +29,6 @@ export async function AlbumScreenServer({
   const album = albums?.items.find((item) => item.id === id);
   if (id && !album) notFound();
   const returnHref = safeReturnPath(returnTo, adminPaths.albumList, [adminPaths.albumList]);
-  const client = getQueryClient();
-  client.setQueryData(
-    authAbilityQueryKeys.ability(),
-    serializedAbilityResponseSchema.parse({ rules: context.ability.rules }),
-  );
   return (
     <div className="min-w-0 p-4 sm:p-6 lg:p-8">
       <div className="mx-auto w-full max-w-3xl">
@@ -46,9 +36,7 @@ export async function AlbumScreenServer({
           title={album ? `${album.name} · 앨범 정보 수정` : "앨범 추가"}
           parentHref={returnHref}
         />
-        <HydrationBoundary state={dehydrate(client)}>
-          <AdminAlbumScreen album={album} returnTo={returnHref} />
-        </HydrationBoundary>
+        <AdminAlbumScreen album={album} returnTo={returnHref} />
       </div>
     </div>
   );

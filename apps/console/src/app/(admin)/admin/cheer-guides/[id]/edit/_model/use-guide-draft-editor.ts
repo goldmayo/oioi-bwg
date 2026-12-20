@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
+import { consolePolicy } from "@oioi-bwg/authorization";
 import type { SaveAdminSongLyrics } from "@oioi-bwg/contracts/song";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 
@@ -21,7 +22,7 @@ export function useGuideDraftEditor(id: string) {
   const { data: authorization } = useSuspenseQuery(authAbilityQueries.current());
   const ability = useMemo(() => createClientAbility(authorization.rules), [authorization.rules]);
   const recovery = useAdminReauthentication();
-  const canManage = ability.can("manage", "all") && !recovery.requiresReauthentication;
+  const canManage = consolePolicy.canManage(ability) && !recovery.requiresReauthentication;
   const { mutateAsync } = useMutation({
     ...cheerGuideMutations.saveDraft(guide.id),
     onError: recovery.handleMutationError,

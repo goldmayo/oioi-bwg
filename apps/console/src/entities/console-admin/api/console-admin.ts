@@ -40,9 +40,20 @@ export const replaceMfa = (input: Credentials<"replaceMfa">, signal: AbortSignal
   http.postVoid(access, { json: { ...input, action: "replaceMfa" }, signal });
 export const beginAdminLogin = (input: Credentials<"login">) =>
   http.postVoid(access, { json: { ...input, action: "login" } });
-export const finishAdminLogin = (otp: string) =>
-  http.postVoid(access, { json: { action: "verify", otp } });
-export const logoutAdmin = () => http.postVoid(access, { json: { action: "logout" } });
+function announceSessionChange() {
+  if (typeof BroadcastChannel === "undefined") return;
+  const channel = new BroadcastChannel("console-session");
+  channel.postMessage("changed");
+  channel.close();
+}
+export async function finishAdminLogin(otp: string) {
+  await http.postVoid(access, { json: { action: "verify", otp } });
+  announceSessionChange();
+}
+export async function logoutAdmin() {
+  await http.postVoid(access, { json: { action: "logout" } });
+  announceSessionChange();
+}
 
 export function adminOverviewOptions() {
   return queryOptions({

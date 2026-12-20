@@ -24,7 +24,12 @@ beforeHttp(() => {
 });
 
 const auth = vi.hoisted(() => ({
-  query: vi.fn(() => Promise.resolve({ rules: [{ action: "manage", subject: "all" }] })),
+  query: vi.fn(() =>
+    Promise.resolve({
+      accountId: "019a0170-0000-7000-8000-00000000002a" as string | null,
+      rules: [{ action: "manage", subject: "all" }],
+    }),
+  ),
 }));
 
 vi.mock("@/features/auth/api/actions", () => ({ signIn: vi.fn(), signOut: vi.fn() }));
@@ -113,7 +118,10 @@ function renderEditor() {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  auth.query.mockResolvedValue({ rules: [{ action: "manage", subject: "all" }] });
+  auth.query.mockResolvedValue({
+    accountId: "019a0170-0000-7000-8000-00000000002a",
+    rules: [{ action: "manage", subject: "all" }],
+  });
 });
 
 afterEach(() => {
@@ -182,13 +190,13 @@ it("refreshes ability on 401, keeps the draft and requests reauthentication", as
       ),
     ),
   );
-  auth.query.mockResolvedValueOnce({ rules: [] });
+  auth.query.mockResolvedValueOnce({ accountId: null, rules: [] });
   renderEditor();
   const draft = screen.getByRole("textbox", { name: "YouTube ID draft" });
   fireEvent.change(draft, { target: { value: "unsaved-id" } });
   fireEvent.click(screen.getByRole("button", { name: "저장" }));
   await waitFor(() => expect(auth.query).toHaveBeenCalledOnce());
-  expect(queryClient.getQueryData(["auth", "ability"])).toEqual({ rules: [] });
+  expect(queryClient.getQueryData(["auth", "ability"])).toEqual({ accountId: null, rules: [] });
   expect(
     (screen.getByRole("textbox", { name: "YouTube ID draft" }) as HTMLInputElement).value,
   ).toBe("unsaved-id");
@@ -198,7 +206,10 @@ it("refreshes ability on 401, keeps the draft and requests reauthentication", as
   expect(http.patch).toHaveBeenCalledOnce();
   server.use(
     handlers.get("*/api/auth/ability", () =>
-      HttpResponse.json({ rules: [{ action: "manage", subject: "all" }] }),
+      HttpResponse.json({
+        accountId: "019a0170-0000-7000-8000-00000000002a",
+        rules: [{ action: "manage", subject: "all" }],
+      }),
     ),
   );
   server.use(
@@ -247,14 +258,16 @@ it("keeps the draft blocked when a login check still lacks admin rights or fails
       ),
     ),
   );
-  auth.query.mockResolvedValue({ rules: [] });
+  auth.query.mockResolvedValue({ accountId: null, rules: [] });
   renderEditor();
   fireEvent.change(screen.getByRole("textbox", { name: "YouTube ID draft" }), {
     target: { value: "unsaved-id" },
   });
   fireEvent.click(screen.getByRole("button", { name: "저장" }));
   await screen.findByRole("link", { name: "다시 로그인" });
-  server.use(handlers.get("*/api/auth/ability", () => HttpResponse.json({ rules: [] })));
+  server.use(
+    handlers.get("*/api/auth/ability", () => HttpResponse.json({ accountId: null, rules: [] })),
+  );
   fireEvent.click(screen.getByRole("button", { name: "로그인 상태 확인" }));
   await screen.findByText("관리자 로그인이 확인되지 않았습니다. 계정 상태와 권한을 확인해주세요.");
   server.use(handlers.get("*/api/auth/ability", () => HttpResponse.error()));

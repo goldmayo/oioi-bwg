@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
     throw new Error(path);
   }),
 }));
+vi.mock("@/features/auth", () => ({ ConsoleSessionBoundary: () => null }));
 vi.mock("next/server", () => ({ connection: async () => undefined }));
 vi.mock("next/navigation", () => ({
   notFound: mocks.notFound,
@@ -35,7 +36,7 @@ it("현재 MFA 로그인 없는 요청은 고정된 로그인 복귀값으로 �
   await expect(Page()).rejects.toThrow("/admin-login?next=operator");
   mocks.auth.mockResolvedValue({
     context: {
-      user: { id: "fixture" },
+      user: { id: "019a0170-0000-7000-8000-00000000002a" },
       ability: { can: (action: string) => action === "read" },
     },
     mfaVersion: 1,
@@ -54,6 +55,9 @@ it.each([
   if (role === "both")
     ability.update([...ability.rules, { action: "read", subject: "HomeCarousel" }]);
   if (role === "super") ability.update([{ action: "manage", subject: "all" }]);
-  mocks.auth.mockResolvedValue({ context: { user: { id: "fixture" }, ability }, mfaVersion: 1 });
-  expect((await Page()).props.children.props.returnTo).toBe(returnTo);
+  mocks.auth.mockResolvedValue({
+    context: { user: { id: "019a0170-0000-7000-8000-00000000002a" }, ability },
+    mfaVersion: 1,
+  });
+  expect((await Page()).props.children.props.children.props.returnTo).toBe(returnTo);
 });

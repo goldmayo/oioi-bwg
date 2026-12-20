@@ -1,4 +1,4 @@
-import { serializedAbilityResponseSchema } from "@oioi-bwg/contracts/authorization";
+import { consoleAbilityResponseSchema } from "@oioi-bwg/contracts/authorization";
 
 import { getRequestAuthorization, type RequestAuthorization } from "@/server/auth/request-context";
 import { jsonResponse, toErrorResponse } from "@/server/http/api-response";
@@ -9,7 +9,10 @@ export async function GET(request: Request) {
   let authorization: RequestAuthorization | undefined;
   try {
     const context = (authorization = await getRequestAuthorization()).context;
-    return jsonResponse(serializedAbilityResponseSchema, { rules: context.ability.rules });
+    return jsonResponse(consoleAbilityResponseSchema, {
+      accountId: context.user?.id ?? null,
+      rules: context.ability.rules,
+    });
   } catch (error) {
     return toErrorResponse(error, {
       route: "/api/auth/ability",

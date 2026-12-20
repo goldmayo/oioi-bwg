@@ -5,6 +5,13 @@ import ky from "ky";
 
 import { normalizeHttpError } from "./http-errors";
 
+const denied = new EventTarget();
+
+export function onAccessDenied(callback: () => void) {
+  denied.addEventListener("denied", callback);
+  return () => denied.removeEventListener("denied", callback);
+}
+
 /**
  * 이 애플리케이션의 JSON Route Handler API를 위한 전송 계층이다.
  *
@@ -14,6 +21,14 @@ import { normalizeHttpError } from "./http-errors";
  * 멱등성을 명시적으로 판단한 경우에만 추가한다.
  */
 const client = ky.create({
+  hooks: {
+    afterResponse: [
+      ({ response }) => {
+        if (response.status === 401 || response.status === 403)
+          denied.dispatchEvent(new Event("denied"));
+      },
+    ],
+  },
   credentials: "same-origin",
   retry: { limit: 0 },
   timeout: 10_000,

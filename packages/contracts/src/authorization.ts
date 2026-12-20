@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { entityIdSchema } from "./entity-id";
 
 export const ACTION = {
   READ: "read",
@@ -78,6 +79,11 @@ export const serializedAbilityRuleSchema = z.object({
 export const serializedAbilityResponseSchema = z.object({
   rules: z.array(serializedAbilityRuleSchema),
 });
+
+export const consoleAbilityResponseSchema = serializedAbilityResponseSchema.extend({
+  accountId: entityIdSchema.nullable(),
+});
+export type ConsoleAbilityResponse = z.infer<typeof consoleAbilityResponseSchema>;
 
 export type SerializedAbilityRule = z.infer<typeof serializedAbilityRuleSchema>;
 export type SerializedAbilityResponse = z.infer<typeof serializedAbilityResponseSchema>;

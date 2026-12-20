@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { consolePolicy } from "@oioi-bwg/authorization";
 import { useSuspenseQuery } from "@tanstack/react-query";
 
 import {
@@ -21,7 +22,7 @@ export function AdminSongManager() {
     <>
       <AdminReauthenticationNotice recovery={recovery} />
       <SongManagerClient
-        canManage={ability.can("manage", "all") && !recovery.requiresReauthentication}
+        canManage={consolePolicy.canManage(ability) && !recovery.requiresReauthentication}
         submissionNotice={<AdminReauthenticationNotice recovery={recovery} />}
         onMutationError={recovery.handleMutationError}
       />

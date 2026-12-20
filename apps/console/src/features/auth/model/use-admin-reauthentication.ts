@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import { consolePolicy } from "@oioi-bwg/authorization";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { ApiError } from "@/shared/api/http-errors";
@@ -23,7 +24,7 @@ export function useAdminReauthentication() {
       if (error.status === 401) {
         setRequiresReauthentication(true);
         void queryClient.cancelQueries({ queryKey }, { revert: false });
-        queryClient.setQueryData(queryKey, { rules: [] });
+        queryClient.setQueryData(queryKey, { accountId: null, rules: [] });
       }
       if (error.status === 401 || error.status === 403) {
         void queryClient.invalidateQueries({ queryKey });
@@ -34,7 +35,7 @@ export function useAdminReauthentication() {
   const checkAuthentication = useCallback(async () => {
     try {
       const data = await queryClient.fetchQuery({ ...authAbilityQueries.current(), staleTime: 0 });
-      if (createClientAbility(data.rules).can("manage", "all")) {
+      if (consolePolicy.canManage(createClientAbility(data.rules))) {
         setRequiresReauthentication(false);
         setMessage(initialMessage);
       } else {

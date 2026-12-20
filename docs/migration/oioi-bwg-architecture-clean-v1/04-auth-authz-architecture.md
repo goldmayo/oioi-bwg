@@ -1143,6 +1143,9 @@ schema는 `docs/migration/implementation/M5-AUTH-PREFLIGHT.md`가 확정한다.
 - 인증을 마친 서버가 요청마다 구성한 Ability를 `@oioi-bwg/authorization`의 도메인별 순수
   함수에 전달한다. 화면은 같은 함수 또는 서버가 계산한 표시값을 쓴다. 서비스는 대상과
   변경 필드를 대조한 뒤에만 부작용을 실행한다. CLI 발급 범위는 별도로 고정한다.
+- Console의 `/api/auth/ability`는 현재 계정 ID(비로그인 시 null)와 규칙만 반환한다.
+  로그인 전환, 탭 복귀와 401·403에 권한을 다시 확인한다. 계정 또는 규칙 변경, P12 세션 종료 시
+  화면과 계정별 Query 캐시를 폐기한다. 기존 Auth.js 편집 화면의 동일 계정 재인증은 초안을 유지한다.
 
 ---
 
