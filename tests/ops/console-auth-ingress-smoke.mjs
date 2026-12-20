@@ -135,16 +135,19 @@ export async function assertConsoleAuthIngress(browser, origin, sql, artifacts) 
     maxRedirects: 0,
   });
   assert.equal(loggedOut.status(), 302);
-  assert.equal(sessionCookie(await httpLogout.cookies()), undefined);
+  assert.ok(!sessionCookie(await httpLogout.cookies()), "HTTP 로그아웃 후 세션 쿠키가 남아 있다");
   assert.equal((await httpLogout.request.get(`${origin}/api/admin/songs`)).status(), 401);
   await httpLogout.close();
 
   const page = await context.newPage();
   await page.goto(`${origin}/admin/albums`);
-  page.on("dialog", (dialog) => dialog.accept());
-  await page.getByTitle("로그아웃", { exact: true }).click();
+  await page.getByRole("button", { name: "로그아웃", exact: true }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "로그아웃", exact: true })
+    .click();
   await page.waitForURL(`${origin}/admin-login`);
-  assert.equal(sessionCookie(await context.cookies()), undefined);
+  assert.ok(!sessionCookie(await context.cookies()), "로그아웃 후 세션 쿠키가 남아 있다");
   await context.close();
 
   // 실제 OTP 폼의 Flight payload로 Action과 직접 callback의 공유 제한을 검사한다.
