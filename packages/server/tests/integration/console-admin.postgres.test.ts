@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { delegatedWaveformActions } from "@oioi-bwg/contracts/console-admin";
+import { adminOverviewSchema, type AdminOverview } from "@oioi-bwg/contracts/console-admin";
 import { eq } from "drizzle-orm";
 import { generateSync } from "otplib";
 import { afterAll, afterEach, expect, test, vi } from "vitest";
@@ -292,19 +292,51 @@ test("재발급·전달 실패·만료·버전 불일치로 폐기된 복구 승
   await expect(run({ action: "list" })).resolves.toBeDefined();
 });
 const role = "editor";
+type Permission = AdminOverview["roles"][number]["permission"];
 const create = {
   action: "createRole",
   role,
   permission: { HomeCarousel: ["read"] },
 } satisfies Parameters<typeof manageConsoleAdmins>[2];
 
+test("조회한 복합 권한을 그대로 저장하고 감사 이력에서 두 리소스의 조회를 구분한다", async () => {
+  const { run } = await management();
+  const permission = {
+    HomeCarousel: ["read", "upload"],
+    WaveformSource: ["read", "register"],
+  } satisfies Permission;
+  await run({ ...create, permission });
+  const list = async () => adminOverviewSchema.parse(await run({ action: "list" })).roles;
+  const [saved] = await list();
+  if (!saved) throw new Error("Missing role");
+  expect(saved.permission).toEqual(permission);
+  await run({ action: "updateRole", role: saved.role, permission: saved.permission });
+  expect(await list()).toEqual([saved]);
+  const events = await db
+    .select({ action: consoleAdminEvent.action, actions: consoleAdminEvent.actions })
+    .from(consoleAdminEvent)
+    .where(eq(consoleAdminEvent.targetId, saved.id));
+  const actions = [
+    "HomeCarousel:read",
+    "HomeCarousel:upload",
+    "WaveformSource:read",
+    "WaveformSource:register",
+  ];
+  expect(events).toEqual(
+    expect.arrayContaining([
+      { action: "createRole", actions },
+      { action: "updateRole", actions },
+    ]),
+  );
+});
+
 test("파형 전용 역할은 감사 실패 시 연결을 유지하고 권한 재부여 후에도 회수한 승인은 살아나지 않는다", async () => {
   const { config, run, login, deliveries } = await management();
   const email = address();
-  const permission = { WaveformSource: [...delegatedWaveformActions] };
+  const permission = { WaveformSource: ["read", "register"] } satisfies Permission;
   await run({ ...create, permission });
   await expect(run({ action: "list" })).resolves.toMatchObject({
-    roles: [{ role, actions: [], operator: true }],
+    roles: [{ role, permission }],
   });
   await run({ action: "invite", role, email });
   const token = deliveries[0]!;
@@ -333,6 +365,8 @@ test("파형 전용 역할은 감사 실패 시 연결을 유지하고 권한 �
   await run({ action: "revoke", userId });
   await active.expectRevoked();
   await run({ action: "assign", userId, role });
+  await expect(authorize(cookie)).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
+  await active.expectRevoked();
   const next = await login(email, enrollment.secret);
   const restored = await connections(config, next);
   await changeConsoleAccountAccess(

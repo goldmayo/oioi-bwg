@@ -1,4 +1,5 @@
 import "server-only";
+import { SYSTEM_ROLE } from "@oioi-bwg/contracts/authorization";
 
 import { and, eq, exists, gt, isNull, sql } from "drizzle-orm";
 import type { DbExecutor, Transaction } from "../db";
@@ -34,7 +35,7 @@ export async function bootstrapFacts(db: DbExecutor, organizationId: string) {
     isNull(registration.invitationId),
   );
   const membership = eq(member.organizationId, organizationId);
-  const superAdmin = and(membership, eq(member.role, "super_admin"));
+  const superAdmin = and(membership, eq(member.role, SYSTEM_ROLE.SUPER_ADMIN));
   const [facts] = await db
     .select({
       registrations: db.$count(registration, initial),
@@ -73,7 +74,7 @@ export async function readSuper(tx: Transaction, organizationId: string, id: str
       and(
         eq(member.organizationId, organizationId),
         eq(member.userId, id),
-        eq(member.role, "super_admin"),
+        eq(member.role, SYSTEM_ROLE.SUPER_ADMIN),
         isNull(registration.invitationId),
         eq(account.status, "ACTIVE"),
         eq(account.role, "ADMIN"),

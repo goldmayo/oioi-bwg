@@ -1,4 +1,5 @@
 import "server-only";
+import { SYSTEM_ROLE } from "@oioi-bwg/contracts/authorization";
 
 import { createHash } from "node:crypto";
 import type { Database } from "../db";
@@ -28,7 +29,10 @@ export function consoleAuthCutover(
       const id = await cutoverSuper(tx, organizationId, apply);
       const facts = id ? await readLoginFacts(tx, organizationId, { id }, apply) : undefined;
       const superReady =
-        facts?.role === "super_admin" && !!facts.hash && !!facts.encryptedSecret && !!facts.factor;
+        facts?.role === SYSTEM_ROLE.SUPER_ADMIN &&
+        !!facts.hash &&
+        !!facts.encryptedSecret &&
+        !!facts.factor;
       const summary = {
         scope: "all-console",
         mode,

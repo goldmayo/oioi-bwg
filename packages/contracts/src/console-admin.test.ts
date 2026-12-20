@@ -1,0 +1,41 @@
+import { expect, it } from "vitest";
+import { adminCommandSchema, adminOverviewSchema, delegatedPermissions } from "./console-admin";
+
+const id = "019a0170-0000-7000-8000-000000000001";
+const role = "editor";
+const permission = { HomeCarousel: ["upload", "read"], WaveformSource: ["register", "read"] };
+const overview = { roles: [{ id, role, permission }], members: [], invitations: [] };
+
+it("위임 조합의 등록·조회·수정에서 행동과 순서를 보존한다", () => {
+  const input = adminCommandSchema.parse({ action: "createRole", role, permission });
+  const [current] = adminOverviewSchema.parse(overview).roles;
+  expect(current?.permission).toEqual(permission);
+  expect(
+    adminCommandSchema.parse({ action: "updateRole", role, permission: current?.permission }),
+  ).toEqual({ ...input, action: "updateRole" });
+});
+
+it.each([" Editor ", "EDITOR", "super_admin", "owner"])(
+  "저장된 역할 이름 %s를 다른 이름으로 변환하지 않는다",
+  (name) => {
+    expect(
+      adminOverviewSchema.safeParse({ ...overview, roles: [{ id, role: name, permission }] })
+        .success,
+    ).toBe(false);
+  },
+);
+it.each([
+  {},
+  { WaveformSource: ["read"] },
+  { WaveformSource: ["read", "register", "register"] },
+  { HomeCarousel: ["read", "read"] },
+  { HomeCarousel: ["upload"] },
+  { ...permission, HomeCarousel: ["read", "publish"] },
+  { ...permission, Song: ["read"] },
+])("허용되지 않은 묶음은 일부만 반영하지 않는다 (%j)", (invalid) => {
+  expect(delegatedPermissions.safeParse(invalid).success).toBe(false);
+  expect(
+    adminOverviewSchema.safeParse({ ...overview, roles: [{ id, role, permission: invalid }] })
+      .success,
+  ).toBe(false);
+});

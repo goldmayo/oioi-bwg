@@ -22,6 +22,7 @@
     "./oxlint/node": "./oxlint/node.ts",
     "./oxlint/app": "./oxlint/app.ts",
     "./oxlint/server": "./oxlint/server.ts",
+    "./oxlint/authorization": "./oxlint/authorization.ts",
     "./oxlint/contracts": "./oxlint/contracts.ts",
     "./oxlint/ui": "./oxlint/ui.ts",
     "./oxlint/worker": "./oxlint/worker.ts"

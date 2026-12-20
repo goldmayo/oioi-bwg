@@ -39,6 +39,19 @@ test("runtime dependency boundaries match in repository and workspace checks", (
       "@oioi-bwg/config/next",
     ].map((dependency) => ({ owner: "packages/contracts", folder: "src", dependency })),
     { owner: "packages/contracts", folder: "src", dependency: "zod", allowed: true },
+    ...["react", "node:fs", "@oioi-bwg/server/db", "@oioi-bwg/contracts/song"].map(
+      (dependency) => ({
+        owner: "packages/authorization",
+        folder: "src",
+        dependency,
+      }),
+    ),
+    {
+      owner: "packages/authorization",
+      folder: "src",
+      dependency: "@oioi-bwg/contracts/authorization",
+      allowed: true,
+    },
     ...[
       "react",
       "@oioi-bwg/config/next",

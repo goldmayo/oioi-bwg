@@ -62,6 +62,7 @@
   },
   "dependencies": {
     "sharp": "0.35.5",
+    "@oioi-bwg/authorization": "workspace:*",
     "@oioi-bwg/contracts": "workspace:*",
     "@aws-sdk/client-s3": "^3.1121.0",
     "@casl/ability": "^7.0.1",
