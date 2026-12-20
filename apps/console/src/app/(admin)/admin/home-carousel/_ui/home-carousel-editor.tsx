@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useWatch } from "react-hook-form";
+import type { HomeCarouselImage } from "@oioi-bwg/contracts/home-carousel";
 import { ImageCarousel } from "@oioi-bwg/ui/image-carousel";
 
 import { useFormLeaveConfirmation } from "@/shared/model/use-form-leave-confirmation";
@@ -14,11 +15,43 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/shared/ui/dialog";
+import { Input } from "@/shared/ui/input";
 import { UnsavedChangesDialog } from "@/shared/ui/unsaved-changes-dialog";
 
 import { type CarouselAccess, useCarouselEditor } from "../_model/use-carousel-editor";
 
 import { CarouselSlideEditor } from "./carousel-slide-editor";
+
+function UploadedImageAddress({ image }: { image: HomeCarouselImage }) {
+  const [message, setMessage] = useState("");
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(image.url);
+      setMessage("이미지 주소를 복사했습니다.");
+    } catch {
+      setMessage("자동으로 복사할 수 없습니다. 아래 주소를 선택해 복사해 주세요.");
+    }
+  };
+  return (
+    <div className="space-y-2 text-sm">
+      <p role="status">{message}</p>
+      <label htmlFor="uploaded-image-url">
+        업로드한 이미지 주소 ({image.width} × {image.height})
+      </label>
+      <div className="flex items-center gap-2">
+        <Input
+          id="uploaded-image-url"
+          readOnly
+          value={image.url}
+          onFocus={(e) => e.currentTarget.select()}
+        />
+        <Button type="button" variant="outline" onClick={() => void copy()}>
+          주소 복사
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 function CarouselToolbar({
   access,
@@ -35,7 +68,7 @@ function CarouselToolbar({
       <header className="mb-6">
         <h1 className="text-2xl font-semibold tracking-tight">홈 이미지 관리</h1>
         <p className="text-muted-foreground mt-2 text-sm">
-          {!access.canUpdate
+          {!access.canSaveDraft
             ? "저장된 초안과 현재 공개본을 조회할 수 있습니다."
             : access.canPublish
               ? "사용자 웹 첫 화면의 이미지를 관리합니다. 초안 저장 후 공개하면 반영됩니다."
@@ -72,7 +105,7 @@ function CarouselToolbar({
             저장된 초안 공개
           </Button>
         )}
-        {access.canUpdate && (
+        {access.canSaveDraft && (
           <Button
             type="submit"
             form="home-carousel-form"
@@ -88,7 +121,7 @@ function CarouselToolbar({
 
 export function HomeCarouselEditor({ access }: { access: CarouselAccess }) {
   const editor = useCarouselEditor(access);
-  const { form, fields, busy, canUpload } = editor;
+  const { form, fields, busy } = editor;
   const items = useWatch({ control: form.control, name: "items" });
   const leave = useFormLeaveConfirmation(form.formState.isDirty, busy);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -141,13 +174,14 @@ export function HomeCarouselEditor({ access }: { access: CarouselAccess }) {
           </Button>
         </div>
       )}
-      {canUpload && (
+      {access.canUploadImage && (
         <input
           ref={fileInput}
           type="file"
           accept="image/avif,image/jpeg,image/png,image/webp"
           aria-label="홈 이미지 파일"
           className="sr-only"
+          tabIndex={-1}
           disabled={busy}
           onChange={(event) => {
             const file = event.target.files?.[0];
@@ -156,9 +190,24 @@ export function HomeCarouselEditor({ access }: { access: CarouselAccess }) {
           }}
         />
       )}
+      {access.canUploadImage && !access.canReplaceDraftImage && (
+        <section aria-label="이미지 업로드" className="mb-6 space-y-3 border-b pb-5">
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="button" variant="outline" disabled={busy} onClick={() => chooseImage()}>
+              {busy ? "업로드 중…" : "이미지 업로드"}
+            </Button>
+            <p className="text-muted-foreground text-sm">
+              AVIF, JPEG, PNG, WebP · 개당 5MB 이하. 초안에 추가하지 않고 공개 주소를 받습니다.
+            </p>
+          </div>
+          {editor.uploadedImage && (
+            <UploadedImageAddress key={editor.uploadedImage.url} image={editor.uploadedImage} />
+          )}
+        </section>
+      )}
       <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <form id="home-carousel-form" onSubmit={editor.saveDraft} className="min-w-0">
-          <fieldset disabled={busy || !access.canUpdate} className="min-w-0">
+          <fieldset disabled={busy || !access.canSaveDraft} className="min-w-0">
             <div className="mb-4 flex items-center justify-between gap-3">
               <h2 className="text-lg font-semibold">
                 편집 초안{" "}
@@ -166,7 +215,7 @@ export function HomeCarouselEditor({ access }: { access: CarouselAccess }) {
                   {fields.fields.length} / 10
                 </span>
               </h2>
-              {canUpload && (
+              {access.canReplaceDraftImage && (
                 <Button
                   type="button"
                   variant="outline"
@@ -177,7 +226,7 @@ export function HomeCarouselEditor({ access }: { access: CarouselAccess }) {
                 </Button>
               )}
             </div>
-            {canUpload && (
+            {access.canReplaceDraftImage && (
               <p className="text-muted-foreground mb-4 text-xs leading-relaxed">
                 AVIF, JPEG, PNG, WebP · 개당 5MB 이하. 이미지 전체가 보이도록 표시합니다. 새
                 이미지는 공개에 포함되지 않습니다.
@@ -185,7 +234,8 @@ export function HomeCarouselEditor({ access }: { access: CarouselAccess }) {
             )}
             {fields.fields.length === 0 && (
               <div className="text-muted-foreground rounded-lg border border-dashed px-6 py-14 text-center text-sm">
-                등록된 이미지가 없습니다.{canUpload && " 이미지 추가로 시작해 주세요."}
+                등록된 이미지가 없습니다.
+                {access.canReplaceDraftImage && " 이미지 추가로 시작해 주세요."}
               </div>
             )}
             <div className="divide-y border-y">
@@ -199,8 +249,8 @@ export function HomeCarouselEditor({ access }: { access: CarouselAccess }) {
                   total={fields.fields.length}
                   move={fields.move}
                   remove={fields.remove}
-                  readOnly={!access.canUpdate}
-                  onReplace={canUpload ? () => chooseImage(index) : undefined}
+                  readOnly={!access.canSaveDraft}
+                  onReplace={access.canReplaceDraftImage ? () => chooseImage(index) : undefined}
                 />
               ))}
             </div>
@@ -262,7 +312,7 @@ export function HomeCarouselEditor({ access }: { access: CarouselAccess }) {
           <p className="text-muted-foreground mt-4 text-xs leading-relaxed">
             {preview === "draft"
               ? "공개에 포함한 이미지의 순서와 내용을 확인합니다." +
-                (access.canUpdate ? " 저장 전 입력도 미리보기에 표시됩니다." : "")
+                (access.canSaveDraft ? " 저장 전 입력도 미리보기에 표시됩니다." : "")
               : "사용자 웹에 반영되는 마지막 공개본입니다."}{" "}
             미리보기에서는 링크 이동을 실행하지 않습니다.
           </p>

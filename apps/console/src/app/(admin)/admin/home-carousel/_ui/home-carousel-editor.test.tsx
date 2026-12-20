@@ -33,7 +33,10 @@ vi.mock("@/entities/home-carousel/api", () => ({
     unpublish: () => ({ mutationFn: state.hide }),
   },
 }));
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 beforeEach(() => {
   vi.clearAllMocks();
   state.upload.mockResolvedValue({
@@ -42,7 +45,20 @@ beforeEach(() => {
     height: 600,
   });
 });
-const fullAccess = { canUpdate: true, canUpload: true, canPublish: true, canUnpublish: true };
+const readOnly = {
+  canSaveDraft: false,
+  canUploadImage: false,
+  canReplaceDraftImage: false,
+  canPublish: false,
+  canUnpublish: false,
+};
+const fullAccess = {
+  canSaveDraft: true,
+  canUploadImage: true,
+  canReplaceDraftImage: true,
+  canPublish: true,
+  canUnpublish: true,
+};
 const existing = {
   ...empty,
   lockVersion: 1,
@@ -70,10 +86,7 @@ function renderEditor(access: typeof fullAccess, data: typeof existing | typeof 
 }
 
 it("조회 권한으로는 업로드·편집·공개를 제공하지 않고 미리보기를 유지한다", () => {
-  renderEditor(
-    { canUpdate: false, canUpload: true, canPublish: false, canUnpublish: false },
-    existing,
-  );
+  renderEditor(readOnly, existing);
   expect(screen.getByLabelText("관리용 이름").matches(":disabled")).toBe(true);
   expect(
     screen.queryByRole("button", {
@@ -85,11 +98,40 @@ it("조회 권한으로는 업로드·편집·공개를 제공하지 않고 미�
   expect(screen.getByText("공개된 이미지가 없습니다.")).toBeTruthy();
 });
 
-it("초안 편집자는 이미지 업로드·공개 권한이 없어도 기존 내용을 저장할 수 있다", async () => {
+it("조회와 업로드만 가능하면 초안이 가득 차도 주소를 복사하고 기존 초안은 유지한다", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
   renderEditor(
-    { canUpdate: true, canUpload: false, canPublish: false, canUnpublish: false },
-    existing,
+    { ...readOnly, canUploadImage: true },
+    {
+      ...existing,
+      draftSlides: Array.from({ length: 10 }, () => existing.draftSlides[0]!),
+    },
   );
+  expect(screen.getByRole("button", { name: "이미지 업로드" }).matches(":disabled")).toBe(false);
+  const url = "https://assets.example.test/uploaded.webp";
+  state.upload.mockResolvedValueOnce({ url, width: 600, height: 300 });
+  fireEvent.change(screen.getByLabelText("홈 이미지 파일"), {
+    target: { files: [new File(["banner"], "업로드.png", { type: "image/png" })] },
+  });
+  const address = await screen.findByLabelText("업로드한 이미지 주소 (600 × 300)");
+  expect((address as HTMLInputElement).value).toBe(url);
+  fireEvent.click(screen.getByRole("button", { name: "주소 복사" }));
+  await screen.findByText("이미지 주소를 복사했습니다.");
+  expect(writeText).toHaveBeenCalledWith(url);
+  expect(screen.getAllByLabelText("관리용 이름")).toHaveLength(10);
+  expect(
+    screen.queryByRole("button", {
+      name: /초안 저장|초안 공개|전체 숨김|이미지 추가|이미지 교체|초안에서 제거/,
+    }),
+  ).toBeNull();
+  expect(state.save).not.toHaveBeenCalled();
+  expect(state.publish).not.toHaveBeenCalled();
+  expect(state.hide).not.toHaveBeenCalled();
+});
+
+it("초안 편집자는 이미지 업로드·공개 권한이 없어도 기존 내용을 저장할 수 있다", async () => {
+  renderEditor({ ...readOnly, canSaveDraft: true }, existing);
   expect(
     screen.queryByRole("button", { name: /초안 공개|전체 숨김|이미지 추가|이미지 교체/ }),
   ).toBeNull();

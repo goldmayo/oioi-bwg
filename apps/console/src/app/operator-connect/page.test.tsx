@@ -1,3 +1,4 @@
+import { createEmptyAbility } from "@oioi-bwg/server/auth/ability";
 import { afterEach, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
@@ -35,14 +36,24 @@ it("현재 MFA 로그인 없는 요청은 고정된 로그인 복귀값으로 �
   mocks.auth.mockResolvedValue({
     context: {
       user: { id: "fixture" },
-      ability: { cannot: (action: string) => action === "register" },
+      ability: { can: (action: string) => action === "read" },
     },
     mfaVersion: 1,
   });
   await expect(Page()).rejects.toThrow("forbidden");
-  mocks.auth.mockResolvedValue({
-    context: { user: { id: "fixture" }, ability: { cannot: () => false, can: () => false } },
-    mfaVersion: 1,
-  });
-  expect((await Page()).type).toBe("main");
+});
+
+it.each([
+  ["operator", null],
+  ["both", "/admin/home-carousel"],
+  ["super", "/admin"],
+] as const)("승인 후 %s 계정의 업무로만 복귀한다", async (role, returnTo) => {
+  vi.stubEnv("CONSOLE_OPERATOR_ENABLED", "true");
+  const ability = createEmptyAbility();
+  ability.update([{ action: ["read", "register"], subject: "WaveformSource" }]);
+  if (role === "both")
+    ability.update([...ability.rules, { action: "read", subject: "HomeCarousel" }]);
+  if (role === "super") ability.update([{ action: "manage", subject: "all" }]);
+  mocks.auth.mockResolvedValue({ context: { user: { id: "fixture" }, ability }, mfaVersion: 1 });
+  expect((await Page()).props.children.props.returnTo).toBe(returnTo);
 });

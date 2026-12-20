@@ -6,7 +6,7 @@ import { AdminPageLocation } from "../_model/admin-location";
 import { AdminWorkspace } from "./admin-workspace";
 
 const route = vi.hoisted(() => ({ pathname: "/admin/songs" }));
-const legacy = { canManage: true, consoleSession: false };
+const legacy = { canManage: true, canViewCarousel: true, consoleSession: false };
 vi.mock("@/entities/console-admin", () => ({ logoutAdmin: vi.fn() }));
 vi.mock("next/navigation", () => ({ usePathname: () => route.pathname }));
 vi.mock("@/features/auth", () => ({
@@ -24,7 +24,7 @@ afterEach(cleanup);
 
 it("홈 이미지 담당자에게 대시보드 링크나 알림을 제공하지 않는다", () => {
   route.pathname = "/admin/home-carousel";
-  const access = { canManage: false, consoleSession: true };
+  const access = { canManage: false, canViewCarousel: true, consoleSession: true };
   render(<AdminWorkspace access={access}>홈 이미지</AdminWorkspace>);
   const menu = within(screen.getByRole("navigation", { name: "관리자 메뉴" }));
   expect(menu.getAllByRole("link").map((link) => link.textContent)).toEqual(["홈 이미지 관리"]);

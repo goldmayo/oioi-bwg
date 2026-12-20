@@ -1,3 +1,4 @@
+import { homeCarouselPolicy } from "@oioi-bwg/authorization";
 import { getAdminHomeCarousel } from "@oioi-bwg/server/services/home-carousel-service";
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
 
@@ -25,10 +26,11 @@ export default async function HomeCarouselPage() {
       <HydrationBoundary state={dehydrate(client)}>
         <HomeCarouselEditor
           access={{
-            canUpdate: context.ability.can("update", "HomeCarousel"),
-            canUpload: context.ability.can("upload", "HomeCarousel"),
-            canPublish: context.ability.can("publish", "HomeCarousel"),
-            canUnpublish: context.ability.can("unpublish", "HomeCarousel"),
+            canSaveDraft: homeCarouselPolicy.canSaveDraft(context.ability),
+            canUploadImage: homeCarouselPolicy.canUploadImage(context.ability),
+            canReplaceDraftImage: homeCarouselPolicy.canReplaceDraftImage(context.ability),
+            canPublish: homeCarouselPolicy.canPublish(context.ability),
+            canUnpublish: homeCarouselPolicy.canUnpublish(context.ability),
           }}
         />
       </HydrationBoundary>

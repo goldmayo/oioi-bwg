@@ -1,4 +1,5 @@
 import { ReactNode } from "react";
+import { consolePolicy, homeCarouselPolicy } from "@oioi-bwg/authorization";
 
 import { getAdminWorkspaceAuthorization } from "@/server/auth/admin-page-context";
 import { getPushConfig } from "@/server/notifications/config";
@@ -13,9 +14,10 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     context: { user, ability },
     consoleSession,
   } = await getAdminWorkspaceAuthorization();
-  const canManage = ability.can("manage", "all");
+  const canManage = consolePolicy.canManage(ability);
+  const canViewCarousel = homeCarouselPolicy.canView(ability);
   const workspace = (
-    <AdminWorkspace access={{ canManage, consoleSession: !!consoleSession }}>
+    <AdminWorkspace access={{ canManage, canViewCarousel, consoleSession: !!consoleSession }}>
       {children}
     </AdminWorkspace>
   );

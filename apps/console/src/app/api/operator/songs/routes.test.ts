@@ -29,7 +29,10 @@ import { POST } from "./resolve/route";
 const id = "019a0170-0000-7000-8000-000000000001";
 const token = "oioi_" + "a".repeat(64);
 const videoId = "9yfrVqCcrS0";
-const context = { user: { id }, ability: { cannot: () => false } };
+const context = {
+  user: { id },
+  ability: { can: (_: string, subject: string) => subject === "WaveformSource" },
+};
 const params = { params: Promise.resolve({ id }) };
 const data = {
   durationMs: 40,
@@ -54,7 +57,7 @@ const job = {
   errorCode: null,
   createdAt: "2026-10-31T00:00:00Z",
   finishedAt: "2026-10-31T00:00:00Z",
-  editorHref: "/admin/edit/clear",
+  editorHref: null,
 };
 function request(method: string, body?: unknown, extra: Record<string, string> = {}) {
   return new Request("http://127.0.0.1:3001/api/operator/songs/resolve", {
@@ -74,7 +77,7 @@ beforeEach(() => {
         status: "matched",
         songId: id,
         title: "내 이름 맑음",
-        editorHref: "/admin/edit/clear",
+        editorHref: null,
       },
     ],
   });

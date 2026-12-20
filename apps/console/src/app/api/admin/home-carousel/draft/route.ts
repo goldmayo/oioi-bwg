@@ -1,3 +1,4 @@
+import { homeCarouselPolicy } from "@oioi-bwg/authorization";
 import {
   adminHomeCarouselSchema,
   saveHomeCarouselDraftSchema,
@@ -13,7 +14,7 @@ import { authorizeCarouselMutation } from "../_lib/request";
 export async function PUT(request: Request) {
   let authorization: RequestAuthorization | undefined;
   try {
-    authorization = await authorizeCarouselMutation(request, "update");
+    authorization = await authorizeCarouselMutation(request, homeCarouselPolicy.canSaveDraft);
     const input = saveHomeCarouselDraftSchema.parse(await readBoundedJsonBody(request, 256 * 1024));
     return jsonResponse(
       adminHomeCarouselSchema,

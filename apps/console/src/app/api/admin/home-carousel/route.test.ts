@@ -101,7 +101,18 @@ it("다른 origin, 큰 JSON과 저장 경합을 명시적인 실패로 반환한
   expect(response.status).toBe(409);
   expect(await response.json()).toMatchObject({ code: "HOME_CAROUSEL_CONFLICT" });
 });
-it("multipart 파일 한 개만 허용하고 파일·본문 제한을 적용한다", async () => {
+it("조회·업로드 위임자는 파일 하나만 업로드하고 저장·공개·숨김은 본문을 읽기 전에 거절한다", async () => {
+  const ability = createEmptyAbility();
+  ability.update([{ action: ["read", "upload"], subject: "HomeCarousel" }]);
+  state.auth.mockResolvedValue({ context: { user: { id }, ability } });
+  for (const handler of [PUT, publish, hide]) {
+    const input = request({ expectedLockVersion: 1 });
+    expect((await handler(input)).status).toBe(403);
+    expect(input.bodyUsed).toBe(false);
+  }
+  expect(state.save).not.toHaveBeenCalled();
+  expect(state.publish).not.toHaveBeenCalled();
+  expect(state.hide).not.toHaveBeenCalled();
   const image = {
     url: "https://assets.example.test/images/home-carousel/" + id + ".webp",
     width: 80,
@@ -116,7 +127,9 @@ it("multipart 파일 한 개만 허용하고 파일·본문 제한을 적용한�
       headers: { Origin: "http://127.0.0.1:3001" },
       body,
     });
-  expect((await upload(make(form))).status).toBe(201);
+  const response = await upload(make(form));
+  expect(response.status).toBe(201);
+  expect(await response.json()).toEqual(image);
   expect(state.upload).toHaveBeenCalledOnce();
   form.set("extra", "x");
   expect((await upload(make(form))).status).toBe(400);
@@ -127,4 +140,17 @@ it("multipart 파일 한 개만 허용하고 파일·본문 제한을 적용한�
   oversized.headers.set("content-length", String(7 * 1024 * 1024));
   expect((await upload(oversized)).status).toBe(413);
   expect(oversized.bodyUsed).toBe(false);
+});
+
+it("조회 권한이 빠진 저장과 업로드는 본문을 읽거나 서비스를 호출하지 않는다", async () => {
+  const ability = createEmptyAbility();
+  ability.update([{ action: ["update", "upload"], subject: "HomeCarousel" }]);
+  state.auth.mockResolvedValue({ context: { user: { id }, ability } });
+  for (const handler of [PUT, upload]) {
+    const input = request({ expectedLockVersion: 1 });
+    expect((await handler(input)).status).toBe(403);
+    expect(input.bodyUsed).toBe(false);
+  }
+  expect(state.save).not.toHaveBeenCalled();
+  expect(state.upload).not.toHaveBeenCalled();
 });

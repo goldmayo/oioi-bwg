@@ -6,6 +6,7 @@ import { eq, inArray } from "drizzle-orm";
 import postgres from "postgres";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { buildAbility } from "../../src/auth/ability";
+import { createOperatorContext } from "../../src/auth/console-ability";
 import { createEntityId } from "../../src/db/entity-id";
 import * as schema from "../../src/db/schema";
 import * as notifications from "../../src/services/notification-service";
@@ -524,6 +525,24 @@ test.skipIf(!localJsonPath)("실제 로컬 생성 JSON을 그대로 저장하고
   expect(await events(job.id)).toHaveLength(1);
   const [after] = await db.select().from(schema.song).where(eq(schema.song.id, track.id));
   expect(after).toEqual(track);
+});
+
+test("Operator는 곡 식별과 파형 등록 결과에서 관리 화면 링크를 받지 않는다", async () => {
+  const operator = createOperatorContext(accounts[0]!);
+  const source = "op-link0001";
+  const track = await song(source);
+  const waveform = { ...result, source: { ...result.source, id: source } };
+  const { items } = await resolveOperatorSongs(operator, [source]);
+  expect(items).toEqual([
+    { videoId: source, status: "matched", songId: track.id, title: track.title, editorHref: null },
+  ]);
+  const job = await importSongWaveform(operator, track.id, waveform);
+  expect(job.editorHref).toBeNull();
+  await expect(importSongWaveform(operator, track.id, waveform)).resolves.toEqual(job);
+  await expect(getWaveformJob(operator, job.id)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  await expect(getWaveformJob(ctx(), job.id)).resolves.toMatchObject({
+    editorHref: `/admin/edit/${track.slug}`,
+  });
 });
 
 test("operator는 입력 순서를 유지하며 영상 중복을 한 곡으로 축약하지 않는다", async () => {

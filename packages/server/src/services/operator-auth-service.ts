@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createHash, randomBytes, randomInt } from "node:crypto";
+import { waveformPolicy } from "@oioi-bwg/authorization";
 import type {
   OperatorDeviceGrant,
   OperatorExchangeResult,
@@ -88,11 +89,7 @@ export async function approveOperatorGrant(
   consoleSession?: { id: string; organizationId: string },
 ) {
   requireUser(ctx);
-  if (
-    ctx.ability.cannot("read", "WaveformSource") ||
-    ctx.ability.cannot("register", "WaveformSource")
-  )
-    throw new AppError("FORBIDDEN");
+  if (!waveformPolicy.canApproveOperator(ctx.ability)) throw new AppError("FORBIDDEN");
   const accountId = ctx.user.id;
   await getDatabase().transaction(async (tx) => {
     // 역할 편집과 같은 순서로 잠근 뒤 재인가해야 회수 직후에 새로운 승인이 남지 않는다.

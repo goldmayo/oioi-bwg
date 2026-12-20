@@ -23,13 +23,14 @@ const menuOrder: readonly SectionId[] = [
 ];
 export interface WorkspaceAccess {
   canManage: boolean;
+  canViewCarousel: boolean;
   consoleSession: boolean;
 }
 
-export function getAdminMenu({ canManage, consoleSession }: WorkspaceAccess) {
-  const items: { href: string; label: string; icon: typeof Image }[] = canManage
-    ? menuOrder.map((id) => sections[id])
-    : [sections.homeCarousel];
+export function getAdminMenu({ canManage, canViewCarousel, consoleSession }: WorkspaceAccess) {
+  const items = menuOrder
+    .filter((id) => (id === "homeCarousel" ? canViewCarousel : canManage))
+    .map((id) => sections[id]);
   if (consoleSession && canManage) items.push(sections.adminAccounts);
   return items;
 }

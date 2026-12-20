@@ -1,3 +1,4 @@
+import { consolePolicy } from "@oioi-bwg/authorization";
 import { entityIdSchema } from "@oioi-bwg/contracts/entity-id";
 import { waveformDataSchema, waveformJobSchema } from "@oioi-bwg/contracts/waveform";
 import { AppError } from "@oioi-bwg/server/errors/app-error";
@@ -18,7 +19,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   try {
     authorization = await getRequestAuthorization();
     requireUser(authorization.context);
-    if (authorization.context.ability.cannot("manage", "all")) throw new AppError("FORBIDDEN");
+    if (!consolePolicy.canManage(authorization.context.ability)) throw new AppError("FORBIDDEN");
     const id = entityIdSchema.parse((await context.params).id);
     return jsonResponse(
       waveformDataSchema.nullable(),
@@ -44,7 +45,7 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
   try {
     authorization = await getRequestAuthorization();
     requireUser(authorization.context);
-    if (authorization.context.ability.cannot("manage", "all")) throw new AppError("FORBIDDEN");
+    if (!consolePolicy.canManage(authorization.context.ability)) throw new AppError("FORBIDDEN");
     assertConsoleOrigin(request.headers);
     const id = entityIdSchema.parse((await context.params).id);
     const input = waveformDataSchema.parse(await readBoundedJsonBody(request));

@@ -23,8 +23,9 @@ function values(data: AdminHomeCarousel): SaveHomeCarouselDraft {
 }
 
 export interface CarouselAccess {
-  canUpdate: boolean;
-  canUpload: boolean;
+  canSaveDraft: boolean;
+  canUploadImage: boolean;
+  canReplaceDraftImage: boolean;
   canPublish: boolean;
   canUnpublish: boolean;
 }
@@ -78,7 +79,7 @@ export function useCarouselEditor(access: CarouselAccess) {
   };
   const saveDraft = form.handleSubmit(
     async (input) => {
-      if (!access.canUpdate) return;
+      if (!access.canSaveDraft) return;
       try {
         accept(
           await save.mutateAsync(input),
@@ -111,8 +112,11 @@ export function useCarouselEditor(access: CarouselAccess) {
     }
   };
   const uploadImage = async (file: File, index?: number) => {
-    if (!access.canUpdate || !access.canUpload) return;
-    if (busy || (index === undefined && fields.fields.length >= 10)) return;
+    if (!access.canUploadImage || busy) return;
+    if (index !== undefined && !access.canReplaceDraftImage) return;
+    if (access.canReplaceDraftImage && index === undefined && fields.fields.length >= 10) return;
+    setNotice("");
+    setError("");
     if (
       !["image/avif", "image/jpeg", "image/png", "image/webp"].includes(file.type) ||
       !file.size ||
@@ -123,6 +127,10 @@ export function useCarouselEditor(access: CarouselAccess) {
     }
     try {
       const image = await upload.mutateAsync(file);
+      if (!access.canReplaceDraftImage) {
+        setNotice("이미지를 업로드했습니다. 초안과 공개본은 변경되지 않았습니다.");
+        return;
+      }
       if (index === undefined)
         fields.append({
           name: file.name.replace(/\.[^.]+$/, "").slice(0, 100) || "새 이미지",
@@ -132,7 +140,6 @@ export function useCarouselEditor(access: CarouselAccess) {
           isEnabled: false,
         });
       else form.setValue(`items.${index}.image`, image, { shouldDirty: true });
-      setError("");
       setNotice(
         "이미지를 업로드했습니다. 이미지 설명과 공개 포함 여부를 확인한 뒤 초안을 저장해 주세요.",
       );
@@ -144,7 +151,7 @@ export function useCarouselEditor(access: CarouselAccess) {
     form,
     fields,
     base,
-    canUpload: access.canUpdate && access.canUpload,
+    uploadedImage: upload.data,
     data,
     busy,
     isFetching,
