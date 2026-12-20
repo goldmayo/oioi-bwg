@@ -30,6 +30,14 @@ const overview = {
   ],
 };
 function show() {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
   load.mockResolvedValue(overview);
   send.mockResolvedValue({ targetId: id });
   render(
@@ -41,6 +49,19 @@ function show() {
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
+  vi.unstubAllGlobals();
+});
+
+it("목록 머리글의 초대 동작은 역할 선택 전에는 요청을 보내지 않는다", async () => {
+  show();
+  const heading = screen.getByRole("heading", { name: "관리자 계정" });
+  const header = within(heading.closest("header")!);
+  fireEvent.click(await header.findByRole("button", { name: "관리자 초대" }));
+  const dialog = within(screen.getByRole("dialog"));
+  fireEvent.change(dialog.getByLabelText("이메일"), { target: { value: "invite@example.test" } });
+  fireEvent.click(dialog.getByRole("button", { name: "초대 메일 보내기" }));
+  expect((await dialog.findByRole("alert")).textContent).toContain("역할을 선택");
+  expect(send).not.toHaveBeenCalled();
 });
 
 it("슈퍼 관리자를 보호하고 회수 확인 전에 변경을 보내지 않는다", async () => {
@@ -62,7 +83,7 @@ it("역할에 조회 권한을 유지하고 사용 중인 역할의 삭제를 �
   expect(screen.queryByRole("button", { name: "삭제" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "수정" }));
   const dialog = within(screen.getByRole("dialog"));
-  expect((dialog.getByLabelText("홈 캐러셀 조회") as HTMLInputElement).checked).toBe(true);
+  expect(dialog.getByLabelText("홈 캐러셀 조회").getAttribute("aria-checked")).toBe("true");
   fireEvent.click(dialog.getByLabelText("초안 저장"));
   fireEvent.click(dialog.getByRole("button", { name: "권한 수정" }));
   await waitFor(() =>
