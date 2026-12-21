@@ -10,13 +10,28 @@ import { adminLinks } from "@/shared/config/admin-routes";
 
 import { type SongEditValues, toAdminSongUpdate } from "./schemas";
 
-export function useSongScreen(id?: string, onMutationError?: (error: unknown) => void) {
+export function useSongScreen({
+  id,
+  canManage,
+  onMutationError,
+}: {
+  id?: string;
+  canManage: boolean;
+  onMutationError?: (error: unknown) => void;
+}) {
   const client = useQueryClient();
   const savedId = useRef<string | null>(null);
-  const information = useQuery({ ...songQueries.adminInformation(id ?? ""), enabled: !!id });
+  const information = useQuery({
+    ...songQueries.adminInformation(id ?? ""),
+    enabled: canManage && !!id,
+  });
   const {
     data: { items: albums },
-  } = useSuspenseQuery(albumQueries.adminList());
+  } = useSuspenseQuery({
+    ...albumQueries.adminList(),
+    refetchOnWindowFocus: canManage,
+    refetchOnReconnect: canManage,
+  });
   const create = useMutation({ ...songMutations.create(), onError: onMutationError });
   const update = useMutation({ ...songMutations.update(), onError: onMutationError });
   async function submit(values: SongEditValues, guideWrite?: AdminSongSummary["guideWrite"]) {

@@ -23,6 +23,7 @@ function values(data: AdminHomeCarousel): SaveHomeCarouselDraft {
 }
 
 export interface CarouselAccess {
+  canView: boolean;
   canSaveDraft: boolean;
   canUploadImage: boolean;
   canReplaceDraftImage: boolean;
@@ -30,8 +31,16 @@ export interface CarouselAccess {
   canUnpublish: boolean;
 }
 
-export function useCarouselEditor(access: CarouselAccess) {
-  const { data, isFetching } = useSuspenseQuery(homeCarouselQueries.admin());
+export function useCarouselEditor(
+  access: CarouselAccess,
+  onMutationError?: (reason: unknown) => void,
+) {
+  const { data, isFetching } = useSuspenseQuery({
+    ...homeCarouselQueries.admin(),
+    refetchOnMount: access.canView,
+    refetchOnWindowFocus: access.canView,
+    refetchOnReconnect: access.canView,
+  });
   const client = useQueryClient();
   const [base, setBase] = useState(data);
   const [notice, setNotice] = useState("");
@@ -57,7 +66,12 @@ export function useCarouselEditor(access: CarouselAccess) {
   const upload = useMutation(homeCarouselMutations.upload());
   const busy = save.isPending || publish.isPending || unpublish.isPending || upload.isPending;
   const fail = (reason: unknown) => {
+    onMutationError?.(reason);
     setNotice("");
+    if (reason instanceof ApiError && reason.status === 401) {
+      setError("");
+      return;
+    }
     setError(
       reason instanceof ApiError || reason instanceof ClientTransportError
         ? reason.message

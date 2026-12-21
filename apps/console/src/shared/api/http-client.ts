@@ -5,11 +5,11 @@ import ky from "ky";
 
 import { normalizeHttpError } from "./http-errors";
 
-const denied = new EventTarget();
+const denied = new Set<(pathname: string) => void>();
 
-export function onAccessDenied(callback: () => void) {
-  denied.addEventListener("denied", callback);
-  return () => denied.removeEventListener("denied", callback);
+export function onAccessDenied(callback: (pathname: string) => void) {
+  denied.add(callback);
+  return () => denied.delete(callback);
 }
 
 /**
@@ -23,9 +23,10 @@ export function onAccessDenied(callback: () => void) {
 const client = ky.create({
   hooks: {
     afterResponse: [
-      ({ response }) => {
-        if (response.status === 401 || response.status === 403)
-          denied.dispatchEvent(new Event("denied"));
+      ({ request, response }) => {
+        if (response.status !== 401 && response.status !== 403) return;
+        const path = new URL(request.url).pathname;
+        for (const notify of denied) notify(path);
       },
     ],
   },

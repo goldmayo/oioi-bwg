@@ -1,15 +1,14 @@
 "use client";
 
-import { useCallback, useMemo } from "react";
+import { useCallback } from "react";
 import { consolePolicy } from "@oioi-bwg/authorization";
 import type { SaveAdminSongLyrics } from "@oioi-bwg/contracts/song";
-import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import {
   AdminReauthenticationNotice,
-  authAbilityQueries,
-  createClientAbility,
   useAdminReauthentication,
+  useConsoleAbility,
 } from "@/features/auth";
 import {
   type EditorReturnTarget,
@@ -37,8 +36,7 @@ export function AdminLyricsEditor({
   returnTo?: EditorReturnTarget;
 }) {
   const queryClient = useQueryClient();
-  const { data } = useSuspenseQuery(authAbilityQueries.current());
-  const ability = useMemo(() => createClientAbility(data.rules), [data.rules]);
+  const ability = useConsoleAbility();
   const recovery = useAdminReauthentication();
   const canManage = consolePolicy.canManage(ability) && !recovery.requiresReauthentication;
   const { mutateAsync: saveLyrics } = useMutation({

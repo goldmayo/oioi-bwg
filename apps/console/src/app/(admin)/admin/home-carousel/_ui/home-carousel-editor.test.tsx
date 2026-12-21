@@ -2,14 +2,20 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { ApiError } from "@/shared/api/http-errors";
+
 import { HomeCarouselEditor } from "./home-carousel-editor";
+import { HomeCarouselScreen } from "./home-carousel-screen";
 
 const state = vi.hoisted(() => ({
+  ability: vi.fn(),
   upload: vi.fn(),
   save: vi.fn(),
   publish: vi.fn(),
   hide: vi.fn(),
 }));
+vi.mock("@/features/auth/api/actions", () => ({ signIn: vi.fn(), signOut: vi.fn() }));
+vi.mock("@/features/auth/api/api", () => ({ getCurrentAbility: state.ability }));
 const empty = {
   id: null,
   lockVersion: 0,
@@ -46,6 +52,7 @@ beforeEach(() => {
   });
 });
 const readOnly = {
+  canView: true,
   canSaveDraft: false,
   canUploadImage: false,
   canReplaceDraftImage: false,
@@ -53,6 +60,7 @@ const readOnly = {
   canUnpublish: false,
 };
 const fullAccess = {
+  canView: true,
   canSaveDraft: true,
   canUploadImage: true,
   canReplaceDraftImage: true,
@@ -84,6 +92,38 @@ function renderEditor(access: typeof fullAccess, data: typeof existing | typeof 
     </QueryClientProvider>,
   );
 }
+
+it("세션이 만료되면 캐러셀 조작을 차단하고 같은 계정의 재인증 후 입력을 복원한다", async () => {
+  const client = new QueryClient();
+  const admin = {
+    accountId: "019a0170-0000-7000-8000-000000000001",
+    rules: [{ action: "manage", subject: "all" }],
+  };
+  client.setQueryData(["auth", "ability"], admin);
+  client.setQueryData(["home-carousel", "admin"], existing);
+  state.ability.mockResolvedValue({ accountId: null, rules: [] });
+  state.save.mockRejectedValueOnce(
+    new ApiError(401, { code: "UNAUTHENTICATED", message: "로그인이 필요합니다." }),
+  );
+  render(
+    <QueryClientProvider client={client}>
+      <HomeCarouselScreen />
+    </QueryClientProvider>,
+  );
+  fireEvent.change(screen.getByLabelText("관리용 이름"), { target: { value: "미저장 초안" } });
+  fireEvent.click(screen.getByRole("button", { name: "초안 저장" }));
+  await screen.findByRole("link", { name: "다시 로그인" });
+  expect(screen.queryByLabelText("관리용 이름")).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: /초안 저장|초안 공개|전체 숨김|이미지 추가|이미지 교체/ }),
+  ).toBeNull();
+  await waitFor(() => expect(state.ability).toHaveBeenCalled());
+  state.ability.mockResolvedValue(admin);
+  fireEvent.click(screen.getByRole("button", { name: "로그인 상태 확인" }));
+  await screen.findByDisplayValue("미저장 초안");
+  expect(screen.getByRole("button", { name: "초안 저장" }).matches(":disabled")).toBe(false);
+  expect(state.save).toHaveBeenCalledOnce();
+});
 
 it("조회 권한으로는 업로드·편집·공개를 제공하지 않고 미리보기를 유지한다", () => {
   renderEditor(readOnly, existing);

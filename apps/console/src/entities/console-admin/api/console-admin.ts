@@ -40,9 +40,16 @@ export const replaceMfa = (input: Credentials<"replaceMfa">, signal: AbortSignal
   http.postVoid(access, { json: { ...input, action: "replaceMfa" }, signal });
 export const beginAdminLogin = (input: Credentials<"login">) =>
   http.postVoid(access, { json: { ...input, action: "login" } });
-function announceSessionChange() {
+const sessionChannel = "console-session";
+export function onSessionChange(check: () => void) {
   if (typeof BroadcastChannel === "undefined") return;
-  const channel = new BroadcastChannel("console-session");
+  const channel = new BroadcastChannel(sessionChannel);
+  channel.addEventListener("message", check);
+  return () => channel.close();
+}
+export function announceSessionChange() {
+  if (typeof BroadcastChannel === "undefined") return;
+  const channel = new BroadcastChannel(sessionChannel);
   channel.postMessage("changed");
   channel.close();
 }

@@ -33,5 +33,6 @@ it.each([401, 403, 409])(
     stop();
     await expect(http.get("https://example.test/songs")).rejects.toThrow();
     expect(listener).toHaveBeenCalledTimes(status === 409 ? 0 : 1);
+    if (status !== 409) expect(listener).toHaveBeenCalledWith("/approve");
   },
 );

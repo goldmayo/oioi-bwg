@@ -49,7 +49,7 @@ function LyricsEditorWorkspace({
   returnTo?: EditorReturnTarget;
 }) {
   const editor = useLyricsEditorContext();
-  const query = useQuery(waveformQueries.song(accountId, editor.songId));
+  const query = useQuery({ ...waveformQueries.song(accountId, editor.songId), enabled: !disabled });
   const [tab, setTab] = useState("timing");
   const [follow, setFollow] = useState(true);
   const [selection, setSelection] = useState({ ids: [] as string[], signature: "", row: -1 });

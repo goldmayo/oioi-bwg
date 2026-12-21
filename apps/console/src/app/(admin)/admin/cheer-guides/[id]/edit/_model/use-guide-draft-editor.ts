@@ -1,9 +1,9 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 import { consolePolicy } from "@oioi-bwg/authorization";
 import type { SaveAdminSongLyrics } from "@oioi-bwg/contracts/song";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 
-import { authAbilityQueries, createClientAbility, useAdminReauthentication } from "@/features/auth";
+import { useAdminReauthentication, useConsoleAbility } from "@/features/auth";
 
 import {
   cheerGuideMutations,
@@ -19,8 +19,7 @@ export function useGuideDraftEditor(id: string) {
   const { data } = useSuspenseQuery(cheerGuideQueries.editor(id));
   // 편집 시작 snapshot을 유지한다. refetch는 입력과 CAS 기준 버전을 바꾸지 않는다.
   const [guide] = useState(data);
-  const { data: authorization } = useSuspenseQuery(authAbilityQueries.current());
-  const ability = useMemo(() => createClientAbility(authorization.rules), [authorization.rules]);
+  const ability = useConsoleAbility();
   const recovery = useAdminReauthentication();
   const canManage = consolePolicy.canManage(ability) && !recovery.requiresReauthentication;
   const { mutateAsync } = useMutation({

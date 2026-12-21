@@ -119,8 +119,14 @@ function CarouselToolbar({
   );
 }
 
-export function HomeCarouselEditor({ access }: { access: CarouselAccess }) {
-  const editor = useCarouselEditor(access);
+export function HomeCarouselEditor({
+  access,
+  onMutationError,
+}: {
+  access: CarouselAccess;
+  onMutationError?: (reason: unknown) => void;
+}) {
+  const editor = useCarouselEditor(access, onMutationError);
   const { form, fields, busy } = editor;
   const items = useWatch({ control: form.control, name: "items" });
   const leave = useFormLeaveConfirmation(form.formState.isDirty, busy);
@@ -129,6 +135,8 @@ export function HomeCarouselEditor({ access }: { access: CarouselAccess }) {
   const [preview, setPreview] = useState<"draft" | "public">("draft");
   const [mobile, setMobile] = useState(false);
   const [reloadOpen, setReloadOpen] = useState(false);
+  // 같은 계정이 재인증하는 동안 초안은 보존하고 내용과 조작은 숨긴다.
+  if (!access.canView) return null;
   const previewItems =
     preview === "public"
       ? editor.data.publishedSlides

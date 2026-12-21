@@ -1,14 +1,8 @@
 "use client";
 
-import { useMemo } from "react";
 import { consolePolicy } from "@oioi-bwg/authorization";
-import { useSuspenseQuery } from "@tanstack/react-query";
 
-import {
-  AdminReauthenticationNotice,
-  authAbilityQueries,
-  createClientAbility,
-} from "@/features/auth";
+import { AdminReauthenticationNotice, useConsoleAbility } from "@/features/auth";
 
 import { adminPaths } from "@/shared/config/admin-routes";
 import { Button } from "@/shared/ui/button";
@@ -22,8 +16,7 @@ import { GuideFilters } from "./GuideFilters";
 import { GuideTable } from "./GuideTable";
 
 export function AdminGuideList() {
-  const { data } = useSuspenseQuery(authAbilityQueries.current());
-  const ability = useMemo(() => createClientAbility(data.rules), [data.rules]);
+  const ability = useConsoleAbility();
   const {
     guides,
     filters,

@@ -5,10 +5,13 @@ import type { ConsoleAbilityResponse } from "@oioi-bwg/contracts/authorization";
 import { QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import { onSessionChange } from "@/entities/console-admin";
+
 import { onAccessDenied } from "@/shared/api/http-client";
-import { ApiError } from "@/shared/api/http-errors";
+import { ApiError, ClientTransportError } from "@/shared/api/http-errors";
 import { createQueryClient } from "@/shared/api/query/query-client";
 
+import { abilityPath } from "../api/api";
 import { authAbilityQueries } from "../api/queries";
 
 type Props = {
@@ -18,12 +21,15 @@ type Props = {
 };
 
 function denied(error: unknown) {
-  return error instanceof ApiError && (error.status === 401 || error.status === 403);
+  return (
+    (error instanceof ApiError || error instanceof ClientTransportError) &&
+    (error.status === 401 || error.status === 403)
+  );
 }
 
 // 관리 화면을 벗어나면 이 계정의 조회 캐시와 폼을 다시 사용하지 않는다.
 export function ConsoleSessionBoundary(props: Props) {
-  return <Session key={JSON.stringify(props.initial)} {...props} />;
+  return <Session key={JSON.stringify([props.linked, props.initial])} {...props} />;
 }
 
 function Session(props: Props) {
@@ -60,18 +66,19 @@ function SessionCheck({ initial, linked, children }: Props) {
 
   useEffect(() => {
     function check() {
-      void refetch({ cancelRefetch: false });
+      // 세션 전환 이전부터 진행 중이던 요청은 새 쿠키로 재검증한 결과를 대신할 수 없다.
+      void refetch();
     }
     function restore(event: PageTransitionEvent) {
       if (event.persisted) check();
     }
-    const channel =
-      typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("console-session");
-    channel?.addEventListener("message", check);
+    const stopSessionCheck = onSessionChange(check);
     window.addEventListener("pageshow", restore);
-    const unsubscribe = onAccessDenied(check);
+    const unsubscribe = onAccessDenied((path) => {
+      if (path !== abilityPath) check();
+    });
     return () => {
-      channel?.close();
+      stopSessionCheck?.();
       window.removeEventListener("pageshow", restore);
       unsubscribe();
     };
