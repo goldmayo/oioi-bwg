@@ -1,8 +1,22 @@
 import { it, expect } from "vitest";
 import { consolePolicy, homeCarouselPolicy, waveformPolicy } from "./index";
+
 function grants(...permissions: string[]) {
   return { can: (action: string, subject: string) => permissions.includes(subject + "." + action) };
 }
+
+it("캐러셀 공개·숨김은 전체 관리와 해당 행동을 모두 확인한다", () => {
+  const denied = grants("HomeCarousel.publish", "HomeCarousel.unpublish");
+  expect(homeCarouselPolicy.canPublish(denied)).toBe(false);
+  expect(homeCarouselPolicy.canUnpublish(denied)).toBe(false);
+  const publish = grants("all.manage", "HomeCarousel.publish");
+  expect(homeCarouselPolicy.canPublish(publish)).toBe(true);
+  expect(homeCarouselPolicy.canUnpublish(publish)).toBe(false);
+  const unpublish = grants("all.manage", "HomeCarousel.unpublish");
+  expect(homeCarouselPolicy.canPublish(unpublish)).toBe(false);
+  expect(homeCarouselPolicy.canUnpublish(unpublish)).toBe(true);
+});
+
 it("공개 조회와 파형 연결은 관리 화면에 대한 접근 근거가 아니다", () => {
   const guest = grants("Song.read");
   const operator = grants("WaveformSource.read", "WaveformSource.register");
@@ -11,6 +25,7 @@ it("공개 조회와 파형 연결은 관리 화면에 대한 접근 근거가 �
   expect(waveformPolicy.canApproveOperator(operator)).toBe(true);
   expect(waveformPolicy.canApproveOperator(grants("WaveformSource.register"))).toBe(false);
 });
+
 it.each([
   [[], false, false, false],
   [["update", "upload"], false, false, false],

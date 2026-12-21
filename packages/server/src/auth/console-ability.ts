@@ -2,19 +2,11 @@ import "server-only";
 
 import { createMongoAbility } from "@casl/ability";
 import { delegatedPermissions, storedRoleName } from "@oioi-bwg/contracts/console-admin";
-import {
-  ACTION,
-  SUBJECT,
-  OPERATOR_ACTIONS,
-  PERMISSION_MATRIX,
-} from "@oioi-bwg/contracts/authorization";
+import { ACTION, SUBJECT, OPERATOR_ACTIONS } from "@oioi-bwg/contracts/authorization";
 import type { AuthenticatedRequestContext } from "./request-context";
 import type { AppAbility } from "./ability";
 
-export {
-  delegatedCarouselActions,
-  delegatedWaveformActions,
-} from "@oioi-bwg/contracts/console-admin";
+const delegatedSubjects = delegatedPermissions.keyof().options;
 
 export function createOperatorContext(accountId: string): AuthenticatedRequestContext {
   const ability = buildDelegatedConsoleAbility({ [SUBJECT.WAVEFORM_SOURCE]: OPERATOR_ACTIONS });
@@ -42,9 +34,8 @@ export function readDelegatedAbility(role: string, permission: string | null) {
 export function buildDelegatedConsoleAbility(permission: unknown): AppAbility {
   const result = delegatedPermissions.safeParse(permission);
   if (!result.success) return createMongoAbility<AppAbility>([]);
-  const subjects = Object.keys(PERMISSION_MATRIX) as (keyof typeof PERMISSION_MATRIX)[];
   return createMongoAbility<AppAbility>(
-    subjects.flatMap((subject) => {
+    delegatedSubjects.flatMap((subject) => {
       const action = result.data[subject];
       return action ? [{ action, subject }] : [];
     }),

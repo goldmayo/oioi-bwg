@@ -1,5 +1,5 @@
-import { PERMISSION_MATRIX, SUBJECT, SYSTEM_ROLE } from "./authorization";
 import { z } from "zod";
+import { PERMISSION_MATRIX, SUBJECT, SYSTEM_ROLE } from "./authorization";
 import { entityIdSchema as id } from "./entity-id";
 import { completeSignupSchema, requestSignupOtpSchema } from "./signup";
 import { consoleMfaSetupSchema } from "./console-mfa";
@@ -42,19 +42,18 @@ export const storedRoleName = z
       ![SYSTEM_ROLE.OWNER, SYSTEM_ROLE.SUPER_ADMIN, "constructor", "prototype"].includes(name),
   );
 export const delegatedRoleName = z.string().trim().toLowerCase().pipe(storedRoleName);
-const carousel = PERMISSION_MATRIX[SUBJECT.HOME_CAROUSEL];
-const waveform = PERMISSION_MATRIX[SUBJECT.WAVEFORM_SOURCE];
-export const delegatedCarouselActions = carousel.delegatable;
-export const delegatedWaveformActions = waveform.delegatable;
 const role = delegatedRoleName;
 
-function delegatedActions<T extends readonly [string, ...string[]]>(
-  actions: T,
-  required: readonly T[number][],
-) {
+function delegatedActions<T extends readonly [string, ...string[]]>({
+  delegatable,
+  required,
+}: {
+  delegatable: T;
+  required: readonly T[number][];
+}) {
   return z
-    .array(z.enum(actions))
-    .max(actions.length)
+    .array(z.enum(delegatable))
+    .max(delegatable.length)
     .refine((values) => {
       const selected = new Set<string>(values);
       return selected.size === values.length && required.every((action) => selected.has(action));
@@ -63,9 +62,9 @@ function delegatedActions<T extends readonly [string, ...string[]]>(
 
 export const delegatedPermissions = z
   .strictObject({
-    [SUBJECT.HOME_CAROUSEL]: delegatedActions(carousel.delegatable, carousel.required).optional(),
-    [SUBJECT.WAVEFORM_SOURCE]: delegatedActions(waveform.delegatable, waveform.required).optional(),
-  })
+    [SUBJECT.HOME_CAROUSEL]: delegatedActions(PERMISSION_MATRIX.HomeCarousel).optional(),
+    [SUBJECT.WAVEFORM_SOURCE]: delegatedActions(PERMISSION_MATRIX.WaveformSource).optional(),
+  } satisfies Record<keyof typeof PERMISSION_MATRIX, z.ZodType>)
   .refine((permission) => Object.values(permission).some(Boolean));
 
 export const adminCommandSchema = z.discriminatedUnion("action", [

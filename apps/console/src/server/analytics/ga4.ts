@@ -1,5 +1,6 @@
 import "server-only";
 
+import { consolePolicy } from "@oioi-bwg/authorization";
 import { type AnalyticsInput, type AnalyticsReport } from "@oioi-bwg/contracts/analytics";
 import { type RequestContext, requireUser } from "@oioi-bwg/server/auth/request-context";
 import { AppError } from "@oioi-bwg/server/errors/app-error";
@@ -141,7 +142,7 @@ export async function getAnalyticsReport(
   signal: AbortSignal,
 ): Promise<AnalyticsReport> {
   requireUser(ctx);
-  if (ctx.ability.cannot("manage", "all")) throw new AppError("FORBIDDEN");
+  if (!consolePolicy.canManage(ctx.ability)) throw new AppError("FORBIDDEN");
   const config = getAnalyticsConfig();
   if (!config) throw new AppError("ANALYTICS_NOT_CONFIGURED");
   const token = await getToken(config);
