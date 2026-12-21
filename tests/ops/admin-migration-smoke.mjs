@@ -229,16 +229,22 @@ async function journey(origin, label) {
       : route.abort(),
   );
   const page = await login(context, origin);
+  const albumSlug = `p04-${label}-album`;
+  const songSlug = `p04-${label}-song`;
+  // 1440px에서 Slug 셀은 미디어 쿼리 구독 후에만 나타난다. SSR 직후에는 행 버튼에 이벤트가 아직 없다.
+  const waitForRow = (slug) => page.getByRole("cell", { name: slug, exact: true }).waitFor();
   const albumName = `P04 ${label} album`;
   await openForm(page, page.getByRole("link", { name: "앨범 추가", exact: true }));
   await page.getByLabel("앨범 이름", { exact: true }).fill(albumName);
-  await page.getByLabel("Slug", { exact: true }).fill(`p04-${label}-album`);
+  await page.getByLabel("Slug", { exact: true }).fill(albumSlug);
   await page.getByLabel("이미지 URL", { exact: true }).fill("https://example.invalid/p04.webp");
   await saveForm(page, "추가", "/api/admin/albums", "POST");
-  const [album] = await sql`select id from album where slug = ${`p04-${label}-album`}`;
+  const [album] = await sql`select id from album where slug = ${albumSlug}`;
+  await waitForRow(albumSlug);
   await openForm(page, page.getByRole("button", { name: albumName, exact: true }));
   await page.getByLabel("앨범 이름", { exact: true }).fill(`${albumName} edited`);
   await saveForm(page, "저장", `/api/admin/albums/${album.id}`, "PATCH");
+  await waitForRow(albumSlug);
   await openForm(page, page.getByRole("button", { name: `${albumName} edited`, exact: true }));
   assert.equal(
     await page.getByLabel("앨범 이름", { exact: true }).inputValue(),
@@ -257,20 +263,20 @@ async function journey(origin, label) {
   await page.getByRole("option", { name: `${albumName} edited`, exact: true }).click();
   const songTitle = `P04 ${label} song`;
   await page.getByLabel("곡 제목", { exact: true }).fill(songTitle);
-  await page.getByLabel("Slug", { exact: true }).fill(`p04-${label}-song`);
+  await page.getByLabel("Slug", { exact: true }).fill(songSlug);
   await page.getByLabel("YouTube ID", { exact: true }).fill("abcdefghijk");
-  const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "LRC 파일 선택", exact: true }).click();
-  await (
-    await chooser
-  ).setFiles({
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    page.getByRole("button", { name: "LRC 파일 선택", exact: true }).click(),
+  ]);
+  await chooser.setFiles({
     name: "p04.lrc",
     mimeType: "text/plain",
     buffer: Buffer.from("[00:03.00]이관 검증 가사\n[00:14.00]두번째 행"),
   });
   await page.getByText("p04.lrc", { exact: true }).waitFor();
   await saveForm(page, "추가", "/api/admin/songs", "POST");
-  const [song] = await sql`select id from song where slug = ${`p04-${label}-song`}`;
+  const [song] = await sql`select id from song where slug = ${songSlug}`;
   const editSong = page.getByRole("link", { name: "편집", exact: true });
   await openForm(page, editSong);
   await page.getByLabel("곡 제목", { exact: true }).fill(`${songTitle} edited`);
@@ -388,16 +394,18 @@ async function journey(origin, label) {
   }
 
   // 공개 Web reader도 같은 commit된 가사 DTO를 읽는지 확인한다.
-  const publicSong = await fetch(`${origins.web}/api/songs/p04-${label}-song`);
+  const publicSong = await fetch(`${origins.web}/api/songs/${songSlug}`);
   assert.ok(publicSong.ok, `public song: HTTP ${publicSong.status}`);
   const detail = await publicSong.json();
   assert.equal(detail.lyrics[0].startTime, 6.5);
   assert.equal(detail.lyrics[0].segments[0].text, "이관 검증 가사");
 
   await page.goto(`${origin}/admin/songs`);
+  await waitForRow(songSlug);
   await deleteFromList(page, `${songTitle} edited`, "곡 삭제", `/api/admin/songs/${song.id}`);
-  assert.equal((await fetch(`${origins.web}/api/songs/p04-${label}-song`)).status, 404);
+  assert.equal((await fetch(`${origins.web}/api/songs/${songSlug}`)).status, 404);
   await page.goto(`${origin}/admin/albums`);
+  await waitForRow(albumSlug);
   await deleteFromList(page, `${albumName} edited`, "앨범 삭제", `/api/admin/albums/${album.id}`);
   assert.deepEqual(errors, []);
   console.log(
