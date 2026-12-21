@@ -259,7 +259,11 @@ async function journey(origin, label) {
   await page.getByLabel("곡 제목", { exact: true }).fill(songTitle);
   await page.getByLabel("Slug", { exact: true }).fill(`p04-${label}-song`);
   await page.getByLabel("YouTube ID", { exact: true }).fill("abcdefghijk");
-  await page.getByLabel("LRC 파일 선택", { exact: true }).setInputFiles({
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "LRC 파일 선택", exact: true }).click();
+  await (
+    await chooser
+  ).setFiles({
     name: "p04.lrc",
     mimeType: "text/plain",
     buffer: Buffer.from("[00:03.00]이관 검증 가사\n[00:14.00]두번째 행"),
