@@ -121,8 +121,8 @@ async function assertHttpsClientLimits(origin) {
           Origin: origin,
           Cookie: cookie,
           "Content-Type": "application/x-www-form-urlencoded",
-          "X-Forwarded-For": `198.51.100.${index + 1}`,
-          "X-Console-Client-IP": `198.51.100.${index + 1}`,
+          "X-Forwarded-For": `196.51.100.${index + 1}`,
+          "X-Console-Client-IP": `196.51.100.${index + 1}`,
         },
         new URLSearchParams({
           csrfToken: JSON.parse(csrf.body).csrfToken,
@@ -150,22 +150,38 @@ async function login(context, origin, email = "admin@p04.example.test") {
   return page;
 }
 
-async function saveDialog(page, name, button, endpoint) {
+async function openForm(page, trigger) {
+  await trigger.click();
+  // 페이지 이동 후 서버에서 그린 입력란에 너무 일찍 입력하면 폼 초기화 과정에서 값이 사라진다.
+  await page.waitForLoadState("networkidle");
+}
+
+async function saveForm(page, button, endpoint, method) {
   const response = page.waitForResponse(
-    (r) => r.url().includes(endpoint) && ["POST", "PATCH"].includes(r.request().method()),
+    (r) => new URL(r.url()).pathname === endpoint && r.request().method() === method,
   );
-  await page
-    .getByRole("dialog", { name, exact: true })
-    .getByRole("button", { name: button, exact: true })
-    .click();
+  await page.getByRole("button", { name: button, exact: true }).click();
   const saved = await response;
-  assert.ok(saved.ok(), `${name}: HTTP ${saved.status()}`);
-  await page.getByRole("dialog", { name, exact: true }).waitFor({ state: "hidden" });
-  return saved.json();
+  assert.ok(saved.ok(), `${method} ${endpoint}: HTTP ${saved.status()}`);
+}
+
+async function deleteFromList(page, name, title, endpoint) {
+  await page.getByRole("button", { name: `${name} 관리`, exact: true }).click();
+  await page.getByRole("button", { name: "삭제", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: title, exact: true });
+  const response = page.waitForResponse(
+    (r) => new URL(r.url()).pathname === endpoint && r.request().method() === "DELETE",
+  );
+  await dialog.getByRole("button", { name: "삭제", exact: true }).click();
+  assert.ok((await response).ok());
+  await dialog.waitFor({ state: "hidden" });
 }
 
 async function journey(origin, label) {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 1000 },
+    reducedMotion: "reduce",
+  });
   const errors = [];
   context.on("page", (page) => page.on("pageerror", (error) => errors.push(error.message)));
   // 외부 영상만 deterministic provider fixture로 격리한다. 앱/API/Auth/PostgreSQL은 실제 실행한다.
@@ -176,7 +192,7 @@ async function journey(origin, label) {
         constructor(_element, options) {
           this.videoId = options.videoId;
           this.options = options;
-          this.time = options.videoId === "abcdefghijk" ? 3.25 : 8.5;
+          this.time = options.videoId === "abcdefghijk" ? 3.25 : 6.5;
           setTimeout(() => {
             options.events.onReady({ target: this });
             this.playVideo();
@@ -214,26 +230,16 @@ async function journey(origin, label) {
   );
   const page = await login(context, origin);
   const albumName = `P04 ${label} album`;
-  await page.getByRole("button", { name: "앨범 추가", exact: true }).click();
+  await openForm(page, page.getByRole("link", { name: "앨범 추가", exact: true }));
   await page.getByLabel("앨범 이름", { exact: true }).fill(albumName);
   await page.getByLabel("Slug", { exact: true }).fill(`p04-${label}-album`);
-  await page.getByLabel("앨범 이미지", { exact: true }).fill("https://example.invalid/p04.webp");
-  const album = await saveDialog(page, "앨범 추가", "추가", "/api/admin/albums");
-  const albumRow = page.getByRole("row").filter({ hasText: albumName });
-  await albumRow.waitFor();
-  await albumRow.getByTitle("수정", { exact: true }).click();
+  await page.getByLabel("이미지 URL", { exact: true }).fill("https://example.invalid/p04.webp");
+  await saveForm(page, "추가", "/api/admin/albums", "POST");
+  const [album] = await sql`select id from album where slug = ${`p04-${label}-album`}`;
+  await openForm(page, page.getByRole("button", { name: albumName, exact: true }));
   await page.getByLabel("앨범 이름", { exact: true }).fill(`${albumName} edited`);
-  await saveDialog(page, "앨범 수정", "수정", "/api/admin/albums");
-  await page
-    .getByRole("row")
-    .filter({ hasText: `${albumName} edited` })
-    .waitFor();
-
-  await page
-    .getByRole("row")
-    .filter({ hasText: `${albumName} edited` })
-    .getByTitle("수정", { exact: true })
-    .click();
+  await saveForm(page, "저장", `/api/admin/albums/${album.id}`, "PATCH");
+  await openForm(page, page.getByRole("button", { name: `${albumName} edited`, exact: true }));
   assert.equal(
     await page.getByLabel("앨범 이름", { exact: true }).inputValue(),
     `${albumName} edited`,
@@ -243,36 +249,29 @@ async function journey(origin, label) {
     fullPage: true,
     animations: "disabled",
   });
-  await page
-    .getByRole("dialog", { name: "앨범 수정", exact: true })
-    .getByRole("button", { name: "취소", exact: true })
-    .click();
-
+  await page.getByRole("button", { name: "취소", exact: true }).click();
+  await page.getByRole("link", { name: "앨범 추가", exact: true }).waitFor();
   await page.goto(`${origin}/admin/songs`);
-  await page.getByRole("button", { name: "곡 추가", exact: true }).click();
+  await openForm(page, page.getByRole("link", { name: "곡 추가", exact: true }));
   await page.getByRole("combobox").click();
   await page.getByRole("option", { name: `${albumName} edited`, exact: true }).click();
   const songTitle = `P04 ${label} song`;
   await page.getByLabel("곡 제목", { exact: true }).fill(songTitle);
   await page.getByLabel("Slug", { exact: true }).fill(`p04-${label}-song`);
   await page.getByLabel("YouTube ID", { exact: true }).fill("abcdefghijk");
-  await page.locator('input[type="file"]').setInputFiles({
+  await page.getByLabel("LRC 파일 선택", { exact: true }).setInputFiles({
     name: "p04.lrc",
     mimeType: "text/plain",
-    buffer: Buffer.from("[00:01.00]첫 가사\n[00:02.00]둘째 가사"),
+    buffer: Buffer.from("[00:03.00]이관 검증 가사\n[00:14.00]두번째 행"),
   });
   await page.getByText("p04.lrc", { exact: true }).waitFor();
-  const song = await saveDialog(page, "곡 추가", "추가", "/api/admin/songs");
-  const songRow = page.getByRole("row").filter({ hasText: songTitle });
-  await songRow.waitFor();
-  await songRow.getByTitle("수정", { exact: true }).click();
+  await saveForm(page, "추가", "/api/admin/songs", "POST");
+  const [song] = await sql`select id from song where slug = ${`p04-${label}-song`}`;
+  const editSong = page.getByRole("link", { name: "편집", exact: true });
+  await openForm(page, editSong);
   await page.getByLabel("곡 제목", { exact: true }).fill(`${songTitle} edited`);
-  await saveDialog(page, "곡 수정", "수정", "/api/admin/songs");
-  await page
-    .getByRole("row")
-    .filter({ hasText: `${songTitle} edited` })
-    .getByTitle("수정", { exact: true })
-    .click();
+  await saveForm(page, "저장", `/api/admin/songs/${song.id}`, "PATCH");
+  await openForm(page, editSong);
   assert.equal(
     await page.getByLabel("곡 제목", { exact: true }).inputValue(),
     `${songTitle} edited`,
@@ -282,38 +281,44 @@ async function journey(origin, label) {
     fullPage: true,
     animations: "disabled",
   });
-  await page
-    .getByRole("dialog", { name: "곡 수정", exact: true })
-    .getByRole("button", { name: "취소", exact: true })
-    .click();
-  await page.getByRole("link", { name: `${songTitle} edited`, exact: true }).click();
-  await page.getByRole("button", { name: "저장 (Ctrl+S)", exact: true }).waitFor();
-  await page.getByRole("button", { name: "LRC Import", exact: true }).click();
-  await page
-    .getByRole("dialog")
-    .getByRole("textbox")
-    .fill("[00:03.00]이관 검증 가사\n[00:04.00]두번째 행");
-  await page.getByRole("button", { name: "적용하기", exact: true }).click();
-  await page.getByRole("button", { name: "+0.1s", exact: true }).first().click();
-  await page.getByRole("button", { name: "Undo", exact: true }).click();
-  await page.getByRole("button", { name: "Redo", exact: true }).click();
-  await page.getByText("00:03.25", { exact: true }).first().waitFor();
-  await page.getByPlaceholder("URL 또는 ID 붙여넣기").fill("lmnopqrstuv");
-  await page.getByText("00:08.50", { exact: true }).first().waitFor();
-  await page.getByTitle("타임스탬프 동기화 (SYNC)", { exact: true }).first().click();
-  const response = page.waitForResponse(
-    (r) =>
-      r.url().endsWith(`/api/admin/songs/${song.id}/lyrics`) && r.request().method() === "PATCH",
-  );
-  await page.getByRole("button", { name: "저장 (Ctrl+S)", exact: true }).click();
-  const saved = await response;
-  assert.ok(saved.ok());
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await button("취소").click();
+  await page.getByRole("link", { name: "응원법 편집", exact: true }).click();
+  const saveButton = button("저장");
+  await saveButton.waitFor();
+  const timer = page.getByRole("timer", { name: "현재 재생 시각" });
+  await timer.filter({ hasText: "00:03.250" }).waitFor();
+  await button("영상 설정").click();
+  const draftInput = page.getByLabel("영상 주소");
+  await draftInput.fill("lmnopqrstuv");
+  await timer.filter({ hasText: "00:06.500" }).waitFor();
+  const lyricsTab = page.getByRole("tab", { name: "가사", exact: true });
+  await lyricsTab.click();
+  const secondTime = page.getByRole("textbox", { name: "2행 시작 시각", exact: true });
+  await secondTime.fill("00:14.100");
+  await secondTime.press("Enter");
+  await button("실행 취소").click();
+  assert.equal(await secondTime.inputValue(), "00:14.000");
+  await button("다시 실행").click();
+  assert.equal(await secondTime.inputValue(), "00:14.100");
+  await button("1행 시간 캡처").click();
+  const saveLyrics = async () => {
+    const response = page.waitForResponse(
+      (r) =>
+        r.url().endsWith(`/api/admin/songs/${song.id}/lyrics`) && r.request().method() === "PATCH",
+    );
+    await saveButton.click();
+    return response;
+  };
+  assert.ok((await saveLyrics()).ok());
   const [row] = await sql`select lyrics from "song" where id = ${song.id}`;
-  assert.equal(row.lyrics[0].startTime, 8.5);
-  assert.equal(row.lyrics[1].startTime, 4.1);
+  assert.equal(row.lyrics[0].startTime, 6.5);
+  assert.equal(row.lyrics[1].startTime, 14.1);
   assert.equal(row.lyrics[0].segments[0].text, "이관 검증 가사");
+  await page.locator('button[data-save-state="saved"]').waitFor();
   await page.reload();
-  await page.getByText("이관 검증 가사", { exact: true }).first().waitFor();
+  await lyricsTab.click();
+  await page.locator("[data-row-text]").filter({ hasText: "이관 검증 가사" }).waitFor();
   await page.screenshot({ path: path.join(artifacts, `${label}-editor.png`), fullPage: true });
   const cookies = await context.cookies();
   if (origin.startsWith("https:")) {
@@ -332,16 +337,10 @@ async function journey(origin, label) {
 
   if (label === "console") {
     const draftId = "wxyz1234567";
-    const draftInput = page.getByPlaceholder("URL 또는 ID 붙여넣기");
-    const saveButton = page.getByRole("button", { name: "저장 (Ctrl+S)", exact: true });
+    await button("영상 설정").click();
     await draftInput.fill(draftId);
     await changeConsoleAccess(sql, "USER");
-    const rejected = page.waitForResponse(
-      (r) =>
-        r.url().endsWith(`/api/admin/songs/${song.id}/lyrics`) && r.request().method() === "PATCH",
-    );
-    await saveButton.click();
-    assert.equal((await rejected).status(), 401);
+    assert.equal((await saveLyrics()).status(), 401);
     await page.getByRole("link", { name: "다시 로그인", exact: true }).waitFor();
     assert.equal(await draftInput.inputValue(), draftId);
     assert.ok(await saveButton.isDisabled());
@@ -369,20 +368,9 @@ async function journey(origin, label) {
     await loginPage.waitForURL(`${origin}/admin/albums`);
     await loginPage.close();
     await page.getByRole("button", { name: "로그인 상태 확인", exact: true }).click();
-    await saveButton.waitFor();
-    await page.waitForFunction(
-      () =>
-        !Array.from(document.querySelectorAll("button"))
-          .find((button) => button.textContent === "저장 (Ctrl+S)")
-          ?.closest("fieldset")?.disabled,
-    );
+    await page.locator("button[data-save-state]:enabled").waitFor();
     assert.equal(await draftInput.inputValue(), draftId);
-    const recovered = page.waitForResponse(
-      (r) =>
-        r.url().endsWith(`/api/admin/songs/${song.id}/lyrics`) && r.request().method() === "PATCH",
-    );
-    await saveButton.click();
-    assert.ok((await recovered).ok());
+    assert.ok((await saveLyrics()).ok());
     const [persisted] = await sql`select youtube_id as "youtubeId" from song where id = ${song.id}`;
     assert.equal(persisted.youtubeId, draftId);
     await page.screenshot({
@@ -399,43 +387,17 @@ async function journey(origin, label) {
   const publicSong = await fetch(`${origins.web}/api/songs/p04-${label}-song`);
   assert.ok(publicSong.ok, `public song: HTTP ${publicSong.status}`);
   const detail = await publicSong.json();
-  assert.equal(detail.lyrics[0].startTime, 8.5);
+  assert.equal(detail.lyrics[0].startTime, 6.5);
   assert.equal(detail.lyrics[0].segments[0].text, "이관 검증 가사");
 
   await page.goto(`${origin}/admin/songs`);
-  await page
-    .getByRole("row")
-    .filter({ hasText: `${songTitle} edited` })
-    .getByTitle("삭제", { exact: true })
-    .click();
-  const deletedSong = page.waitForResponse(
-    (r) => r.url().endsWith(`/api/admin/songs/${song.id}`) && r.request().method() === "DELETE",
-  );
-  await page
-    .getByRole("dialog", { name: "곡 삭제", exact: true })
-    .getByRole("button", { name: "삭제", exact: true })
-    .click();
-  assert.ok((await deletedSong).ok());
-  await page.getByRole("dialog", { name: "곡 삭제", exact: true }).waitFor({ state: "hidden" });
+  await deleteFromList(page, `${songTitle} edited`, "곡 삭제", `/api/admin/songs/${song.id}`);
   assert.equal((await fetch(`${origins.web}/api/songs/p04-${label}-song`)).status, 404);
   await page.goto(`${origin}/admin/albums`);
-  await page
-    .getByRole("row")
-    .filter({ hasText: `${albumName} edited` })
-    .getByTitle("삭제", { exact: true })
-    .click();
-  const deletedAlbum = page.waitForResponse(
-    (r) => r.url().endsWith(`/api/admin/albums/${album.id}`) && r.request().method() === "DELETE",
-  );
-  await page
-    .getByRole("dialog", { name: "앨범 삭제", exact: true })
-    .getByRole("button", { name: "삭제", exact: true })
-    .click();
-  assert.ok((await deletedAlbum).ok());
-  await page.getByRole("dialog", { name: "앨범 삭제", exact: true }).waitFor({ state: "hidden" });
+  await deleteFromList(page, `${albumName} edited`, "앨범 삭제", `/api/admin/albums/${album.id}`);
   assert.deepEqual(errors, []);
   console.log(
-    `${label}: login, album/song create/update, LRC, capture, offset, Undo/Redo, save/reload, public read and deletes passed`,
+    `${label}: login, album/song create/update, LRC, capture, row timing, Undo/Redo, save/reload, public read and deletes passed`,
   );
   return { context, page, cookies, album, song };
 }
