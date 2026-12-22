@@ -1,3 +1,4 @@
+import { consolePolicy } from "@oioi-bwg/authorization";
 import {
   pushInstallationInputSchema,
   pushInstallationSchema,
@@ -19,7 +20,7 @@ export async function PUT(request: Request) {
     async (ctx, { mfaVersion, expiresAt }) => {
       if (process.env.CONSOLE_PUSH_ENABLED !== "true") throw new AppError("FORBIDDEN");
       if (!mfaVersion || !expiresAt || !ctx.user) throw new AppError("UNAUTHENTICATED");
-      if (ctx.ability.cannot("manage", "all")) throw new AppError("FORBIDDEN");
+      if (!consolePolicy.canManage(ctx.ability)) throw new AppError("FORBIDDEN");
       const input = await parseJsonRequest(request, pushInstallationInputSchema);
       const result = await registerPushInstallation(ctx, input.fid, {
         mfaVersion,

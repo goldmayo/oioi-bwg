@@ -86,7 +86,7 @@ it.each([
   [["/admin/albums"], "/admin/albums"],
 ])("앨범 복귀 입력 %j를 브레드크럼과 폼에 안전하게 전달한다", async (returnTo, expected) => {
   const page = await AlbumScreenServer({ returnTo });
-  const [location, hydration] = page.props.children.props.children;
+  const [location, screen] = page.props.children.props.children;
   expect(location.props.parentHref).toBe(expected);
-  expect(hydration.props.children.props.returnTo).toBe(expected);
+  expect(screen.props.returnTo).toBe(expected);
 });

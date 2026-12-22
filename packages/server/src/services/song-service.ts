@@ -1,3 +1,4 @@
+import { consolePolicy } from "@oioi-bwg/authorization";
 import "server-only";
 
 import {
@@ -149,7 +150,7 @@ export async function requireSongDetailBySlug(slug: string) {
 
 function requireAdmin(ctx: RequestContext): asserts ctx is AuthenticatedRequestContext {
   requireUser(ctx);
-  if (ctx.ability.cannot("manage", "all")) throw new AppError("FORBIDDEN");
+  if (!consolePolicy.canManage(ctx.ability)) throw new AppError("FORBIDDEN");
 }
 
 function parseSongLyrics(lrcText: string) {

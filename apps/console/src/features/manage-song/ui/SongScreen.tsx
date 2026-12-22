@@ -23,7 +23,7 @@ export function SongScreen({
   submissionNotice?: ReactNode;
   onMutationError?: (error: unknown) => void;
 }) {
-  const { information, albums, submit, saved } = useSongScreen(id, onMutationError);
+  const { information, albums, submit, saved } = useSongScreen({ id, canManage, onMutationError });
   const song = information.data;
   if (id && !song)
     return (

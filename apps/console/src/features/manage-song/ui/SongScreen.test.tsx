@@ -63,7 +63,7 @@ afterEach(() => {
   vi.clearAllMocks();
   vi.unstubAllGlobals();
 });
-function setup(mode: "view" | "edit") {
+function setup(mode: "view" | "edit", canManage = true) {
   const fixture = createClient({
     defaultOptions: { queries: { staleTime: Infinity, retry: false }, mutations: { retry: false } },
   });
@@ -77,7 +77,7 @@ function setup(mode: "view" | "edit") {
   render(
     <fixture.wrapper>
       <Link href="/admin/songs">곡 관리</Link>
-      <SongScreen id={id} mode={mode} canManage onMutationError={onMutationError} />
+      <SongScreen id={id} mode={mode} canManage={canManage} onMutationError={onMutationError} />
     </fixture.wrapper>,
   );
   return { onMutationError };
@@ -145,4 +145,15 @@ it("취소와 앱 링크의 이탈 확인에서 계속 편집하면 초안과 �
   window.dispatchEvent(event);
   expect(event.defaultPrevented).toBe(true);
   expect(http.patch).not.toHaveBeenCalled();
+});
+
+it("재인증 전에는 곡 정보가 무효화돼도 다시 요청하지 않고 편집 내용을 보존한다", async () => {
+  const request = vi.spyOn(http, "get");
+  setup("edit", false);
+  await act(async () => {
+    await client.invalidateQueries({ queryKey: songQueryKeys.adminInformation(id) });
+  });
+  expect(request).not.toHaveBeenCalled();
+  expect(screen.getByLabelText("곡 제목")).toHaveProperty("value", song.title);
+  request.mockRestore();
 });

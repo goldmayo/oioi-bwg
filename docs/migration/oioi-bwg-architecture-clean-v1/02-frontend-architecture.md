@@ -61,6 +61,9 @@ client/server 공통 HTTP 계약은 `packages/contracts`의 명시적 package ex
 이 package는 기존 `shared/contracts`와 동일한 Zod schema/DTO-only 예외이며 도메인 UI나
 use-case slice를 공용 package로 옮기는 근거가 아니다.
 
+Console은 서버와 같은 `@oioi-bwg/authorization`의 업무별 판정 함수를 사용한다 (#515).
+메뉴·폼·자동 조회에 쓰는 판정은 표시용이며, 서버로 클라이언트 판정값이나 규칙을 보내지 않는다.
+
 공통 서버 구현 `@oioi-bwg/server/*`는 `src/server`와 app의 server delivery에서만 소비한다.
 widgets/features/entities/shared에서는 type-only를 포함한 server package 참조를 금지한다.
 공통 core와 앱 request/HTTP adapter 배치는 [Server §2.1](06-server-data-access-architecture.md#21-monorepo의-공통-core와-앱-adapter)을 따른다.

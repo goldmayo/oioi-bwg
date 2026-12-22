@@ -1,7 +1,11 @@
+import { waveformPolicy } from "@oioi-bwg/authorization";
+import { consoleAbilityResponseSchema } from "@oioi-bwg/contracts/authorization";
 import { forbidden, notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 
-import { rethrowAdminPageError } from "@/server/auth/admin-page-context";
+import { ConsoleSessionBoundary } from "@/features/auth";
+
+import { getWorkspaceHome, rethrowAdminPageError } from "@/server/auth/admin-page-context";
 import { getRequestAuthorization } from "@/server/auth/request-context";
 
 import { getConsoleSessionConfig, isConsoleOperatorEnabled } from "@/shared/config/console-runtime";
@@ -18,20 +22,18 @@ export default async function OperatorConnectPage() {
       getConsoleSessionConfig() ? "/admin-access?next=operator" : "/admin-login?next=operator",
     );
   const { ability } = auth.context;
-  if (ability.cannot("read", "WaveformSource") || ability.cannot("register", "WaveformSource"))
-    forbidden();
+  if (!waveformPolicy.canApproveOperator(ability)) forbidden();
   return (
-    <main className="bg-background flex min-h-screen items-center justify-center p-4">
-      <OperatorConnectForm
-        linked={!!auth.consoleSession}
-        returnTo={
-          ability.can("manage", "all")
-            ? "/admin"
-            : ability.can("read", "HomeCarousel")
-              ? "/admin/home-carousel"
-              : null
-        }
-      />
-    </main>
+    <ConsoleSessionBoundary
+      initial={consoleAbilityResponseSchema.parse({
+        accountId: auth.context.user.id,
+        rules: ability.rules,
+      })}
+      linked={!!auth.consoleSession}
+    >
+      <main className="bg-background flex min-h-screen items-center justify-center p-4">
+        <OperatorConnectForm linked={!!auth.consoleSession} returnTo={getWorkspaceHome(ability)} />
+      </main>
+    </ConsoleSessionBoundary>
   );
 }

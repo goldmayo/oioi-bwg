@@ -1,3 +1,4 @@
+import { consolePolicy } from "@oioi-bwg/authorization";
 import "server-only";
 
 import type { AdminCheerGuideList, CreateAdminCheerGuide } from "@oioi-bwg/contracts/cheer-guide";
@@ -20,7 +21,7 @@ import {
 /** 공개 조치 없이 Guide와 불변 첫 작업본을 함께 저장한다. */
 export async function createAdminCheerGuide(ctx: RequestContext, input: CreateAdminCheerGuide) {
   requireUser(ctx);
-  if (ctx.ability.cannot("manage", "all")) throw new AppError("FORBIDDEN");
+  if (!consolePolicy.canManage(ctx.ability)) throw new AppError("FORBIDDEN");
   const accountId = ctx.user.id;
   return getDatabase().transaction(async (tx) => {
     const song = await lockSongForGuideWrite(tx, input.songId);
@@ -48,7 +49,7 @@ export async function createAdminCheerGuide(ctx: RequestContext, input: CreateAd
 
 export async function listAdminCheerGuides(ctx: RequestContext): Promise<AdminCheerGuideList> {
   requireUser(ctx);
-  if (ctx.ability.cannot("manage", "all")) throw new AppError("FORBIDDEN");
+  if (!consolePolicy.canManage(ctx.ability)) throw new AppError("FORBIDDEN");
   const rows = await findAdminCheerGuides(getDatabase());
   return {
     items: rows.map(({ song, currentPublication, legacyWriteTarget, ...guide }) => ({
@@ -78,7 +79,7 @@ export async function listAdminCheerGuides(ctx: RequestContext): Promise<AdminCh
 /** 이력 확인과 삭제는 한 조건부 mutation이며 FK는 경합 중 생성된 이력도 보호한다. */
 export async function deleteEmptyCheerGuide(ctx: RequestContext, id: string) {
   requireUser(ctx);
-  if (ctx.ability.cannot("manage", "all")) throw new AppError("FORBIDDEN");
+  if (!consolePolicy.canManage(ctx.ability)) throw new AppError("FORBIDDEN");
   const database = getDatabase();
   try {
     if (await removeEmptyCheerGuide(database, id)) return;

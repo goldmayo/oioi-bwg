@@ -38,6 +38,7 @@ services:
       - console_node_modules:/app/apps/console/node_modules
       - relay_node_modules:/app/apps/sentry-slack-relay/node_modules
       - config_node_modules:/app/packages/config/node_modules
+      - authorization_node_modules:/app/packages/authorization/node_modules
       - contracts_node_modules:/app/packages/contracts/node_modules
       - server_node_modules:/app/packages/server/node_modules
       - ui_node_modules:/app/packages/ui/node_modules
@@ -53,6 +54,7 @@ volumes:
   console_node_modules:
   relay_node_modules:
   config_node_modules:
+  authorization_node_modules:
   contracts_node_modules:
   server_node_modules:
   ui_node_modules:

@@ -1,3 +1,4 @@
+import { consolePolicy } from "@oioi-bwg/authorization";
 import { analyticsInputSchema, analyticsReportSchema } from "@oioi-bwg/contracts/analytics";
 import { AppError } from "@oioi-bwg/server/errors/app-error";
 
@@ -12,7 +13,7 @@ export async function GET(request: Request) {
   try {
     authorization = await getRequestAuthorization();
     requireUser(authorization.context);
-    if (authorization.context.ability.cannot("manage", "all")) throw new AppError("FORBIDDEN");
+    if (!consolePolicy.canManage(authorization.context.ability)) throw new AppError("FORBIDDEN");
     const input = analyticsInputSchema
       .refine(
         ({ to }) =>

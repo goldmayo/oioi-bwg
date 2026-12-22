@@ -4,7 +4,7 @@ import path from "node:path";
 export function createNextConfig(appDirectory: string) {
   return {
     output: "standalone" as const,
-    transpilePackages: ["@oioi-bwg/contracts", "@oioi-bwg/server"],
+    transpilePackages: ["@oioi-bwg/authorization", "@oioi-bwg/contracts", "@oioi-bwg/server"],
     outputFileTracingRoot: path.resolve(appDirectory, "../.."),
     experimental: {
       turbopackFileSystemCacheForBuild: process.env.OIOI_EPHEMERAL_BUILD !== "true",

@@ -1,0 +1,10 @@
+{
+  "extends": "@oioi-bwg/config/typescript/base.json",
+  "compilerOptions": {
+    "lib": ["ES2022"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "types": []
+  },
+  "include": ["src/**/*.ts"]
+}

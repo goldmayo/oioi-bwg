@@ -1,13 +1,11 @@
 "use client";
 
-import { useMemo } from "react";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { consolePolicy } from "@oioi-bwg/authorization";
 
 import {
   AdminReauthenticationNotice,
-  authAbilityQueries,
-  createClientAbility,
   useAdminReauthentication,
+  useConsoleAbility,
 } from "@/features/auth";
 import { AlbumScreen } from "@/features/manage-album";
 
@@ -22,15 +20,18 @@ export function AdminAlbumScreen({
   album?: AdminAlbumSummary;
   returnTo?: string;
 }) {
-  const { data } = useSuspenseQuery(authAbilityQueries.current());
-  const ability = useMemo(() => createClientAbility(data.rules), [data.rules]);
+  const ability = useConsoleAbility();
   const recovery = useAdminReauthentication();
   return (
     <AlbumScreen
       album={album}
       returnTo={returnTo}
-      canManage={ability.can("manage", "all") && !recovery.requiresReauthentication}
-      onUploadImage={uploadAlbumImageAction}
+      canManage={consolePolicy.canManage(ability) && !recovery.requiresReauthentication}
+      onUploadImage={async (file) => {
+        const result = await uploadAlbumImageAction(file);
+        if (result.code) recovery.handleActionRejection(result.code);
+        return result;
+      }}
       onMutationError={recovery.handleMutationError}
       submissionNotice={<AdminReauthenticationNotice recovery={recovery} />}
     />

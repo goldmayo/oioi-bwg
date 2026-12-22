@@ -1,11 +1,8 @@
-import { serializedAbilityResponseSchema } from "@oioi-bwg/contracts/authorization";
 import { entityIdSchema } from "@oioi-bwg/contracts/entity-id";
 import { AppError } from "@oioi-bwg/server/errors/app-error";
 import { getAdminCheerGuideEditor } from "@oioi-bwg/server/services/cheer-guide-draft-service";
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
 import { notFound } from "next/navigation";
-
-import { authAbilityQueryKeys } from "@/features/auth";
 
 import { cheerGuideQueryKeys } from "@/entities/cheer-guide";
 
@@ -43,10 +40,6 @@ export default async function GuideEditPage({
     "guideList",
   );
   client.setQueryData(cheerGuideQueryKeys.editor(guide.id), guide);
-  client.setQueryData(
-    authAbilityQueryKeys.ability(),
-    serializedAbilityResponseSchema.parse({ rules: context.ability.rules }),
-  );
   return (
     <HydrationBoundary state={dehydrate(client)}>
       <AdminPageLocation

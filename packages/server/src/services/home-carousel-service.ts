@@ -1,5 +1,6 @@
 import "server-only";
 
+import { homeCarouselPolicy } from "@oioi-bwg/authorization";
 import {
   adminHomeCarouselSchema,
   publicHomeCarouselSchema,
@@ -23,10 +24,16 @@ import { getPublicAssetBaseUrl } from "../storage/upload-public-asset";
 
 function requireCarouselAccess(
   ctx: RequestContext,
-  action: "read" | "update" | "publish" | "unpublish",
+  permits: (ability: RequestContext["ability"]) => boolean,
 ) {
   requireUser(ctx);
-  if (ctx.ability.cannot(action, "HomeCarousel")) throw new AppError("FORBIDDEN");
+  if (!permits(ctx.ability)) throw new AppError("FORBIDDEN");
+}
+
+function sameImage(original: HomeCarouselImage, next: HomeCarouselImage) {
+  return (
+    original.url === next.url && original.width === next.width && original.height === next.height
+  );
 }
 
 function validateImages(items: { image: HomeCarouselImage }[]) {
@@ -57,7 +64,7 @@ function mapAdmin(row: Awaited<ReturnType<typeof findHomeCarousel>>): AdminHomeC
 }
 
 export async function getAdminHomeCarousel(ctx: RequestContext) {
-  requireCarouselAccess(ctx, "read");
+  requireCarouselAccess(ctx, homeCarouselPolicy.canView);
   return mapAdmin(await findHomeCarousel(getDatabase()));
 }
 
@@ -74,14 +81,19 @@ export async function saveAdminHomeCarouselDraft(
   ctx: RequestContext,
   input: SaveHomeCarouselDraft,
 ) {
-  requireCarouselAccess(ctx, "update");
+  requireCarouselAccess(ctx, homeCarouselPolicy.canSaveDraft);
   const db = getDatabase();
   const current = mapAdmin(await findHomeCarousel(db));
   if (current.lockVersion !== input.expectedLockVersion)
     throw new AppError("HOME_CAROUSEL_CONFLICT");
-  const knownIds = new Set(current.draftSlides.map(({ id }) => id));
-  if (input.items.some(({ id }) => id !== undefined && !knownIds.has(id)))
-    throw new AppError("HOME_CAROUSEL_ITEM_INVALID");
+  const images = new Map(current.draftSlides.map(({ id, image }) => [id, image]));
+  const canReplace = homeCarouselPolicy.canReplaceDraftImage(ctx.ability);
+  for (const { id, image } of input.items) {
+    const original = id === undefined ? undefined : images.get(id);
+    if (id !== undefined && !original) throw new AppError("HOME_CAROUSEL_ITEM_INVALID");
+    // 항목 순서는 바꿀 수 있지만 이미지 추가·교체에는 업로드 권한도 필요하다.
+    if (!canReplace && (!original || !sameImage(original, image))) throw new AppError("FORBIDDEN");
+  }
   validateImages(input.items);
   const slides = input.items.map((item) => ({ ...item, id: item.id ?? createEntityId() }));
   const saved = await saveHomeCarouselDraft(db, input.expectedLockVersion, slides);
@@ -93,7 +105,7 @@ export async function publishAdminHomeCarousel(
   ctx: RequestContext,
   input: HomeCarouselVersionInput,
 ) {
-  requireCarouselAccess(ctx, "publish");
+  requireCarouselAccess(ctx, homeCarouselPolicy.canPublish);
   const db = getDatabase();
   const current = mapAdmin(await findHomeCarousel(db));
   if (current.lockVersion !== input.expectedLockVersion)
@@ -110,7 +122,7 @@ export async function unpublishAdminHomeCarousel(
   ctx: RequestContext,
   input: HomeCarouselVersionInput,
 ) {
-  requireCarouselAccess(ctx, "unpublish");
+  requireCarouselAccess(ctx, homeCarouselPolicy.canUnpublish);
   const db = getDatabase();
   const current = mapAdmin(await findHomeCarousel(db));
   if (current.lockVersion !== input.expectedLockVersion)

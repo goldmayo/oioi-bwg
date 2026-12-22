@@ -1,10 +1,7 @@
 import { Suspense } from "react";
-import { serializedAbilityResponseSchema } from "@oioi-bwg/contracts/authorization";
 import { listAdminAlbums } from "@oioi-bwg/server/services/album-service";
 import { listAdminSongs } from "@oioi-bwg/server/services/song-service";
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
-
-import { authAbilityQueryKeys } from "@/features/auth";
 
 import { albumQueryKeys } from "@/entities/album";
 import { songQueryKeys } from "@/entities/song";
@@ -35,10 +32,6 @@ export default async function AdminSongsPage() {
   const queryClient = getQueryClient();
   queryClient.setQueryData(songQueryKeys.adminList(), songs);
   queryClient.setQueryData(albumQueryKeys.adminList(), albums);
-  queryClient.setQueryData(
-    authAbilityQueryKeys.ability(),
-    serializedAbilityResponseSchema.parse({ rules: context.ability.rules }),
-  );
 
   return (
     <div className="min-w-0 p-4 md:px-5 md:py-4">

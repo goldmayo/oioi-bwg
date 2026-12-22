@@ -1,3 +1,4 @@
+import { type AdminOverview, adminOverviewSchema } from "@oioi-bwg/contracts/console-admin";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -22,14 +23,18 @@ const id = "019a0170-0000-7000-8000-000000000001";
 const overview = {
   members: [
     { userId: id, email: "a***@example.com", role: "editor" },
-    { userId: "super", email: "s***@example.com", role: "super_admin" },
+    {
+      userId: "019a0170-0000-7000-8000-000000000002",
+      email: "s***@example.com",
+      role: "super_admin",
+    },
   ],
-  roles: [{ id, role: "editor", actions: ["read"] }],
   invitations: [
     { id, email: "i***@example.com", role: "editor", expiresAt: "2027-01-01T00:00:00.000Z" },
   ],
 };
-function show() {
+type Permission = AdminOverview["roles"][number]["permission"];
+function show(permission: Permission = { HomeCarousel: ["read"] }) {
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -38,7 +43,9 @@ function show() {
       disconnect() {}
     },
   );
-  load.mockResolvedValue(overview);
+  load.mockResolvedValue(
+    adminOverviewSchema.parse({ ...overview, roles: [{ id, role: "editor", permission }] }),
+  );
   send.mockResolvedValue({ targetId: id });
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -95,13 +102,59 @@ it("역할에 조회 권한을 유지하고 사용 중인 역할의 삭제를 �
   );
 });
 
-it("파형 전용 역할에서 캐러셀 권한을 제외하고 빈 권한은 막는다", async () => {
+it("역할을 만들 때 캐러셀 조회를 끄면 그에 딸린 작업만 해제한다", async () => {
   show();
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: /역할/ }), { button: 0 });
+  fireEvent.click(screen.getByRole("button", { name: "역할 만들기" }));
+  const dialog = within(screen.getByRole("dialog"));
+  fireEvent.change(dialog.getByLabelText("역할 이름"), { target: { value: "media" } });
+  fireEvent.click(dialog.getByLabelText("초안 저장"));
+  fireEvent.click(dialog.getByLabelText(/파형 조회/));
+  fireEvent.click(dialog.getByLabelText("홈 캐러셀 조회"));
+  fireEvent.click(dialog.getByLabelText("홈 캐러셀 조회"));
+  fireEvent.click(dialog.getByLabelText("이미지 업로드"));
+  fireEvent.click(dialog.getByRole("button", { name: "역할 만들기" }));
+  await waitFor(() =>
+    expect(send).toHaveBeenCalledWith({
+      action: "createRole",
+      role: "media",
+      permission: { HomeCarousel: ["read", "upload"], WaveformSource: ["read", "register"] },
+    }),
+  );
+});
+
+it.each([
+  { HomeCarousel: ["read"] },
+  { HomeCarousel: ["read", "update"] },
+  { HomeCarousel: ["upload", "read"] },
+  { HomeCarousel: ["read", "update", "upload"] },
+  { WaveformSource: ["read", "register"] },
+  { HomeCarousel: ["read"], WaveformSource: ["read", "register"] },
+  { HomeCarousel: ["read", "update"], WaveformSource: ["register", "read"] },
+  { HomeCarousel: ["read", "upload"], WaveformSource: ["read", "register"] },
+  { HomeCarousel: ["read", "update", "upload"], WaveformSource: ["read", "register"] },
+] satisfies Permission[])(
+  "기존 권한을 다시 저장해도 목록과 순서가 보존된다 %j",
+  async (permission) => {
+    show(permission);
+    fireEvent.mouseDown(await screen.findByRole("tab", { name: /역할/ }), { button: 0 });
+    fireEvent.click(screen.getByRole("button", { name: "수정" }));
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.click(dialog.getByRole("button", { name: "권한 수정" }));
+    await waitFor(() =>
+      expect(send).toHaveBeenCalledWith({ action: "updateRole", role: "editor", permission }),
+    );
+  },
+);
+
+it("파형 전용 역할에서 캐러셀 권한을 제외하고 빈 권한은 막는다", async () => {
+  show({ HomeCarousel: ["read", "upload", "update"] });
   fireEvent.mouseDown(await screen.findByRole("tab", { name: /역할/ }), { button: 0 });
   fireEvent.click(screen.getByRole("button", { name: "수정" }));
   const dialog = within(screen.getByRole("dialog"));
   fireEvent.click(dialog.getByLabelText("홈 캐러셀 조회"));
   expect(dialog.getByLabelText("초안 저장").hasAttribute("disabled")).toBe(true);
+  expect(dialog.getByLabelText("이미지 업로드").getAttribute("aria-checked")).toBe("false");
   const save = dialog.getByRole("button", { name: "권한 수정" });
   fireEvent.click(save);
   expect((await dialog.findByRole("alert")).textContent).toContain("하나 이상");

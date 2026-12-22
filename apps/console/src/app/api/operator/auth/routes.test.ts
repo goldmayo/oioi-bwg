@@ -31,7 +31,7 @@ const accountId = "019a0170-0000-7000-8000-000000000001";
 const secret = "oioi_" + "a".repeat(64);
 const deviceCode = "b".repeat(64);
 const expiresAt = "2026-10-31T08:00:00Z";
-const context = { user: { id: accountId }, ability: { cannot: () => false } };
+const context = { user: { id: accountId }, ability: { can: () => true } };
 function request(path: string, body: unknown = {}, headers: Record<string, string> = {}) {
   return new Request(`http://127.0.0.1:3001/api/operator/auth/${path}`, {
     method: "POST",
@@ -161,8 +161,7 @@ it.each(["read", "register"])(
   "WaveformSource %s 권한이 없는 사용자는 승인할 수 없다",
   async (denied) => {
     const ability = {
-      cannot: (action: string, subject: string) =>
-        subject === "WaveformSource" && action === denied,
+      can: (action: string, subject: string) => subject === "WaveformSource" && action !== denied,
     };
     mocks.auth.mockResolvedValueOnce({ context: { ...context, ability }, mfaVersion: 2 });
     const response = await approve(

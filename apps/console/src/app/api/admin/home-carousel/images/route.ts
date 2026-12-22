@@ -1,3 +1,4 @@
+import { homeCarouselPolicy } from "@oioi-bwg/authorization";
 import { homeCarouselImageSchema } from "@oioi-bwg/contracts/home-carousel";
 import { uploadHomeCarouselImage } from "@oioi-bwg/server/services/home-carousel-image-service";
 
@@ -12,7 +13,7 @@ export const runtime = "nodejs";
 export async function POST(request: Request) {
   let authorization: RequestAuthorization | undefined;
   try {
-    authorization = await authorizeCarouselMutation(request, "upload");
+    authorization = await authorizeCarouselMutation(request, homeCarouselPolicy.canUploadImage);
     const file = await readCarouselImage(request);
     return jsonResponse(
       homeCarouselImageSchema,

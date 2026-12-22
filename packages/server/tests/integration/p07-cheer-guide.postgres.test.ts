@@ -1234,7 +1234,7 @@ test("독립 편집도 인증·인가를 요구하며 이력 없는 Guide는 편
   await expect(getAdminCheerGuideEditor({ user: null } as never, id)).rejects.toMatchObject({
     code: "UNAUTHENTICATED",
   });
-  const denied = { user: { id: accountId }, ability: { cannot: () => true } } as never;
+  const denied = { user: { id: accountId }, ability: buildAbility({ accountId, role: "USER" }) };
   await expect(
     saveAdminCheerGuideDraft(denied, id, { expectedLockVersion: 1, lyrics: [] }),
   ).rejects.toMatchObject({ code: "FORBIDDEN" });

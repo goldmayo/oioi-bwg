@@ -37,11 +37,13 @@ export async function uploadAlbumImageAction(formData: FormData) {
     }
 
     if (error instanceof AppError) {
-      if (error.code === "UNAUTHENTICATED" || error.code === "FORBIDDEN")
+      if (error.code === "UNAUTHENTICATED" || error.code === "FORBIDDEN") {
         logAuthRejection(authorization, "action_rejection_returned", "upload-album-image-action", {
           route: adminPaths.albumList,
           ...observation,
         });
+        return { success: false, code: error.code, error: FALLBACK_ERROR_MESSAGE };
+      }
       return { success: false, error: FALLBACK_ERROR_MESSAGE };
     }
 

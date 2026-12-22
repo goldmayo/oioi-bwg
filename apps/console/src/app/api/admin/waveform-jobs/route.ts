@@ -1,3 +1,4 @@
+import { consolePolicy } from "@oioi-bwg/authorization";
 import { waveformAcceptedSchema, waveformRequestSchema } from "@oioi-bwg/contracts/waveform";
 import { AppError } from "@oioi-bwg/server/errors/app-error";
 import { requestWaveformJob } from "@oioi-bwg/server/services/waveform-service";
@@ -21,7 +22,7 @@ export async function POST(request: Request) {
     if (!config.enabled) throw new AppError("FORBIDDEN");
     authorization = await getRequestAuthorization();
     requireUser(authorization.context);
-    if (authorization.context.ability.cannot("manage", "all")) throw new AppError("FORBIDDEN");
+    if (!consolePolicy.canManage(authorization.context.ability)) throw new AppError("FORBIDDEN");
     const { songId } = await parseJsonRequest(request, waveformRequestSchema);
     const { job, created } = await requestWaveformJob(
       authorization.context,

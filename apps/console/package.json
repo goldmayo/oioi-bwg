@@ -17,6 +17,7 @@
     "@gsap/react": "^2.1.2",
     "@hookform/resolvers": "^5.2.2",
     "@lukemorales/query-key-factory": "1.3.4",
+    "@oioi-bwg/authorization": "workspace:*",
     "@oioi-bwg/contracts": "workspace:*",
     "@oioi-bwg/server": "workspace:*",
     "@oioi-bwg/ui": "workspace:*",

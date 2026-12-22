@@ -1,3 +1,5 @@
+import { buildSuperAdminAbility } from "../auth/console-ability";
+import { createEmptyAbility } from "../auth/ability";
 import { adminCheerGuideListSchema } from "@oioi-bwg/contracts/cheer-guide";
 import { beforeEach, expect, it, vi } from "vitest";
 
@@ -18,7 +20,7 @@ vi.mock("../repositories/cheer-guide-repository", () => ({
 import { listAdminCheerGuides, deleteEmptyCheerGuide } from "./cheer-guide-service";
 
 const id = "019a0170-0000-7000-8000-000000000001";
-const ctx = { user: { id }, ability: { cannot: () => false } } as never;
+const ctx = { user: { id }, ability: buildSuperAdminAbility() };
 const row = {
   id,
   mode: "CONCERT",
@@ -97,7 +99,7 @@ it("인증·인가 실패 시 DB를 획득하거나 조회하지 않는다", asy
     code: "UNAUTHENTICATED",
   });
   await expect(
-    listAdminCheerGuides({ user: { id }, ability: { cannot: () => true } } as never),
+    listAdminCheerGuides({ user: { id }, ability: createEmptyAbility() }),
   ).rejects.toEqual(new AppError("FORBIDDEN"));
   expect(database).not.toHaveBeenCalled();
   expect(find).not.toHaveBeenCalled();
@@ -128,7 +130,7 @@ it("삭제에도 인증과 인가를 요구하고 알 수 없는 DB 오류는 �
     code: "UNAUTHENTICATED",
   });
   await expect(
-    deleteEmptyCheerGuide({ user: { id }, ability: { cannot: () => true } } as never, id),
+    deleteEmptyCheerGuide({ user: { id }, ability: createEmptyAbility() }, id),
   ).rejects.toMatchObject({ code: "FORBIDDEN" });
   expect(database).not.toHaveBeenCalled();
   const error = new Error("database failure");

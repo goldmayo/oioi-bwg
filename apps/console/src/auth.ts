@@ -104,6 +104,7 @@ const {
       async signOut(message) {
         try {
           const store = await cookies();
+          if (!store.has(PUSH_INSTALLATION_COOKIE)) return;
           const id = entityIdSchema.safeParse(store.get(PUSH_INSTALLATION_COOKIE)?.value);
           const accountId = entityIdSchema.safeParse(
             "token" in message ? message.token?.sub : undefined,

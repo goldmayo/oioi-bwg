@@ -1,3 +1,4 @@
+import { consolePolicy } from "@oioi-bwg/authorization";
 import "server-only";
 
 import { z } from "zod";
@@ -25,7 +26,7 @@ const albumImageFileSchema = z
 
 function requireAdmin(ctx: RequestContext) {
   requireUser(ctx);
-  if (ctx.ability.cannot("manage", "all")) throw new AppError("FORBIDDEN");
+  if (!consolePolicy.canManage(ctx.ability)) throw new AppError("FORBIDDEN");
 }
 
 /** ADMIN의 앨범 이미지를 검증한 뒤 public storage에 업로드한다. */

@@ -1,3 +1,4 @@
+import { consolePolicy } from "@oioi-bwg/authorization";
 import "server-only";
 import type {
   AdminCheerGuideEditor,
@@ -21,7 +22,7 @@ export async function getAdminCheerGuideEditor(
   id: string,
 ): Promise<AdminCheerGuideEditor> {
   requireUser(ctx);
-  if (ctx.ability.cannot("manage", "all")) throw new AppError("FORBIDDEN");
+  if (!consolePolicy.canManage(ctx.ability)) throw new AppError("FORBIDDEN");
   const row = await findGuideEditorRecord(getDatabase(), id);
   if (!row) throw new AppError("CHEER_GUIDE_NOT_FOUND");
   const lyrics = lyricsDataSchema.safeParse(row.snapshot.lyrics);
@@ -42,7 +43,7 @@ export async function saveAdminCheerGuideDraft(
   input: SaveAdminCheerGuideDraft,
 ) {
   requireUser(ctx);
-  if (ctx.ability.cannot("manage", "all")) throw new AppError("FORBIDDEN");
+  if (!consolePolicy.canManage(ctx.ability)) throw new AppError("FORBIDDEN");
   const actor = ctx.user.id;
   return getDatabase().transaction(async (tx) => {
     const identity = await findCheerGuideIdentity(tx, id);

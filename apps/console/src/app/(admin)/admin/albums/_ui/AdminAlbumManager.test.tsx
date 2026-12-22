@@ -21,18 +21,6 @@ vi.mock("@/features/manage-album", () => ({
   ),
 }));
 vi.mock("@/features/auth/api/actions", () => ({ signIn: vi.fn(), signOut: vi.fn() }));
-vi.mock("@/features/auth", async () => ({
-  ...(await vi.importActual<typeof import("@/features/auth")>("@/features/auth")),
-  authAbilityQueries: {
-    current: () => ({
-      queryFn: () => Promise.resolve({ rules: [] }),
-      queryKey: ["auth", "ability"],
-      staleTime: 30_000,
-    }),
-  },
-  authAbilityQueryKeys: { ability: () => ["auth", "ability"] },
-  createClientAbility: () => ({ can: () => true }),
-}));
 vi.mock("../_lib/upload-album-image-action", () => ({
   uploadAlbumImageAction: vi.fn(),
 }));
@@ -48,6 +36,7 @@ describe("AdminAlbumManager cache composition", () => {
   it("invalidates only the Song admin list for a name-change/delete effect", async () => {
     queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     queryClient.setQueryData(["auth", "ability"], {
+      accountId: "019a0170-0000-7000-8000-00000000002a",
       rules: [{ action: "manage", subject: "all" }],
     });
     queryClient.setQueryData(albumQueryKeys.adminList(), {

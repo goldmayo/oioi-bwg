@@ -1,3 +1,5 @@
+import { buildSuperAdminAbility } from "../auth/console-ability";
+import { createEmptyAbility } from "../auth/ability";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const transaction = vi.hoisted(() => vi.fn((work: (tx: object) => Promise<unknown>) => work({})));
@@ -16,7 +18,7 @@ vi.mock("../repositories/cheer-guide-repository", () => ({
 import { createAdminCheerGuide } from "./cheer-guide-service";
 
 const id = "019a0170-0000-7000-8000-000000000001";
-const context = { user: { id }, ability: { cannot: () => false } } as never;
+const context = { user: { id }, ability: buildSuperAdminAbility() };
 const input = {
   songId: id,
   mode: "CONCERT",
@@ -36,7 +38,7 @@ it("인증·인가를 DB 획득 전에 검사한다", async () => {
     code: "UNAUTHENTICATED",
   });
   await expect(
-    createAdminCheerGuide({ user: { id }, ability: { cannot: () => true } } as never, input),
+    createAdminCheerGuide({ user: { id }, ability: createEmptyAbility() }, input),
   ).rejects.toMatchObject({ code: "FORBIDDEN" });
   expect(database).not.toHaveBeenCalled();
 });

@@ -1,4 +1,5 @@
 import "server-only";
+import { SYSTEM_ROLE } from "@oioi-bwg/contracts/authorization";
 
 import { and, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
 
@@ -67,7 +68,7 @@ export async function readLoginFacts(
   const [facts] = await (lock ? query.for("share") : query);
   if (!facts) return;
   // 고정 멤버십은 인증만 허용한다. 슈퍼 권한은 관리 서비스가 최초 등록 기록까지 대조한다.
-  if (facts.role === "super_admin") return { ...facts, roleId: null };
+  if (facts.role === SYSTEM_ROLE.SUPER_ADMIN) return { ...facts, roleId: null };
   const assigned = db
     .select({ id: role.id })
     .from(role)

@@ -111,6 +111,9 @@ importers:
       '@lukemorales/query-key-factory':
         specifier: 1.3.4
         version: 1.3.4(@tanstack/query-core@5.102.8)(@tanstack/react-query@5.102.8(react@19.2.5))
+      '@oioi-bwg/authorization':
+        specifier: workspace:*
+        version: link:../../packages/authorization
       '@oioi-bwg/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -480,6 +483,28 @@ importers:
         specifier: ^4.1.2
         version: 4.1.2(@opentelemetry/api@1.9.0)(@types/node@20.19.37)(jsdom@29.0.1(@noble/hashes@2.4.0))(msw@2.12.10(@types/node@20.19.37)(typescript@5.9.3))(vite@8.0.2(@types/node@20.19.37)(esbuild@0.27.3)(jiti@2.6.1)(terser@5.46.2)(tsx@4.21.0)(yaml@2.8.2))
 
+  packages/authorization:
+    dependencies:
+      '@oioi-bwg/contracts':
+        specifier: 'workspace:*'
+        version: link:../contracts
+    devDependencies:
+      '@oioi-bwg/config':
+        specifier: workspace:*
+        version: link:../config
+      jiti:
+        specifier: 2.6.1
+        version: 2.6.1
+      oxlint:
+        specifier: 1.90.0
+        version: 1.90.0(oxlint-tsgolint@7.0.2005)
+      typescript:
+        specifier: ^5
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.2
+        version: 4.1.2(@opentelemetry/api@1.9.0)(@types/node@20.19.39)(jsdom@29.0.1(@noble/hashes@2.4.0))(msw@2.12.10(@types/node@20.19.39)(typescript@5.9.3))(vite@8.0.2(@types/node@20.19.39)(esbuild@0.27.3)(jiti@2.6.1)(terser@5.46.2)(tsx@4.21.0)(yaml@2.8.2))
+
   packages/config:
     dependencies:
       '@feature-sliced/steiger-plugin':
@@ -586,6 +611,9 @@ importers:
       '@casl/ability':
         specifier: ^7.0.1
         version: 7.0.1
+      '@oioi-bwg/authorization':
+        specifier: workspace:*
+        version: link:../authorization
       '@oioi-bwg/contracts':
         specifier: workspace:*
         version: link:../contracts

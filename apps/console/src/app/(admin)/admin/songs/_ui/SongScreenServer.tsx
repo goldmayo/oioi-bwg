@@ -1,12 +1,9 @@
-import { serializedAbilityResponseSchema } from "@oioi-bwg/contracts/authorization";
 import { entityIdSchema } from "@oioi-bwg/contracts/entity-id";
 import { AppError } from "@oioi-bwg/server/errors/app-error";
 import { listAdminAlbums } from "@oioi-bwg/server/services/album-service";
 import { getAdminSongInformation } from "@oioi-bwg/server/services/song-service";
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
 import { notFound } from "next/navigation";
-
-import { authAbilityQueryKeys } from "@/features/auth";
 
 import { albumQueryKeys } from "@/entities/album";
 import { songQueryKeys } from "@/entities/song";
@@ -39,10 +36,6 @@ export async function SongScreenServer({
   const client = getQueryClient();
   client.setQueryData(albumQueryKeys.adminList(), albums);
   if (song) client.setQueryData(songQueryKeys.adminInformation(song.id), song);
-  client.setQueryData(
-    authAbilityQueryKeys.ability(),
-    serializedAbilityResponseSchema.parse({ rules: context.ability.rules }),
-  );
   return (
     <div className={mode === "view" ? "flex min-h-full min-w-0" : "min-w-0 p-4 sm:p-6 lg:p-8"}>
       <div

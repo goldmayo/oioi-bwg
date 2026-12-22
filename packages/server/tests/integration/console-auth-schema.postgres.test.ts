@@ -183,8 +183,10 @@ test("서버가 정한 조직과 멤버십이 일치해야 하며 기본 owner�
   const cookie = await delegatedSession();
   const other = createConsoleRequestAuthorization({ ...config, organizationId: createEntityId() });
   await expect(other(cookie)).rejects.toMatchObject(forbidden);
-  await db.update(tables.member).set({ role: "owner" }).where(eq(tables.member.userId, id));
-  await expect(authorize(cookie)).rejects.toMatchObject(forbidden);
+  for (const role of ["owner", "super_admin"]) {
+    await db.update(tables.member).set({ role }).where(eq(tables.member.userId, id));
+    await expect(authorize(cookie)).rejects.toMatchObject(forbidden);
+  }
   await db.delete(tables.member).where(eq(tables.member.userId, id));
   await expect(authorize(cookie)).rejects.toMatchObject(forbidden);
 });

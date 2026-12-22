@@ -1,3 +1,4 @@
+import { consolePolicy } from "@oioi-bwg/authorization";
 import "server-only";
 
 import type {
@@ -87,7 +88,7 @@ export async function requireAlbumDetailBySlug(slug: string) {
 
 function requireAdmin(ctx: RequestContext) {
   requireUser(ctx);
-  if (ctx.ability.cannot("manage", "all")) throw new AppError("FORBIDDEN");
+  if (!consolePolicy.canManage(ctx.ability)) throw new AppError("FORBIDDEN");
 }
 
 export async function listAdminAlbums(ctx: RequestContext): Promise<AdminAlbumList> {

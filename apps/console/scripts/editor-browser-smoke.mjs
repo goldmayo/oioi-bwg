@@ -111,7 +111,7 @@ window.YT={PlayerState:{PLAYING:1},Player:class{
 }};
 const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
 const song=new URLSearchParams(location.search).has("actual")?await fetch("/actual-song"+location.search).then(r=>r.json()):${JSON.stringify(song)};
-createRoot(document.getElementById('root')).render(<QueryClientProvider client={client}><AdminWorkspace access={{ canManage: true, consoleSession: true }}><Editor song={song} accountId="test-admin" waveformImport={{videoId:song.youtubeId,onError(){}}} saveSongData={async(id,input)=>{const response=await fetch('/save',{method:'POST',body:JSON.stringify(input)});if(!response.ok)throw Error('save rejected');return {id};}}/></AdminWorkspace><Toaster/></QueryClientProvider>);`;
+createRoot(document.getElementById('root')).render(<QueryClientProvider client={client}><AdminWorkspace access={{ canManage: true, canViewCarousel: true, consoleSession: true }}><Editor song={song} accountId="test-admin" waveformImport={{videoId:song.youtubeId,onError(){}}} saveSongData={async(id,input)=>{const response=await fetch('/save',{method:'POST',body:JSON.stringify(input)});if(!response.ok)throw Error('save rejected');return {id};}}/></AdminWorkspace><Toaster/></QueryClientProvider>);`;
 const bundling = {
   stdin: { contents: fixtureSource, loader: "tsx", resolveDir: app },
   bundle: true,
