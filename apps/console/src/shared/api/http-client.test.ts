@@ -18,3 +18,21 @@ describe("http client", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
+
+it.each([401, 403, 409])(
+  "HTTP %i의 인가 재확인 신호를 구분하고 구독을 정리한다",
+  async (status) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ code: "FORBIDDEN", message: "거절" }, { status })),
+    );
+    const { http, onAccessDenied } = await import("./http-client");
+    const listener = vi.fn();
+    const stop = onAccessDenied(listener);
+    await expect(http.postVoid("https://example.test/approve")).rejects.toThrow();
+    stop();
+    await expect(http.get("https://example.test/songs")).rejects.toThrow();
+    expect(listener).toHaveBeenCalledTimes(status === 409 ? 0 : 1);
+    if (status !== 409) expect(listener).toHaveBeenCalledWith("/approve");
+  },
+);

@@ -36,6 +36,7 @@ describe("uploadAlbumImageAction", () => {
     vi.mocked(headers).mockResolvedValueOnce(new Headers());
     await expect(uploadAlbumImageAction(new FormData())).resolves.toEqual({
       success: false,
+      code: "FORBIDDEN",
       error: "이미지 업로드에 실패했습니다.",
     });
     expect(getRequestContext).not.toHaveBeenCalled();
@@ -71,15 +72,19 @@ describe("uploadAlbumImageAction", () => {
     expect(reportServerError).not.toHaveBeenCalled();
   });
 
-  it("returns an expected authorization failure without error monitoring", async () => {
-    uploadAlbumImage.mockRejectedValue(new AppError("FORBIDDEN"));
+  it.each(["UNAUTHENTICATED", "FORBIDDEN"] as const)(
+    "인증·인가 거절은 안전한 코드만 화면에 전달한다 (%s)",
+    async (code) => {
+      uploadAlbumImage.mockRejectedValue(new AppError(code));
 
-    await expect(uploadAlbumImageAction(new FormData())).resolves.toEqual({
-      success: false,
-      error: "이미지 업로드에 실패했습니다.",
-    });
-    expect(reportServerError).not.toHaveBeenCalled();
-  });
+      await expect(uploadAlbumImageAction(new FormData())).resolves.toEqual({
+        success: false,
+        code,
+        error: "이미지 업로드에 실패했습니다.",
+      });
+      expect(reportServerError).not.toHaveBeenCalled();
+    },
+  );
 
   it("reports an unexpected upload failure through the server observability boundary", async () => {
     const rawError = new Error("R2_SECRET_ACCESS_KEY=PRIVATE_MARKER");

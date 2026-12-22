@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { createEmptyAbility } from "@oioi-bwg/server/auth/ability";
 import { AppError } from "@oioi-bwg/server/errors/app-error";
 import { beforeEach, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
@@ -41,7 +42,7 @@ const waveform = {
 };
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.auth.mockResolvedValue({ context: { user: { id }, ability: { cannot: () => false } } });
+  mocks.auth.mockResolvedValue({ context: { user: { id }, ability: { can: () => true } } });
   mocks.get.mockResolvedValue(waveform);
 });
 it("검증한 JSON과 빈 결과를 no-store로 전달하며 UUID를 boundary에서 검증한다", async () => {
@@ -55,13 +56,14 @@ it("검증한 JSON과 빈 결과를 no-store로 전달하며 UUID를 boundary에
   expect(mocks.get).toHaveBeenCalledTimes(2);
 });
 it("Operator 위임만 받은 계정의 브라우저 곡 관리 API 요청은 거부한다", async () => {
-  mocks.auth.mockResolvedValue({
-    context: { user: { id }, ability: { cannot: (action: string) => action === "manage" } },
-  });
+  const ability = createEmptyAbility();
+  ability.update([{ action: ["read", "register"], subject: "WaveformSource" }]);
+  mocks.auth.mockResolvedValue({ context: { user: { id }, ability } });
   expect((await GET(request, params)).status).toBe(403);
   expect((await PUT(request, params)).status).toBe(403);
   expect(mocks.get).not.toHaveBeenCalled();
   expect(mocks.upload).not.toHaveBeenCalled();
+  expect(mocks.wake).not.toHaveBeenCalled();
 });
 it("권한 거부와 없는 곡을 공통 오류로 반환한다", async () => {
   for (const [code, status] of [
@@ -110,7 +112,7 @@ it("관리자 업로드는 기존 DTO를 검증하고 commit 후 dispatcher를 �
 it("인증·Origin·실제 크기·형식 실패는 저장·알림 전에 거절한다", async () => {
   mocks.auth.mockResolvedValueOnce({ context: { user: null } });
   expect((await PUT(upload(), params)).status).toBe(401);
-  mocks.auth.mockResolvedValueOnce({ context: { user: { id }, ability: { cannot: () => true } } });
+  mocks.auth.mockResolvedValueOnce({ context: { user: { id }, ability: { can: () => false } } });
   expect((await PUT(upload(), params)).status).toBe(403);
   expect((await PUT(upload(undefined, { origin: "https://other.test" }), params)).status).toBe(403);
   expect((await PUT(upload(" ".repeat(4 * 1024 * 1024 + 1)), params)).status).toBe(413);

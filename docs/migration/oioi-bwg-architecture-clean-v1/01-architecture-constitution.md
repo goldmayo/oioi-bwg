@@ -197,6 +197,10 @@ Worker다. Web/Console·공통 서버·tooling runtime을 import하지 않으며
 기존 `shared/contracts`와 같은 경계 예외이며 FSD UI, persistence, Node/Next/React dependency를
 포함하지 않는다. 각 workspace의 검사 정책과 source package dependency는 해당 workspace가 소유한다.
 
+2026-12-20 (#515)부터 Console과 서버가 함께 사용하는 업무별 인가 판정은
+`packages/authorization`에 둔다. 계약의 상수와 전달받은 Ability의 `can`만 사용하는 순수 함수로
+한정한다. 세션·DB 접근, 권한 부여, 대상 조회와 최종 집행은 서버가 소유한다.
+
 ```text
 src/
 ├─ app/

@@ -213,7 +213,6 @@ test("task inputs preserve required invalidation and unrelated cache hashes", (c
     ({ command, resolvedTaskDefinition }) =>
       command !== "<NONEXISTENT>" && resolvedTaskDefinition.cache,
   );
-  assert.equal(baseline.length, 22);
   for (const name of ["type-check", "lint"])
     assert.equal(
       tasks.find(({ taskId }) => taskId === `@oioi-bwg/repository-tools#${name}`)
@@ -225,17 +224,22 @@ test("task inputs preserve required invalidation and unrelated cache hashes", (c
   const ids = (names, tasks) =>
     names.flatMap((name) => tasks.map((task) => `@oioi-bwg/${name}#${task}`));
   const apps = ["web", "console"];
-  const products = [...apps, "server", "contracts", "sentry-slack-relay", "ui"];
+  const products = [...apps, "server", "authorization", "contracts", "sentry-slack-relay", "ui"];
   const appTypes = ids(apps, ["type-check"]);
   const appBuilds = ids(apps, ["build"]);
   const appLint = ids(apps, ["lint"]);
   const appUnit = ids(apps, ["test"]);
   const configChecks = ids(["config"], ["type-check", "lint"]);
+  assert.deepEqual(
+    baseline.map(({ taskId }) => taskId).sort(),
+    [...ids(products, ["type-check", "lint", "test"]), ...appBuilds, ...configChecks].sort(),
+  );
   for (const directory of [
     "apps/web",
     "apps/console",
     "apps/sentry-slack-relay",
     "packages/server",
+    "packages/authorization",
     "packages/contracts",
     "packages/ui",
     "packages/config",
@@ -324,7 +328,14 @@ test("task inputs preserve required invalidation and unrelated cache hashes", (c
       "packages/contracts/src/song.ts",
       [
         ...ids(apps, ["type-check", "lint", "test", "build"]),
-        ...ids(["server", "contracts"], ["type-check", "lint", "test"]),
+        ...ids(["server", "authorization", "contracts"], ["type-check", "lint", "test"]),
+      ],
+    ],
+    [
+      "packages/authorization/src/home-carousel.ts",
+      [
+        ...ids(apps, ["type-check", "lint", "test", "build"]),
+        ...ids(["server", "authorization"], ["type-check", "lint", "test"]),
       ],
     ],
     [

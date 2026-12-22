@@ -1,3 +1,5 @@
+import { buildSuperAdminAbility } from "../auth/console-ability";
+import { createEmptyAbility } from "../auth/ability";
 import { adminSongInformationSchema, adminSongListSchema } from "@oioi-bwg/contracts/song";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -57,8 +59,8 @@ import {
 
 const context = {
   user: { id: "019a0170-0000-7000-8000-000000000001" },
-  ability: { cannot: () => false },
-} as never;
+  ability: buildSuperAdminAbility(),
+};
 const input = {
   albumId: "019a0170-0000-7000-8000-000000000001",
   title: "Test Song",
@@ -146,10 +148,10 @@ describe("관리자 곡 정보 조회", () => {
 
   it("권한 검사 후에만 조회하고 없는 곡은 도메인 오류로 처리한다", async () => {
     await expect(
-      getAdminSongInformation({ user: null, ability: { cannot: () => false } } as never, id),
+      getAdminSongInformation({ user: null, ability: buildSuperAdminAbility() }, id),
     ).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
     await expect(
-      getAdminSongInformation({ user: { id }, ability: { cannot: () => true } } as never, id),
+      getAdminSongInformation({ user: { id }, ability: createEmptyAbility() }, id),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(findAdminSongInformationById).not.toHaveBeenCalled();
     findAdminSongInformationById.mockResolvedValue(undefined);

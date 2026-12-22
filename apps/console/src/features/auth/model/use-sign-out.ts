@@ -2,6 +2,8 @@
 
 import { useRef, useState } from "react";
 
+import { announceSessionChange } from "@/entities/console-admin";
+
 import { captureClientErrorOnce } from "@/shared/api/capture-client-error";
 import { useConfirmNavigation } from "@/shared/model/navigation-confirmation";
 
@@ -20,6 +22,7 @@ export function useSignOut(endSession = signOut) {
     setPending(true);
     try {
       await endSession();
+      if (endSession === signOut) announceSessionChange();
     } catch {
       captureClientErrorOnce(new Error("Console sign-out request failed"), {
         source: "admin-sign-out",

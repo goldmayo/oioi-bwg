@@ -26,14 +26,7 @@ const { handleMutationError, access } = vi.hoisted(() => ({
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/features/auth", () => ({
-  authAbilityQueries: {
-    current: () => ({
-      queryKey: ["ability"],
-      queryFn: async () => ({ rules: [] }),
-      initialData: { rules: [] },
-    }),
-  },
-  createClientAbility: () => ({ can: () => access.manage }),
+  useConsoleAbility: () => ({ can: () => access.manage }),
   useAdminReauthentication: () => ({
     requiresReauthentication: access.recover,
     handleMutationError,

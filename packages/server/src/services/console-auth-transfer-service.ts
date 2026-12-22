@@ -1,4 +1,5 @@
 import "server-only";
+import { SYSTEM_ROLE } from "@oioi-bwg/contracts/authorization";
 
 import { isDeepStrictEqual } from "node:util";
 import { entityIdSchema } from "@oioi-bwg/contracts/entity-id";
@@ -130,7 +131,8 @@ function validateAssignment(assignment: Assignment) {
   if (roleId !== null) ids.push(roleId);
   if (!ids.every((id) => typeof id === "string" && entityIdSchema.safeParse(id).data === id))
     throw new TransferError("INVALID_ASSIGNMENT");
-  if ((role === "super_admin") !== (roleId === null)) throw new TransferError("INVALID_ASSIGNMENT");
+  if ((role === SYSTEM_ROLE.SUPER_ADMIN) !== (roleId === null))
+    throw new TransferError("INVALID_ASSIGNMENT");
   if (
     roleId === null &&
     (operatorId !== accountId || assignment.operatorVersion !== assignment.mfaVersion)

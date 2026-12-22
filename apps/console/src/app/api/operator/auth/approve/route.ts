@@ -1,3 +1,4 @@
+import { waveformPolicy } from "@oioi-bwg/authorization";
 import {
   operatorApprovalInputSchema,
   operatorApprovalResultSchema,
@@ -24,11 +25,7 @@ export async function POST(request: Request) {
     if (!auth.context.user || !auth.mfaVersion) throw new AppError("UNAUTHENTICATED");
     if ((auth.consoleSession?.organizationId ?? null) !== operatorOrganizationId())
       throw new AppError("UNAUTHENTICATED");
-    if (
-      auth.context.ability.cannot("read", "WaveformSource") ||
-      auth.context.ability.cannot("register", "WaveformSource")
-    )
-      throw new AppError("FORBIDDEN");
+    if (!waveformPolicy.canApproveOperator(auth.context.ability)) throw new AppError("FORBIDDEN");
     assertConsoleOrigin(request.headers);
     takeOperatorQuota("approve", auth.context.user.id);
     const input = operatorApprovalInputSchema.parse(await readBoundedJsonBody(request, 1024));

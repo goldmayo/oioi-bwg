@@ -221,7 +221,7 @@ export async function assertConsoleEnrollment(browser, origin, sql, artifacts) {
     }
     await page.getByRole("button", { name: "로그인", exact: true }).click();
     if (success) {
-      await page.waitForURL(`${origin}/admin/albums`);
+      await page.waitForURL(`${origin}/admin`);
       assert.equal(
         await page.evaluate(() => window.loginErrorShown),
         false,

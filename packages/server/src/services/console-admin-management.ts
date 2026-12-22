@@ -1,5 +1,6 @@
 import "server-only";
 
+import { SYSTEM_ROLE } from "@oioi-bwg/contracts/authorization";
 import { adminCommandSchema, delegatedPermissions } from "@oioi-bwg/contracts/console-admin";
 import { z } from "zod";
 import { administrationApi } from "../auth/console-admin-auth";
@@ -29,6 +30,13 @@ const commandSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("list") }),
   ...adminCommandSchema.options,
 ]);
+
+// 기존 접두사 없는 이력은 HomeCarousel이다. 새 이력에는 모든 리소스를 명시한다.
+function auditActions(permission: z.output<typeof delegatedPermissions>) {
+  return Object.entries(permission).flatMap(
+    ([subject, actions]) => actions?.map((action) => `${subject}:${action}`) ?? [],
+  );
+}
 
 export async function manageConsoleAdmins(
   config: AdminConfig,
@@ -71,15 +79,11 @@ export async function manageConsoleAdmins(
             ...row,
             expiresAt: row.expiresAt.toISOString(),
           })),
-          roles: result.roles.map(({ id, role, permission }) => {
-            const grants = delegatedPermissions.parse(JSON.parse(permission));
-            return {
-              id,
-              role,
-              actions: grants.HomeCarousel ?? [],
-              operator: !!grants.WaveformSource,
-            };
-          }),
+          roles: result.roles.map(({ id, role, permission }) => ({
+            id,
+            role,
+            permission: delegatedPermissions.parse(JSON.parse(permission)),
+          })),
         };
       }
       if (Date.now() - session.createdAt.getTime() > 15 * 60 * 1000)
@@ -95,15 +99,7 @@ export async function manageConsoleAdmins(
         action,
         targetId,
         role: name,
-        actions:
-          "permission" in cmd
-            ? [
-                ...(cmd.permission.HomeCarousel ?? []),
-                ...(cmd.permission.WaveformSource ?? []).map(
-                  (action) => "WaveformSource:" + action,
-                ),
-              ]
-            : null,
+        actions: "permission" in cmd ? auditActions(cmd.permission) : null,
       });
       return { targetId, grantId };
     })
@@ -220,7 +216,7 @@ async function changeMember(
   const { account } = await lockConsoleAuthenticationFacts(tx, targetId);
   if (!account || account.role !== "ADMIN") deny();
   const current = await roles.memberForUpdate(tx, organizationId, targetId);
-  if (current?.role === "super_admin" || current?.role === "owner") deny();
+  if (current?.role === SYSTEM_ROLE.SUPER_ADMIN || current?.role === SYSTEM_ROLE.OWNER) deny();
   if (cmd.action === "revoke" || current?.role !== cmd.role)
     await revokeOperatorConnections(tx, targetId);
   if (cmd.action === "revoke") {

@@ -8,12 +8,11 @@ import { defaultStatements } from "better-auth/plugins/organization/access";
 import type { Transaction } from "../db";
 import { createEntityId } from "../db/entity-id";
 import { consoleAuthSchema } from "../db/schema";
-import { delegatedCarouselActions, delegatedWaveformActions } from "./console-ability";
+import { SYSTEM_ROLE, PERMISSION_MATRIX } from "@oioi-bwg/contracts/authorization";
 
-const delegated = {
-  HomeCarousel: delegatedCarouselActions,
-  WaveformSource: delegatedWaveformActions,
-};
+const delegated = Object.fromEntries(
+  Object.entries(PERMISSION_MATRIX).map(([subject, entry]) => [subject, entry.delegatable]),
+) as { [S in keyof typeof PERMISSION_MATRIX]: (typeof PERMISSION_MATRIX)[S]["delegatable"] };
 const ac = createAccessControl({ ...defaultStatements, ...delegated });
 const superAdmin = ac.newRole({
   ac: ["create", "read", "update", "delete"],
@@ -38,8 +37,8 @@ export function administrationApi(tx: Transaction, config: { baseURL: string; se
     plugins: [
       organization({
         ac,
-        roles: { super_admin: superAdmin },
-        creatorRole: "super_admin",
+        roles: { [SYSTEM_ROLE.SUPER_ADMIN]: superAdmin },
+        creatorRole: SYSTEM_ROLE.SUPER_ADMIN,
         dynamicAccessControl: { enabled: true },
         allowUserToCreateOrganization: false,
         disableOrganizationDeletion: true,

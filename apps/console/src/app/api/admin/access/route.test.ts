@@ -94,3 +94,42 @@ it("쿠키가 없거나 동일한 인증 쿠키가 중복되면 거부하고 예
   ).toBe(400);
   expect(manage).not.toHaveBeenCalled();
 });
+
+it("계정 관리 API는 역할의 리소스별 권한을 생성·조회·수정에서 그대로 사용한다", async () => {
+  vi.stubEnv("CONSOLE_ORIGIN", baseURL);
+  config.mockReturnValue({ baseURL });
+  const id = "019a0170-0000-7000-8000-000000000001";
+  const permission = { HomeCarousel: ["read", "upload"], WaveformSource: ["read", "register"] };
+  const role = "media";
+  const overview = { roles: [{ id, role, permission }], invitations: [], members: [] };
+  manage.mockResolvedValueOnce(overview).mockResolvedValue({ targetId: id });
+  const response = await GET(request());
+  expect(response.headers.get("cache-control")).toContain("no-store");
+  expect(await response.json()).toEqual(overview);
+  for (const action of ["createRole", "updateRole"]) {
+    const command = { action, role, permission };
+    expect((await change(request(command))).status).toBe(200);
+    expect(manage).toHaveBeenLastCalledWith(
+      { baseURL },
+      "session=value",
+      command,
+      expect.any(Function),
+    );
+  }
+});
+
+it("허용된 권한에 잘못된 권한을 섞으면 역할 변경 전체를 서비스 호출 전에 거부한다", async () => {
+  vi.stubEnv("CONSOLE_ORIGIN", baseURL);
+  config.mockReturnValue({ baseURL });
+  for (const permission of [
+    { HomeCarousel: ["read", "publish"] },
+    { HomeCarousel: ["update"], WaveformSource: ["read", "register"] },
+    { HomeCarousel: ["read"], WaveformSource: ["read", "read"] },
+    { HomeCarousel: ["read"], WaveformSource: ["register"] },
+    { HomeCarousel: ["read"], Song: ["read"] },
+  ]) {
+    const body = { action: "updateRole", role: "media", permission };
+    expect((await change(request(body))).status).toBe(400);
+  }
+  expect(manage).not.toHaveBeenCalled();
+});

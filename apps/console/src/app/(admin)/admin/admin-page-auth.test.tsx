@@ -127,6 +127,19 @@ it("새 인증이 활성화된 요청의 세션 만료 시 관리자 로그인�
   expect(redirect).toHaveBeenCalledWith("/admin-access");
 });
 
+it("Operator 전용 계정은 셸과 모든 관리 화면에서 서비스 호출 전에 차단한다", async () => {
+  const user = { id: "019a0170-0000-7000-8000-00000000002a" };
+  const ability = buildAbility({ accountId: user.id, role: null });
+  ability.update([{ action: ["read", "register"], subject: "WaveformSource" }]);
+  vi.mocked(getRequestContext).mockResolvedValue({ user, ability });
+  await expect(getAdminWorkspaceAuthorization()).rejects.toBe(denied);
+  await expect(AdminAccountsPage()).rejects.toBe(denied);
+  for (const [, render, service] of pages) {
+    await expect(render()).rejects.toBe(denied);
+    expect(service).not.toHaveBeenCalled();
+  }
+});
+
 it("홈 이미지 조회 권한으로 셸과 캐러셀을 열 수 있어도 다른 업무 URL은 차단한다", async () => {
   const user = { id: "019a0170-0000-7000-8000-00000000002a" };
   const ability = buildAbility({ accountId: user.id, role: null });

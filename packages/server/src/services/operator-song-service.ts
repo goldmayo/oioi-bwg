@@ -1,4 +1,5 @@
 import "server-only";
+import { consolePolicy, waveformPolicy } from "@oioi-bwg/authorization";
 import type { OperatorSongMatch } from "@oioi-bwg/contracts/operator-waveform";
 import { requireUser, type RequestContext } from "../auth/request-context";
 import { getDatabase } from "../db";
@@ -8,7 +9,8 @@ import { findSongsByVideoIds } from "../repositories/song-repository";
 /** youtubeId의 중복을 임의의 한 곡으로 축약하거나 새 곡을 생성하지 않는다. */
 export async function resolveOperatorSongs(ctx: RequestContext, videoIds: string[]) {
   requireUser(ctx);
-  if (ctx.ability.cannot("read", "WaveformSource")) throw new AppError("FORBIDDEN");
+  if (!waveformPolicy.canRead(ctx.ability)) throw new AppError("FORBIDDEN");
+  const canManage = consolePolicy.canManage(ctx.ability);
   const rows = await findSongsByVideoIds(getDatabase(), videoIds);
   const groups = new Map<string, typeof rows>();
   for (const row of rows) {
@@ -27,7 +29,7 @@ export async function resolveOperatorSongs(ctx: RequestContext, videoIds: string
       status: "matched",
       songId: row.id,
       title: row.title ?? "",
-      editorHref: row.slug ? `/admin/edit/${encodeURIComponent(row.slug)}` : null,
+      editorHref: canManage && row.slug ? `/admin/edit/${encodeURIComponent(row.slug)}` : null,
     };
   });
   return { items };

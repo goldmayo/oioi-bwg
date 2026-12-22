@@ -1,4 +1,5 @@
 import "server-only";
+import { SYSTEM_ROLE } from "@oioi-bwg/contracts/authorization";
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { entityIdSchema } from "@oioi-bwg/contracts/entity-id";
@@ -117,7 +118,7 @@ export async function issueFirstSuper(
     actorId: actor.id,
     version: actor.mfaVersion,
     email,
-    role: "super_admin",
+    role: SYSTEM_ROLE.SUPER_ADMIN,
     invitationId: null,
   };
   const id = await getDatabase()
@@ -153,7 +154,7 @@ async function readGrant(config: AdminConfig, token: string, purpose?: "bootstra
     (purpose === "bootstrap" &&
       (grant.invitationId !== null ||
         proof.identifier !== "admin-bootstrap-" + config.organizationId)) ||
-    (grant.role === "super_admin") !== (grant.invitationId === null)
+    (grant.role === SYSTEM_ROLE.SUPER_ADMIN) !== (grant.invitationId === null)
   )
     deny();
   return { proof, grant };

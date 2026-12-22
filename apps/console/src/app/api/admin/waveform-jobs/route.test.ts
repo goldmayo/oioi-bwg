@@ -24,7 +24,7 @@ vi.mock("@/server/observability/server-error-reporter", () => ({
 import { POST } from "./route";
 const id = "019a0170-0000-7000-8000-000000000001";
 const job = { id, songId: id, videoId: "abcdefghijk" };
-const context = { user: { id }, ability: { cannot: () => false } };
+const context = { user: { id }, ability: { can: () => true } };
 function request(body: unknown = { songId: id }, origin = "http://127.0.0.1:3001") {
   return new Request("http://127.0.0.1:3001/api/admin/waveform-jobs", {
     method: "POST",
@@ -58,7 +58,7 @@ it.each(["CONSOLE_WAVEFORM_GENERATION_ENABLED", "CONSOLE_WAVEFORM_RUNNER_ENABLED
 it("ADMIN/MFA와 Origin·strict 본문을 검사한 뒤에만 생성한다", async () => {
   mocks.auth.mockResolvedValueOnce({ context: { ...context, user: null } });
   expect((await POST(request())).status).toBe(401);
-  mocks.auth.mockResolvedValueOnce({ context: { ...context, ability: { cannot: () => true } } });
+  mocks.auth.mockResolvedValueOnce({ context: { ...context, ability: { can: () => false } } });
   expect((await POST(request())).status).toBe(403);
   expect((await POST(request(undefined, "https://other.test"))).status).toBe(403);
   for (const body of [{ songId: "bad" }, { songId: id, videoId: job.videoId }])

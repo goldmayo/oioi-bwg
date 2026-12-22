@@ -1,3 +1,4 @@
+import { buildSuperAdminAbility } from "../auth/console-ability";
 import { adminAlbumListSchema } from "@oioi-bwg/contracts/album";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -29,8 +30,8 @@ import { createAlbum, deleteAlbum, editAlbum, listAdminAlbums } from "./album-se
 
 const context = {
   user: { id: "019a0170-0000-7000-8000-000000000001" },
-  ability: { cannot: () => false },
-} as never;
+  ability: buildSuperAdminAbility(),
+};
 const input = {
   color: "#000000",
   imgUrl: "https://assets.oioibawige.com/images/albums/test.webp",

@@ -1,10 +1,7 @@
 import { Suspense } from "react";
-import { serializedAbilityResponseSchema } from "@oioi-bwg/contracts/authorization";
 import { listAdminCheerGuides } from "@oioi-bwg/server/services/cheer-guide-service";
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
-
-import { authAbilityQueryKeys } from "@/features/auth";
 
 import { cheerGuideQueryKeys } from "@/entities/cheer-guide";
 
@@ -24,10 +21,6 @@ export default async function AdminCheerGuidesPage() {
   );
   const client = getQueryClient();
   client.setQueryData(cheerGuideQueryKeys.adminList(), list);
-  client.setQueryData(
-    authAbilityQueryKeys.ability(),
-    serializedAbilityResponseSchema.parse({ rules: context.ability.rules }),
-  );
   return (
     <div className="min-w-0 p-4 md:px-5 md:py-4">
       <div className="w-full">

@@ -21,14 +21,7 @@ beforeHttp(() => {
 
 const handleMutationError = vi.hoisted(() => vi.fn());
 vi.mock("@/features/auth", () => ({
-  authAbilityQueries: {
-    current: () => ({
-      queryKey: ["ability"],
-      queryFn: async () => ({ rules: [] }),
-      initialData: { rules: [] },
-    }),
-  },
-  createClientAbility: () => ({ can: () => true }),
+  useConsoleAbility: () => ({ can: () => true }),
   useAdminReauthentication: () => ({ requiresReauthentication: false, handleMutationError }),
 }));
 afterEach(cleanup);

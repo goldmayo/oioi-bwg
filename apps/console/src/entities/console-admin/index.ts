@@ -1,11 +1,13 @@
 export {
   adminOverviewOptions,
+  announceSessionChange,
   beginAdminLogin,
   beginEnrollment,
   beginMfaRecovery,
   finishAdminLogin,
   finishEnrollment,
   logoutAdmin,
+  onSessionChange,
   replaceMfa,
   useAdminCommand,
 } from "./api/console-admin";

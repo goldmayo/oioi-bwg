@@ -1,4 +1,3 @@
-import { serializedAbilityResponseSchema } from "@oioi-bwg/contracts/authorization";
 import { entityIdSchema } from "@oioi-bwg/contracts/entity-id";
 import {
   getAdminSongEditorBySlug,
@@ -6,8 +5,6 @@ import {
 } from "@oioi-bwg/server/services/song-service";
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
 import { notFound, redirect } from "next/navigation";
-
-import { authAbilityQueryKeys } from "@/features/auth";
 
 import { getAdminPageContext, rethrowAdminPageError } from "@/server/auth/admin-page-context";
 import { getRequestAuthorization } from "@/server/auth/request-context";
@@ -59,10 +56,6 @@ export default async function AdminLyricsEditPage({ params, searchParams }: Admi
   // 곡 URL에는 공연 모드가 없다. 임의로 모드를 고르지 않고 곡 정보에서 선택한다.
   if (information.cheerGuides.length) redirect(adminLinks.songGuides(song.id));
   const queryClient = getQueryClient();
-  queryClient.setQueryData(
-    authAbilityQueryKeys.ability(),
-    serializedAbilityResponseSchema.parse({ rules: context.ability.rules }),
-  );
 
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>

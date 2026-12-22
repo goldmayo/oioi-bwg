@@ -12,6 +12,7 @@ COPY apps/web/package.json ./apps/web/package.json
 COPY apps/console/package.json ./apps/console/package.json
 COPY apps/sentry-slack-relay/package.json ./apps/sentry-slack-relay/package.json
 COPY packages/config/package.json ./packages/config/package.json
+COPY packages/authorization/package.json ./packages/authorization/package.json
 COPY packages/contracts/package.json ./packages/contracts/package.json
 COPY packages/server/package.json ./packages/server/package.json
 COPY packages/ui/package.json ./packages/ui/package.json

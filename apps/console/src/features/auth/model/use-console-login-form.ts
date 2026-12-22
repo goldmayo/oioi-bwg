@@ -14,6 +14,8 @@ import type { ConsoleMfaSetupResponse } from "@oioi-bwg/contracts/console-mfa";
 import { useRouter } from "next/navigation";
 import { z } from "zod";
 
+import { announceSessionChange } from "@/entities/console-admin";
+
 import { captureClientErrorOnce } from "@/shared/api/capture-client-error";
 import { ApiError } from "@/shared/api/http-errors";
 import { adminPaths } from "@/shared/config/admin-routes";
@@ -135,6 +137,7 @@ export function useConsoleLoginForm(
           const data = new FormData();
           for (const [name, value] of Object.entries(values)) data.append(name, value);
           const result = await signIn(data);
+          if (!result) announceSessionChange();
           // Action 자체는 AbortSignal로 취소할 수 없으므로, 이탈 뒤의 늦은 결과는 화면에 반영하지 않는다.
           if (controller.signal.aborted) break;
           if (result?.error) {

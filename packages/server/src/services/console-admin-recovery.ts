@@ -1,4 +1,5 @@
 import "server-only";
+import { SYSTEM_ROLE } from "@oioi-bwg/contracts/authorization";
 
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -76,7 +77,7 @@ async function lockTarget(tx: Transaction, config: AdminConfig, id: string) {
   if (
     !facts?.hash ||
     !facts.encryptedSecret ||
-    (facts.role === "super_admin" && !(await readSuper(tx, organizationId, id)))
+    (facts.role === SYSTEM_ROLE.SUPER_ADMIN && !(await readSuper(tx, organizationId, id)))
   )
     deny();
   return facts;

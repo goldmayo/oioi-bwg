@@ -1,4 +1,5 @@
 import "server-only";
+import { consolePolicy, waveformPolicy } from "@oioi-bwg/authorization";
 import type {
   WaveformData,
   WaveformEnqueuedInput,
@@ -27,10 +28,13 @@ import {
 import { recordWaveformNotification } from "./notification-service";
 function admin(ctx: RequestContext) {
   requireUser(ctx);
-  if (ctx.ability.cannot("manage", "all")) throw new AppError("FORBIDDEN");
+  if (!consolePolicy.canManage(ctx.ability)) throw new AppError("FORBIDDEN");
   return ctx.user.id;
 }
-function project(row: NonNullable<Awaited<ReturnType<typeof findWaveformJob>>>): WaveformJob {
+function project(
+  ctx: RequestContext,
+  row: NonNullable<Awaited<ReturnType<typeof findWaveformJob>>>,
+): WaveformJob {
   const { job, slug } = row;
   return {
     id: job.id,
@@ -40,19 +44,22 @@ function project(row: NonNullable<Awaited<ReturnType<typeof findWaveformJob>>>):
     errorCode: job.errorCode,
     createdAt: new Date(job.createdAt).toISOString(),
     finishedAt: job.finishedAt ? new Date(job.finishedAt).toISOString() : null,
-    editorHref: slug ? `/admin/edit/${encodeURIComponent(slug)}` : null,
+    editorHref:
+      consolePolicy.canManage(ctx.ability) && slug
+        ? `/admin/edit/${encodeURIComponent(slug)}`
+        : null,
   };
 }
 export async function getWaveformJob(ctx: RequestContext, id: string) {
   admin(ctx);
   const row = await findWaveformJob(getDatabase(), id);
   if (!row) throw new AppError("WAVEFORM_JOB_NOT_FOUND");
-  return project(row);
+  return project(ctx, row);
 }
 /** JSON 조회는 생성 권한/Queue와 독립이며 기존 가사와 Cue를 변경하지 않는다. */
 export async function getSongWaveform(ctx: RequestContext, id: string) {
   requireUser(ctx);
-  if (ctx.ability.cannot("read", "WaveformSource")) throw new AppError("FORBIDDEN");
+  if (!waveformPolicy.canRead(ctx.ability)) throw new AppError("FORBIDDEN");
   const row = await findSongWaveform(getDatabase(), id);
   if (!row) throw new AppError("SONG_NOT_FOUND");
   return row.data && row.data.source.id === row.videoId ? row.data : null;
@@ -65,7 +72,7 @@ export async function importSongWaveform(
   options: { replaceExisting?: boolean } = {},
 ) {
   requireUser(ctx);
-  if (ctx.ability.cannot("register", "WaveformSource")) throw new AppError("FORBIDDEN");
+  if (!waveformPolicy.canRegister(ctx.ability)) throw new AppError("FORBIDDEN");
   const accountId = ctx.user.id;
   return getDatabase().transaction(async (tx) => {
     const song = await lockWaveformSong(tx, songId);
@@ -78,7 +85,7 @@ export async function importSongWaveform(
     }
     const active = await findActiveWaveformJob(tx, songId, result.source.id);
     const matching = !active && (await findMatchingWaveformJob(tx, songId, result));
-    if (matching) return project({ job: matching, slug: song.slug });
+    if (matching) return project(ctx, { job: matching, slug: song.slug });
     const job = active ?? (await insertWaveformJob(tx, songId, result.source.id));
     await lockWaveformJob(tx, job.id);
     await insertWaveformRequester(tx, job.id, accountId);
@@ -91,7 +98,7 @@ export async function importSongWaveform(
       finishedAt: new Date().toISOString(),
     });
     await notifyWaveformRequesters(tx, job.id, "SUCCEEDED");
-    return project({ job: finished, slug: song.slug });
+    return project(ctx, { job: finished, slug: song.slug });
   });
 }
 async function notifyWaveformRequesters(
@@ -163,7 +170,7 @@ export async function requestWaveformJob(
     // Song → Job → requester 순서를 terminal 경로와 통일한다.
     await lockWaveformJob(tx, job.id);
     await insertWaveformRequester(tx, job.id, accountId);
-    return { job: project({ job, slug: song.slug }), created: !existing };
+    return { job: project(ctx, { job, slug: song.slug }), created: !existing };
   });
 }
 /** Runner가 visibility 소유권과 이전 container 정리를 확인한 뒤 호출할 내부 use case다. */

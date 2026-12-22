@@ -1,5 +1,7 @@
 import "server-only";
 
+import { waveformPolicy } from "@oioi-bwg/authorization";
+import { SYSTEM_ROLE } from "@oioi-bwg/contracts/authorization";
 import { entityIdSchema } from "@oioi-bwg/contracts/entity-id";
 
 import {
@@ -14,6 +16,19 @@ import { AppError } from "../errors/app-error";
 import { findConsoleSessionFacts } from "../repositories/console-auth-session-repository";
 import { isCurrentConsoleMfa } from "./console-mfa-revocation-service";
 
+type SessionFacts = NonNullable<Awaited<ReturnType<typeof findConsoleSessionFacts>>>;
+
+function requireMemberAbility(facts: SessionFacts, userId: string) {
+  if (!facts.memberRole) throw new AppError("FORBIDDEN");
+  if (facts.memberRole === SYSTEM_ROLE.SUPER_ADMIN) {
+    if (facts.firstSuperId !== userId) throw new AppError("FORBIDDEN");
+    return buildSuperAdminAbility();
+  }
+  const ability = readDelegatedAbility(facts.memberRole, facts.permission);
+  if (!ability) throw new AppError("FORBIDDEN");
+  return ability;
+}
+
 async function authorize(
   db: DbExecutor,
   organizationId: string,
@@ -23,12 +38,8 @@ async function authorize(
 ) {
   const facts = await findConsoleSessionFacts(db, userId, id, token);
   if (!facts?.emailVerified || !isCurrentConsoleMfa(facts)) throw new AppError("UNAUTHENTICATED");
-  if (facts.organizationId !== organizationId || !facts.memberRole) throw new AppError("FORBIDDEN");
-  const ability =
-    facts.memberRole === "super_admin" && facts.firstSuperId === userId
-      ? buildSuperAdminAbility()
-      : readDelegatedAbility(facts.memberRole, facts.permission);
-  if (!ability) throw new AppError("FORBIDDEN");
+  if (facts.organizationId !== organizationId) throw new AppError("FORBIDDEN");
+  const ability = requireMemberAbility(facts, userId);
   const context: AuthenticatedRequestContext = { user: { id: userId }, ability };
   return { context, mfaVersion: facts.version, consoleSession: { id, organizationId } };
 }
@@ -43,8 +54,7 @@ export async function authorizeOperatorAccount(
   const current = await authorize(db, organizationId, accountId, consoleSessionId);
   if (current.mfaVersion !== mfaVersion) throw new AppError("UNAUTHENTICATED");
   const { ability } = current.context;
-  if (ability.cannot("read", "WaveformSource") || ability.cannot("register", "WaveformSource"))
-    throw new AppError("FORBIDDEN");
+  if (!waveformPolicy.canApproveOperator(ability)) throw new AppError("FORBIDDEN");
   return createOperatorContext(accountId);
 }
 

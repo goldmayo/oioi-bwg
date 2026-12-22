@@ -113,6 +113,7 @@ test("Docker pruning preserves target inputs and excludes unrelated sources and 
         ".",
         ...scopes.map((app) => `apps/${app}`),
         "packages/config",
+        "packages/authorization",
         "packages/contracts",
         "packages/server",
         "packages/ui",

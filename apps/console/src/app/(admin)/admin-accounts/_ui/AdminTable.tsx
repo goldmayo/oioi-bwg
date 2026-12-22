@@ -1,4 +1,5 @@
 import { type ReactNode, useMemo } from "react";
+import { SYSTEM_ROLE } from "@oioi-bwg/contracts/authorization";
 import { DataTable } from "@oioi-bwg/ui/data-table";
 import { ShieldCheck } from "lucide-react";
 
@@ -12,6 +13,8 @@ import {
   useAppTable,
 } from "@/shared/ui/data-table";
 
+import { describePermission } from "../_model/role-permission";
+
 import { AdminDialog } from "./AdminDialog";
 
 const expiry = new Intl.DateTimeFormat("ko-KR", {
@@ -23,7 +26,6 @@ const expiry = new Intl.DateTimeFormat("ko-KR", {
   minute: "2-digit",
   hourCycle: "h23",
 });
-const permission = { read: "홈 캐러셀 조회", update: "초안 저장", upload: "이미지 업로드" };
 type Entry = { id: string; name: string; detail: string; expiresAt?: string; actions: ReactNode };
 const column = createAppColumnHelper<Entry>();
 type Section = "members" | "roles" | "invitations";
@@ -37,10 +39,7 @@ function entries(section: Section, data: AdminOverview): Entry[] {
       return {
         id: role.id,
         name: role.role,
-        detail: [
-          ...role.actions.map((action) => permission[action]),
-          ...(role.operator ? ["파형 조회·등록"] : []),
-        ].join(" · "),
+        detail: describePermission(role.permission),
         actions: (
           <>
             <AdminDialog data={data} task={{ action: "updateRole", role }}>
@@ -80,7 +79,7 @@ function entries(section: Section, data: AdminOverview): Entry[] {
       ),
     }));
   return data.members.map((member) => {
-    const locked = member.role === "super_admin" || member.role === "owner";
+    const locked = member.role === SYSTEM_ROLE.SUPER_ADMIN || member.role === SYSTEM_ROLE.OWNER;
     return {
       id: member.userId,
       name: member.email,

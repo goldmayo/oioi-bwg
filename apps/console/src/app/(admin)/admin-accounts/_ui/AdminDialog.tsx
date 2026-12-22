@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from "react";
-import { Controller, useForm, useWatch } from "react-hook-form";
-import { adminCommandSchema, delegatedWaveformActions } from "@oioi-bwg/contracts/console-admin";
+import { Controller, useForm } from "react-hook-form";
+import { adminCommandSchema } from "@oioi-bwg/contracts/console-admin";
 import { toast } from "sonner";
 
 import { type AdminCommand, type AdminOverview, useAdminCommand } from "@/entities/console-admin";
@@ -21,6 +21,15 @@ import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 
+import {
+  carouselOptions,
+  initialPermission,
+  operatorLabel,
+  type Permission,
+  toggleCarousel,
+  toggleOperator,
+} from "../_model/role-permission";
+
 type Role = AdminOverview["roles"][number];
 type Task =
   | { action: "createRole" | "invite" }
@@ -31,17 +40,8 @@ type Props = { task: Task; data: AdminOverview };
 type Fields = {
   email: string;
   role: string;
-  read: boolean;
-  update: boolean;
-  upload: boolean;
-  operator: boolean;
+  permission: Permission;
 };
-const permissions = [
-  ["read", "홈 캐러셀 조회"],
-  ["update", "초안 저장"],
-  ["upload", "이미지 업로드"],
-  ["operator", "파형 조회·등록 (Operator CLI)"],
-] as const;
 const copy = {
   invite: [
     "관리자 초대",
@@ -67,7 +67,7 @@ const copy = {
 
 function command(task: Task, fields: Fields): AdminCommand {
   const { action } = task;
-  const { role, email, update, upload } = fields;
+  const { role, email, permission } = fields;
   switch (action) {
     case "invite":
       return { action, email: email.trim(), role };
@@ -81,19 +81,12 @@ function command(task: Task, fields: Fields): AdminCommand {
     case "deleteRole":
       return { action, role: task.role.role };
     case "createRole":
-    case "updateRole": {
-      const actions: Role["actions"] = ["read"];
-      if (update) actions.push("update");
-      if (upload) actions.push("upload");
+    case "updateRole":
       return {
         action,
         role: task.action === "updateRole" ? task.role.role : role,
-        permission: {
-          ...(fields.read ? { HomeCarousel: actions } : {}),
-          ...(fields.operator ? { WaveformSource: [...delegatedWaveformActions] } : {}),
-        },
+        permission,
       };
-    }
   }
 }
 
@@ -158,10 +151,8 @@ function ActionForm({
         : "role" in task
           ? task.role.role
           : null;
-  const actions = task.action === "updateRole" ? task.role.actions : [];
   const {
     control,
-    setValue,
     register,
     handleSubmit,
     setError,
@@ -169,21 +160,17 @@ function ActionForm({
   } = useForm<Fields>({
     defaultValues: {
       role: "",
-      read: task.action !== "updateRole" || actions.includes("read"),
-      update: actions.includes("update"),
-      upload: actions.includes("upload"),
-      operator: task.action === "updateRole" && !!task.role.operator,
+      permission: task.action === "updateRole" ? task.role.permission : initialPermission(),
     },
   });
-  const read = useWatch({ control, name: "read" });
   const mutation = useAdminCommand();
   async function submit(fields: Fields) {
-    if ((action === "createRole" || action === "updateRole") && !fields.read && !fields.operator) {
-      setError("root", { message: "허용할 작업을 하나 이상 선택해 주세요." });
-      return;
-    }
     const parsed = adminCommandSchema.safeParse(command(task, fields));
     if (!parsed.success) {
+      if (parsed.error.issues.some(({ path }) => path[0] === "permission")) {
+        setError("root", { message: "허용할 작업을 하나 이상 선택해 주세요." });
+        return;
+      }
       setError("root", {
         message:
           action === "createRole"
@@ -307,29 +294,31 @@ function ActionForm({
       {(action === "createRole" || action === "updateRole") && (
         <fieldset>
           <legend className="mb-2 font-medium">허용할 작업</legend>
-          {permissions.map(([name, label]) => (
-            <Label key={name} className="min-h-11 md:min-h-9">
-              <Controller
-                name={name}
-                control={control}
-                render={({ field }) => (
+          <Controller
+            name="permission"
+            control={control}
+            render={({ field: { value, onChange } }) => (
+              <>
+                {carouselOptions.map(({ action, label, required }) => (
+                  <Label key={action} className="min-h-11 md:min-h-9">
+                    <Checkbox
+                      checked={value.HomeCarousel?.includes(action) ?? false}
+                      disabled={!required && !value.HomeCarousel}
+                      onCheckedChange={() => onChange(toggleCarousel(value, action))}
+                    />
+                    {label}
+                  </Label>
+                ))}
+                <Label className="min-h-11 md:min-h-9">
                   <Checkbox
-                    ref={field.ref}
-                    checked={field.value}
-                    disabled={!read && (name === "update" || name === "upload")}
-                    onCheckedChange={(checked) => {
-                      field.onChange(checked === true);
-                      if (name === "read" && !checked) {
-                        setValue("update", false);
-                        setValue("upload", false);
-                      }
-                    }}
+                    checked={!!value.WaveformSource}
+                    onCheckedChange={() => onChange(toggleOperator(value))}
                   />
-                )}
-              />
-              {label}
-            </Label>
-          ))}
+                  {operatorLabel} (Operator CLI)
+                </Label>
+              </>
+            )}
+          />
           <p className="text-muted-foreground text-xs">
             파형 권한을 회수하면 승인한 CLI 연결도 종료됩니다.
           </p>

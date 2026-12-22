@@ -23,26 +23,13 @@ beforeHttp(() => {
   vi.spyOn(http, "patch");
 });
 
-const auth = vi.hoisted(() => ({
-  query: vi.fn(() => Promise.resolve({ rules: [{ action: "manage", subject: "all" }] })),
-}));
+const adminAbility = {
+  accountId: "019a0170-0000-7000-8000-00000000002a",
+  rules: [{ action: "manage", subject: "all" }],
+};
+const readAbility = vi.fn<() => { accountId: string | null; rules: typeof adminAbility.rules }>();
 
 vi.mock("@/features/auth/api/actions", () => ({ signIn: vi.fn(), signOut: vi.fn() }));
-vi.mock("@/features/auth", async () => ({
-  ...(await vi.importActual<typeof import("@/features/auth")>("@/features/auth")),
-  authAbilityQueries: {
-    current: () => ({
-      queryFn: auth.query,
-      queryKey: ["auth", "ability"],
-      staleTime: 30_000,
-    }),
-  },
-  authAbilityQueryKeys: { ability: () => ["auth", "ability"] },
-  createClientAbility: (rules: { action: string }[]) => ({
-    cannot: () => !rules.some((rule) => rule.action === "manage"),
-    can: () => rules.some((rule) => rule.action === "manage"),
-  }),
-}));
 vi.mock("@/features/manage-lyrics", async () => {
   const { useState } = await import("react");
   return {
@@ -88,9 +75,7 @@ function renderEditor() {
     defaultOptions: { mutations: { retry: false }, queries: { retry: false } },
   });
   queryClient = fixture.client;
-  queryClient.setQueryData(["auth", "ability"], {
-    rules: [{ action: "manage", subject: "all" }],
-  });
+  queryClient.setQueryData(["auth", "ability"], adminAbility);
   queryClient.setQueryData(albumQueryKeys.adminList(), {
     items: [{ id: "019a0170-0000-7000-8000-000000000001" }],
     nextCursor: null,
@@ -113,7 +98,8 @@ function renderEditor() {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  auth.query.mockResolvedValue({ rules: [{ action: "manage", subject: "all" }] });
+  readAbility.mockReturnValue(adminAbility);
+  server.use(handlers.get("*/api/auth/ability", () => HttpResponse.json(readAbility())));
 });
 
 afterEach(() => {
@@ -150,7 +136,7 @@ describe("AdminLyricsEditor cache orchestration", () => {
     expect(queryClient.getQueryState(waveformQueryKeys.song("other", song.id))?.isInvalidated).toBe(
       false,
     );
-    expect(auth.query).not.toHaveBeenCalled();
+    expect(readAbility).not.toHaveBeenCalled();
   });
 
   it("does not stale data lists on failure and keeps the existing 403 ability refresh", async () => {
@@ -165,7 +151,7 @@ describe("AdminLyricsEditor cache orchestration", () => {
     fireEvent.change(draft, { target: { value: "unsaved-id" } });
     fireEvent.click(screen.getByRole("button", { name: "저장" }));
 
-    await waitFor(() => expect(auth.query).toHaveBeenCalledOnce());
+    await waitFor(() => expect(readAbility).toHaveBeenCalledOnce());
     expect(queryClient.getQueryState(songQueryKeys.adminList())?.isInvalidated).toBe(false);
     expect(queryClient.getQueryState(albumQueryKeys.adminList())?.isInvalidated).toBe(false);
     expect(queryClient.getQueryState(cheerGuideQueryKeys.adminList())?.isInvalidated).toBe(false);
@@ -182,13 +168,13 @@ it("refreshes ability on 401, keeps the draft and requests reauthentication", as
       ),
     ),
   );
-  auth.query.mockResolvedValueOnce({ rules: [] });
+  readAbility.mockReturnValueOnce({ accountId: null, rules: [] });
   renderEditor();
   const draft = screen.getByRole("textbox", { name: "YouTube ID draft" });
   fireEvent.change(draft, { target: { value: "unsaved-id" } });
   fireEvent.click(screen.getByRole("button", { name: "저장" }));
-  await waitFor(() => expect(auth.query).toHaveBeenCalledOnce());
-  expect(queryClient.getQueryData(["auth", "ability"])).toEqual({ rules: [] });
+  await waitFor(() => expect(readAbility).toHaveBeenCalledOnce());
+  expect(queryClient.getQueryData(["auth", "ability"])).toEqual({ accountId: null, rules: [] });
   expect(
     (screen.getByRole("textbox", { name: "YouTube ID draft" }) as HTMLInputElement).value,
   ).toBe("unsaved-id");
@@ -196,11 +182,6 @@ it("refreshes ability on 401, keeps the draft and requests reauthentication", as
   expect(screen.getByRole("button", { name: "저장" }).closest("fieldset")?.disabled).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "저장" }));
   expect(http.patch).toHaveBeenCalledOnce();
-  server.use(
-    handlers.get("*/api/auth/ability", () =>
-      HttpResponse.json({ rules: [{ action: "manage", subject: "all" }] }),
-    ),
-  );
   server.use(
     handlers.patch("*/api/admin/songs/:id/lyrics", () => HttpResponse.json({ id: song.id })),
   );
@@ -231,7 +212,7 @@ it("keeps access and the draft on a server failure without requesting authentica
   });
   fireEvent.click(screen.getByRole("button", { name: "저장" }));
   await waitFor(() => expect(http.patch).toHaveBeenCalledOnce());
-  expect(auth.query).not.toHaveBeenCalled();
+  expect(readAbility).not.toHaveBeenCalled();
   expect(screen.queryByRole("link", { name: "다시 로그인" })).toBeNull();
   expect(
     (screen.getByRole("textbox", { name: "YouTube ID draft" }) as HTMLInputElement).value,
@@ -247,14 +228,13 @@ it("keeps the draft blocked when a login check still lacks admin rights or fails
       ),
     ),
   );
-  auth.query.mockResolvedValue({ rules: [] });
+  readAbility.mockReturnValue({ accountId: null, rules: [] });
   renderEditor();
   fireEvent.change(screen.getByRole("textbox", { name: "YouTube ID draft" }), {
     target: { value: "unsaved-id" },
   });
   fireEvent.click(screen.getByRole("button", { name: "저장" }));
   await screen.findByRole("link", { name: "다시 로그인" });
-  server.use(handlers.get("*/api/auth/ability", () => HttpResponse.json({ rules: [] })));
   fireEvent.click(screen.getByRole("button", { name: "로그인 상태 확인" }));
   await screen.findByText("관리자 로그인이 확인되지 않았습니다. 계정 상태와 권한을 확인해주세요.");
   server.use(handlers.get("*/api/auth/ability", () => HttpResponse.error()));
