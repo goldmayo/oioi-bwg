@@ -1,9 +1,13 @@
 # DOMAIN_SPECIFICATION.md
 
+[아키텍처 인덱스](../architecture/00-document-index.md) · [Web 범위](../web/PRODUCT.md) · [Console 범위](../console/PRODUCT.md)
+
+업무 정책 담당자가 역할·상태·불변 조건을 변경할 때 갱신한다. 명세에는 구현 전 모델도 포함된다. [전환 이력](../archive/README.md)과 제품별 적용 범위를 함께 확인한다. 공동 응원법 편집과 승인 파이프라인은 기획 초기다. 관련 모델로 현행 업무 권한을 추론하지 않는다.
+
 > 프로젝트: **어이어이 바위게**
 >
 > 문서 성격: Product Domain Specification / Development Contract / Test Oracle / Operations Policy  
-> 상태: **Baseline v1.14 — 2026-12-26 §4.5의 캐러셀 변경 범위와 §5 적용 시점 정리**
+> 상태: **Baseline v1.15 — 2026-12-26 현행 업무 규칙과 전환 전 역할 구분**
 > 목적: 본 문서는 서비스의 도메인 용어, 정책, 권한, 상태 전이, 데이터 생명주기, 핵심 워크플로, ERD, 테스트 기준, 운영 규칙을 하나의 기준으로 고정한다.  
 > 우선순위: 구현 편의보다 **도메인 일관성, 이력 보존, 운영 가능성, 개인정보 최소화, 어뷰징 내성**을 우선한다.
 
@@ -255,6 +259,8 @@ USER 권한에 추가:
 ---
 
 ## 4.4 ADMIN
+
+> **전환 전 기준** · 아래 역할 설명과 §5의 과거 표는 [이전 계정 체계](../archive/CONSOLE.md)의 근거다. 현재 Console은 §4.5를 적용한다. 이 문서에 등장하는 Revision·승인 예시는 공동 편집의 담당자·자기 승인·검토 순서나 추가 위임 권한을 확정하지 않는다.
 
 최종 발행권자이자 운영자.
 
@@ -641,7 +647,7 @@ deletedAt 기록
 P07 snapshot/publication은 §10의 상태를 가진 Revision과 구분한다. APPROVED로 임의 간주하지 않는다.
 §8.3의 OFFICIAL_LOCKED와 §9~13·관련 권한/토론/검토 테스트는 후속 기여 workflow의 계약으로 유지한다.
 초안/공개 분리 UX가 없는 기존 편집기의 즉시 반영을 초안 저장으로 표현하지 않는다. 일반 USER 쓰기와 REVIEWER 기능은 이번에 열지 않는다.
-출처의 세부 표시 원칙은 [서비스 철학](../PHILOSOPHY.md#2-용어와-출처-표시), 테이블·전환·동시성은 [설계 §5](implementation/console-guide-editor/DESIGN.md#5-cheerguide)가 소유한다.
+출처의 세부 표시 원칙은 [서비스 철학](../PHILOSOPHY.md#2-용어와-출처-표시), 테이블·전환·동시성은 [설계 §5](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/console-guide-editor/DESIGN.md#5-cheerguide)가 소유한다.
 
 ## 8.1 Song
 
@@ -1401,7 +1407,7 @@ iframe 재생/참조는 유지하며, 아래 조건을 충족한 단일 videoId�
 
 사용자는 곡 등록·LRC·응원법 편집·검수·공개를 Console에 유지하고, 별도 로컬 Rust CLI에는
 기존 곡의 파형 생성·일괄 등록만 맡긴다. CLI 등록은 기존 ADMIN/MFA를 브라우저에서 확인한
-제한된 연결로 인증하며 상세 수명·회수·권한은 [Auth §4.3](oioi-bwg-architecture-clean-v1/04-auth-authz-architecture.md#43-로컬-operator의-브라우저-연결-2026-10-31)을 따른다.
+제한된 연결로 인증하며 상세 수명·회수·권한은 [Auth §4.3](../architecture/04-auth-authz-architecture.md#43-로컬-operator의-브라우저-연결-2026-10-31)을 따른다.
 직접 DB credential을 배포하지 않고 기존 결과·Job·요청자 알림 transaction과 source/Cue 불변성을 유지한다.
 로컬 파형 생성 자체에는 앱 인증이 필요하지 않으며 Console 조회·등록만 연결 인증을 요구한다.
 
@@ -2449,7 +2455,7 @@ Revision은 immutable
 
 # 36. 홈 이미지 캐러셀 (2026-11-24)
 
-사용자 요청의 [CMS 계획](implementation/HOME-CAROUSEL-CMS-PLAN.md)에 따른 운영 콘텐츠다.
+사용자 요청의 [CMS 계획](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/HOME-CAROUSEL-CMS-PLAN.md)에 따른 운영 콘텐츠다.
 공지·약관·응원법 Revision과 독립적이다. 2026-11-29 사용자가 8단계를 [통합 PR #460](https://github.com/goldmayo/oioi-bwg/pull/460) 하나로 진행하도록 변경했다.
 계약·구현과 운영 반영 완료는 구분하며 실행·검증 근거는 해당 PR이 소유한다.
 

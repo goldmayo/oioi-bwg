@@ -1,10 +1,10 @@
 ---
 title: "Deployment / Migration Runbook"
 document_id: "12"
-version: "1.39"
+version: "1.40"
 status: "active"
 authority: "runbook"
-updated_at: "2026-12-17"
+updated_at: "2026-12-26"
 depends_on:
   - "01"
   - "02"
@@ -26,15 +26,12 @@ tags:
   - "nextjs"
 ---
 
-# oioi-bwg Deployment / Migration Runbook v1.39
+# oioi-bwg Deployment / Migration Runbook v1.40
 
 ## 1. 목적
 
-이 문서는 설계 원칙을 실제 Vinext → Next.js 16 migration과 OCI deployment 순서로 변환한다.
-
-DB data migration은 이미 완료된 상태를 전제로 한다.
-
----
+현재 배포는 [§21](#21-cicd), 백업과 복귀는 §18~19, 호스트 작업은 [OCI 안내](../../ops/oci/README.md)를 따른다.
+새 DB 변경은 §15.1에 따라 별도로 판정한다. 과거 단계가 종료돼도 새 운영 변경을 허용하지 않는다.
 
 ## 2. 목표 Runtime
 
@@ -63,166 +60,15 @@ deployment
 
 ---
 
-## 4. Phase M0 — Inventory
+## 4~12. 이전 단계의 적용 범위
 
-확인:
-
-```text
-routes
-Vinext/Vite dependency
-Cloudflare runtime dependency
-current DB access
-current Server Actions
-auth
-assets
-env
-tests
-deployment files
-```
-
-삭제 대상과 유지 대상을 먼저 분류한다.
-
----
-
-## 5. Phase M1 — Runtime Normalization
-
-목표:
-
-```text
-Vinext → Next.js 16
-Turbopack
-standalone build
-```
-
-M1 DoD 후보:
-
-```text
-pnpm install
-lint
-test
-build
-
-zero Vinext runtime dependency
-zero Vite runtime dependency
-zero Cloudflare runtime dependency
-
-viewer/mock/admin 화면이 **Next.js 16 runtime에서 crash 없이 렌더되고 기존 mock/temporary data path로 기본 interaction이 동작**
-.next/standalone/server.js 실행
-```
-
-DB/Auth 연결 완료는 M1 필수 조건이 아니다. M1의 목표는 runtime/framework normalization이다.
-
----
-
-## 6. Phase M2 — Structure
-
-**M2 착수 전에 11의 URL locale 결정을 확정한다.**
-
-02의 FSD 구조로 이동한다.
-
-```text
-src/app
-src/widgets
-src/features
-src/entities
-src/shared
-src/server
-```
-
-route-local first / promotion by evidence 원칙을 지킨다.
-
----
-
-## 7. Phase M3 — Server Foundation
-
-06에 따라:
-
-```text
-DB singleton
-Service
-Repository
-transaction boundary
-DTO mapping
-```
-
-현재 staging의 query/command 혼합 책임을 정리한다.
-
----
-
-## 8. Phase M4 — Data / API
-
-03/05/07에 따라:
-
-```text
-Route Handler
-ky
-ApiError normalization
-Zod contract
-TanStack Query
-RSC Service fetch
-hydration
-```
-
-Next Data Cache는 사용하지 않는다.
-
----
-
-## 9. Phase M5 — Auth/Authz
-
-04에 따라:
-
-```text
-Auth.js
-RequestContext
-CASL
-service security boundary
-FE ability hydration
-```
-
-Proxy를 security boundary로 사용하지 않는다.
-
----
-
-## 10. Phase M6 — Product Refactoring
-
-실제 feature를 route-local first 원칙으로 정리한다.
-
-기존 component를 line count만 보고 분해하지 않는다.
-
----
-
-## 11. Phase M7 — State / Error / Test
-
-08/09/10을 적용한다.
-
-```text
-RHF
-nuqs
-error UX
-Sentry
-logger
-Vitest
-RTL
-Playwright
-```
-
----
-
-## 12. Phase M8 — Runtime / Asset Cleanup
-
-11을 적용한다.
-
-```text
-env validation
-asset path
-11에서 선택된 storage provider의 deployment/credential 검증
-Cloudflare/Supabase 잔재 제거
-standalone runtime 확인
-```
-
----
+M0~M8은 최초 전환 순서를 기록한 단계 번호다. 새 구현의 선행 체크리스트로 사용하지 않는다.
+[초기 계획 원문](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/oioi-bwg-architecture-clean-v1/12-deployment-migration-runbook.md#L66)과 [단계별 실제 판정](../archive/README.md)을 구분한다.
+M7 데이터 계층 검증은 [9건의 범위](../archive/m7/RESULT.md)에 한정한다. M8의 런타임·에셋 계약은 11을 따른다.
 
 ## 13. Phase M9 — Deployment
+
+현재 배포 경계는 아래를 유지한다. [초기 활성화와 실패·복구 이력](../archive/OPERATIONS.md)은 당시 범위에서만 읽는다.
 
 ```text
 GitHub quality gate
@@ -501,7 +347,7 @@ main → Promotion PR → production (OCI Development 배포 대상)
 ```
 
 2026-12-14 [#495](https://github.com/goldmayo/oioi-bwg/issues/495)에서 일반 기능 PR에 Epic 통합 경로를 추가했다.
-하위 작업은 [AGENTS §2](../../../AGENTS.md#2-브랜치와-변경-절차)에 따라 검토하고 같은 Epic에 합친다.
+하위 작업은 [AGENTS §2](../../AGENTS.md#2-브랜치와-변경-절차)에 따라 검토하고 같은 Epic에 합친다.
 현재 `epic/*`를 대상으로 PR을 열면 전체 검증으로 분류된다. 기본값은 하위 PR 없이 Epic에서
 `main`으로 한 번에 PR을 올리는 것이다. 최종 PR에는 기존 strict·squash·필수 verify와 배포 분리를 적용한다.
 2026-11-03 사용자 결정으로 작업 중 Draft PR과 병합 전 Ready PR을 분리한다.
@@ -664,7 +510,7 @@ CI 로그로 전달하지 않는다. lifecycle·정수 exit code·고정 진단�
 B2-2 materializer를 사용한 B2-3 host의 pair state/apply/rollback·최초 전환 구현은 §19를 따른다.
 로컬/mock 검증을 실제 host upgrade로 간주하지 않는다. 임시 차단 제거 전 승인된 upgrade의 실제 결과를 확인한다.
 
-v1.37 (#506)에서 [Console 인증 전환](../../../ops/oci/README.md#924-console-인증-전환과-전용-키)은
+v1.37 (#506)에서 [Console 인증 전환](../../ops/oci/README.md#924-console-인증-전환과-전용-키)은
 첫 중단 배포에서 기존 JWT 키를 교체해 실패 복귀 시 옛 키가 재주입되지 않도록 한다. 중단 성공 후
 모드 생략과 전환 중 서명·MFA 키 변경을 거부한다. Better Auth 유지 중에는 조직과 전용 키도 고정한다.
 모드 변경마다 새 Promotion을 사용하고 적용과 복귀 시 인증 경로를 확인한다. 전환 성공 후 수동 중단은
@@ -681,7 +527,7 @@ monotonic 밀리초로 기록한다. adapter는 고정 단계 allowlist와 정�
 2026-11-04 계측 보완: CI adapter의 경과 시간과 전체 제한도 monotonic 시계를 사용한다.
 고정 숫자인 조회/NotFound 횟수·요청 시간·첫 실행/진행 관측과 유효한 서비스 경과 시간만 추가한다.
 기존 217초 차이 중 약 199.6초는 서비스 생성→agent ACK 구간으로 확인됐다. 현재 VM의 poll 주기
-`4m` 변경·agent 재시작과 수용 절차는 [운영 안내](../../../ops/oci/README.md#p06-b2-paired-host-준비-계약)를 따른다.
+`4m` 변경·agent 재시작과 수용 절차는 [운영 안내](../../ops/oci/README.md#p06-b2-paired-host-준비-계약)를 따른다.
 repo 계측 병합과 운영 agent 설정 적용·실제 단축 실측을 구분한다.
 
 배포 workflow는 image를 다시 build/publish하지 않고 검증된 digest를 기존 OCI Run Command와
@@ -734,7 +580,7 @@ OCIR에 의존하는 별도 필수 release gate(`promotion`)이며 일반 featur
 ### 21.1. 기존 관리자 최초 지정과 전환 실패 복구 (v1.39, 2026-12-17, #505)
 
 [본인 지정 정책](04-auth-authz-architecture.md#solo-bootstrap)에 따라 v1.38의 전용 배포 명령과 키 전달
-설계를 [기존 계정 이전 절차](../../../ops/oci/README.md#101-p12-인증-관리-명령)로 대체한다.
+설계를 [기존 계정 이전 절차](../../ops/oci/README.md#101-p12-인증-관리-명령)로 대체한다.
 배포는 §21의 Promotion을 유지한다. 별도의 등록 명령을 배포 도구에 추가하지 않는다.
 
 1. 외부 접근과 작업자를 차단한 후 첫 `disabled` 배포와 JWT 키 교체를 확인한다. MFA 키는 보존하고
@@ -802,7 +648,7 @@ P06-B0의 Metadata 차단은 별도 승인된 host 작업이다. 전용 nftables
 host firewall reload/flow offload/자동 시작/live-restore 경로와 SSH 복구 방법을 먼저 검토한다.
 guard의 성공 출력만으로 실제 VM 검증을 대체하지 않는다. 운영 적용과 재시작은 별도 승인이 필요하며
 새 Console Secret grant 이후에는 차단을 제거하는 복구를 하지 않는다.
-[Metadata 운영 절차](../../../ops/oci/README.md#7-p06-metadata-차단)를 따른다.
+[Metadata 운영 절차](../../ops/oci/README.md#7-p06-metadata-차단)를 따른다.
 
 ---
 

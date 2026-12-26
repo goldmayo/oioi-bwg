@@ -1,7 +1,7 @@
 ---
 title: "Authentication / Authorization Architecture"
 document_id: "04"
-version: "1.20"
+version: "1.21"
 status: "active"
 authority: "architecture"
 updated_at: "2026-12-26"
@@ -21,9 +21,11 @@ tags:
   - "security"
 ---
 
-# oioi-bwg Authentication / Authorization Architecture v1.20
+# oioi-bwg Authentication / Authorization Architecture v1.21
 
 ## 1. 목적
+
+[초기 가입·인증 설계](../archive/FOUNDATIONS.md)와 [Console 전환 기록](../archive/CONSOLE.md)을 분리했다. 현재 관리자 로그인은 [운영 안내](../guide/CONSOLE-AUTH.md)에서 확인한다. §§26~29의 Auth.js·JWT 설명으로 전환 후 세션과 Operator 연결 회수 요건을 완화하지 않는다.
 
 > Console은 [전환 #510](https://github.com/goldmayo/oioi-bwg/pull/510) 이후 §4.1.2~§4.1.3의 Better Auth와 [§30.1의 업무별 판정](#권한-정의와-집행-2026-12-20-515)을 우선한다. 아래 Auth.js 설명은 전환 전 경로와 구 인증 호환 범위에서 읽는다.
 
@@ -271,7 +273,7 @@ P06-E의 공개 가입 접수 중단은 Domain AUTH-001을 따른다. Web의 가
 ### 4.1.2. Console 인증 전환 (v1.16, 2026-12-15, #502)
 
 전환 중 이전 인증으로 권한 검사를 우회하지 않도록 요청마다 한 경로만 선택한다.
-Web 인증에는 적용하지 않는다. [배포 설정과 순서](../../../ops/oci/README.md#924-console-인증-전환과-전용-키)를 따른다.
+Web 인증에는 적용하지 않는다. [배포 설정과 순서](../../ops/oci/README.md#924-console-인증-전환과-전용-키)를 따른다.
 
 - 전환 관련 설정을 전혀 주지 않은 기존 배포만 Auth.js를 사용한다. §4.1.1의 로컬 설정도
   Better Auth만 허용한다. 신규 설정과 혼용하거나 일부만 설정하면 인증과 readiness를 거부한다.
@@ -300,7 +302,7 @@ Web 인증에는 적용하지 않는다. [배포 설정과 순서](../../../ops/
    응답은 세션 쿠키 없이 204이며 다음 코드로 로그인한다.
 
 v1.17 (#504·#505)부터 호스트의 `disabled` 상태에서도 최초 등록과 비상 복구를 마칠 수 있도록
-[개인 터미널 절차](../../../ops/oci/README.md#101-p12-인증-관리-명령)를 추가한다. HTTP 경로는 계속 차단한다.
+[개인 터미널 절차](../../ops/oci/README.md#101-p12-인증-관리-명령)를 추가한다. HTTP 경로는 계속 차단한다.
 승인한 별도 UID와 일회용 승인 ID를 대조하고 같은 서비스에서 등록·복구 증명과 MFA를 검증한다.
 위임 역할 생성은 슈퍼관리자 본인의 Better Auth 로그인과 새 TOTP가 필요하다. 해당 명령에서만
 세션을 사용하고 종료 시 회수한다. 호스트 실행자에게 관리자 권한이나 세션을 반환하지 않는다.
@@ -1030,6 +1032,8 @@ Proxy를 통과했다는 이유로 service의 인증/인가 확인을 생략하�
 
 # 26. 로그인 실패는 Auth.js contract에 맡긴다
 
+> 구 인증 호환 경로에 한정한다. 전환 후의 로그인과 권한 재검사는 §4.1 및 §30.1을 따른다.
+
 Credentials 로그인 실패는 일반 application API error protocol에 억지로 통합하지 않는다.
 
 ```text
@@ -1109,13 +1113,13 @@ Guest는 Account role이 아니라 인증되지 않은 RequestContext다. album/
 현재 DOMAIN_SPECIFICATION의 권한 모델이 아니므로 만들지 않는다. 이 문서의 조건부 CASL 예시는
 CASL 표현력을 설명할 뿐 제품 role/permission을 추가하는 근거가 아니다. scoped permission이 실제
 요구가 되면 DOMAIN_SPECIFICATION을 먼저 개정하고 schema/rules/test를 함께 변경한다. 구체 identity
-schema는 `docs/migration/implementation/M5-AUTH-PREFLIGHT.md`가 확정한다.
+schema의 이전 경위는 [M5 기록](../archive/FOUNDATIONS.md), 전환 후 저장과 검증은 §4.1과 §30.1을 참조한다.
 
 ---
 
 ## 30.1 P12 Console 역할 위임 (v1.13, 2026-12-13)
 
-[Domain §4.5](../DOMAIN_SPECIFICATION.md#45-p12-console-역할과-권한-2026-12-13)에 따라
+[Domain §4.5](../domain/DOMAIN_SPECIFICATION.md#45-p12-console-역할과-권한-2026-12-13)에 따라
 운영자가 기존 권한 조합을 바꿀 수 있게 한다. §5와 §30의 단일 Account 역할은 전환 전 기준이다.
 
 - Better Auth Organization의 멤버십과 Dynamic Access Control이 사용자 정의 역할의 배정과
