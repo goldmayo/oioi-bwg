@@ -23,6 +23,8 @@ import {
   type PgTableExtraConfigValue,
 } from "drizzle-orm/pg-core";
 
+import { auditAction, type AuditAction } from "../audit/console-actions";
+
 export const ACCOUNT_ROLES = ["USER", "REVIEWER", "ADMIN"] as const;
 export const ACCOUNT_STATUSES = ["PENDING_VERIFICATION", "ACTIVE", "SUSPENDED", "DELETED"] as const;
 
@@ -357,6 +359,59 @@ export const consoleAdminEvent = pgTable(
         ((${t.action} = 'recover') = (${t.recoveryRequestId} is not null))
       end`,
     ),
+  ],
+);
+
+// 대상 계정·콘텐츠·연결을 삭제해도 당시의 식별자는 유지한다. 시간은 DB만 결정한다.
+export const consoleAuditEvent = pgTable(
+  "console_audit_event",
+  {
+    id: uuid().primaryKey(),
+    organizationId: uuid("organization_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .default(sql`clock_timestamp()`),
+    channel: text().notNull(),
+    actorId: uuid("actor_id"),
+    operatorUid: integer("operator_uid"),
+    action: text().$type<AuditAction>().notNull(),
+    outcome: text().notNull(),
+    details: jsonb().notNull(),
+  },
+  (t) => [
+    index("console_audit_event_org_time").on(t.organizationId, t.createdAt, t.id),
+    check(
+      "console_audit_event_action",
+      sql`${t.action} in (${sql.join(
+        Object.values(auditAction).map((value) => sql.raw(`'${value}'`)),
+        sql`, `,
+      )})`,
+    ),
+    check(
+      "console_audit_event_actor",
+      sql`case
+      when ${t.channel} in ('console','operator') then ${t.actorId} is not null and ${t.operatorUid} is null
+      when ${t.channel} = 'host' then ${t.actorId} is null and ${t.operatorUid} is not null and ${t.operatorUid} >= 0
+      when ${t.channel} in ('worker','anonymous') then ${t.actorId} is null and ${t.operatorUid} is null
+      else false end`,
+    ),
+    check(
+      "console_audit_event_outcome",
+      sql`${t.outcome} in ('success','requested','submitted','failed','responded','limited','denied')`,
+    ),
+    check(
+      "console_audit_event_details",
+      sql`jsonb_typeof(${t.details}) = 'object' and octet_length(${t.details}::text) <= 8192`,
+    ),
+    uniqueIndex("console_audit_event_admin_link")
+      .on(t.action, sql`(${t.details}->>'adminEventId')`)
+      .where(sql`${t.details} ? 'adminEventId'`),
+    uniqueIndex("console_audit_event_request_link")
+      .on(sql`(${t.details}->>'requestId')`)
+      .where(sql`${t.details} ? 'requestId'`),
+    uniqueIndex("console_audit_event_job_link")
+      .on(t.action, sql`(${t.details}->>'jobId')`)
+      .where(sql`${t.details} ? 'jobId'`),
   ],
 );
 

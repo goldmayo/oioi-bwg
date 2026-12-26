@@ -148,6 +148,13 @@
       "when": 1797314872163,
       "tag": "0020_operator_console_session",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798282461692,
+      "tag": "0021_console_audit_event",
+      "breakpoints": true
     }
   ]
 }

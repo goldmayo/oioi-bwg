@@ -209,6 +209,27 @@ describe.sequential("UUID data-preserving cutover", () => {
     ).toBe(migrationCount);
   });
 
+  test("기존 DB의 기본 쓰기 권한이 새 Console 감사 이력으로 전파되지 않는다", async () => {
+    const map = createUuidCutoverMap(await source(), createEntityId, ["1"]);
+    const appRole = owner(decodeURIComponent(appUrl.username));
+    await owner`alter default privileges in schema public grant select, insert, update, delete on tables to ${appRole}`;
+    await apply(map);
+
+    // 역할 bootstrap을 다시 실행하지 않은 업그레이드 직후에도 원장을 수정할 수 없어야 한다.
+    const [access] = await app`
+      select has_table_privilege(current_user, 'public.home_carousel', 'UPDATE') as ordinary_update,
+             has_table_privilege(current_user, 'public.console_audit_event', 'SELECT') as readable,
+             has_table_privilege(current_user, 'public.console_audit_event', 'INSERT') as writable,
+             has_table_privilege(current_user, 'public.console_audit_event', 'UPDATE, DELETE, TRUNCATE') as mutable
+    `;
+    expect(access).toEqual({
+      ordinary_update: true,
+      readable: true,
+      writable: true,
+      mutable: false,
+    });
+  });
+
   test("preserves complete content/relations and ordinary credentials, resets only selected admin, then re-enrolls", async () => {
     const original = await source();
     const map = createUuidCutoverMap(original, createEntityId, ["1"]);
