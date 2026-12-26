@@ -97,7 +97,9 @@ export function projectAudit(row: AuditRow): AuditEntry {
 }
 
 function businessActor(row: BusinessRow): AuditEntry["actor"] {
-  if (row.origin === "job" || row.origin === "delivery") return { kind: "worker" };
+  // 직접 등록도 Job을 종료한다. 수행자는 별도의 등록 기록에서만 확인한다.
+  if (row.origin === "job") return { kind: "unknown" };
+  if (row.origin === "delivery") return { kind: "worker" };
   if (row.operatorUid !== null) return { kind: "host", uid: row.operatorUid };
   // 이관 지정 계정이나 초대자를 이전 자료의 실제 작성자·수락자로 단정하지 않는다.
   if (row.actorId && row.action !== "accept") return { kind: "account", accountId: row.actorId };

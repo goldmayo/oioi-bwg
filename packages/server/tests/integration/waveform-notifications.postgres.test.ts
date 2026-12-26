@@ -7,11 +7,13 @@ import postgres from "postgres";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { auditAction } from "../../src/audit/console-actions";
 import { buildAbility } from "../../src/auth/ability";
-import { createOperatorContext } from "../../src/auth/console-ability";
+import { buildSuperAdminAbility, createOperatorContext } from "../../src/auth/console-ability";
 import { createEntityId } from "../../src/db/entity-id";
 import * as schema from "../../src/db/schema";
 import * as audit from "../../src/repositories/console-audit-repository";
+import { listConsoleAudit } from "../../src/services/console-audit-query";
 import * as notifications from "../../src/services/notification-service";
+import { deleteSong } from "../../src/services/song-service";
 import {
   completeWaveformJob,
   getSongWaveform,
@@ -601,7 +603,70 @@ test("Operator 교체 감사에 실패하면 작업·요청자·파형을 복원
   expect(await requesters()).toHaveLength(2);
   const notices = await events(job.id);
   expect(notices).toHaveLength(2);
-  await db.delete(schema.song).where(eq(schema.song.id, track.id));
+  // 두 수신자 중 하나만 제공자가 접수했다. 나머지는 전송 대기 상태다.
+  const recipient = notices.find((n) => n.recipientAccountId === accounts[0])!;
+  const [accepted] = await db
+    .update(schema.notificationDelivery)
+    .set({
+      status: "ACCEPTED",
+      acceptedAt: new Date().toISOString(),
+      lastErrorCode: "private-error",
+    })
+    .where(eq(schema.notificationDelivery.notificationId, recipient.id))
+    .returning();
+  const viewer = { user: { id: accounts[0]! }, organizationId, ability: buildSuperAdminAbility() };
+  async function jobEvidence() {
+    const { items } = await listConsoleAudit(viewer, { scope: "operator" }, "direct");
+    return items.filter((row) => row.id === job.id || row.target.id === job.id);
+  }
+  const before = await jobEvidence();
+  expect(before).toHaveLength(3);
+  expect(before).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        id: job.id,
+        action: "waveform.job",
+        actor: { kind: "unknown" },
+        target: { kind: "song", id: track.id },
+        outcome: "success",
+      }),
+      expect.objectContaining({
+        action: auditAction.waveformRegistered,
+        actor: { kind: "operator", accountId: accounts[1] },
+        target: { kind: "job", id: job.id },
+        evidence: { replaced: true },
+      }),
+      expect.objectContaining({
+        id: accepted!.id,
+        action: "notification.delivery",
+        actor: { kind: "worker" },
+        target: { kind: "job", id: job.id },
+        outcome: "submitted",
+      }),
+    ]),
+  );
+  const response = JSON.stringify(before);
+  for (const value of [
+    accounts[0]!,
+    recipient.id,
+    accepted!.installationId,
+    "private-error",
+    track.title,
+    videoId,
+  ]) {
+    expect(response).not.toContain(value);
+  }
+
+  await deleteSong(viewer, track.id);
+  expect(await jobEvidence()).toEqual(before.filter((row) => row.id !== job.id));
+  const content = await listConsoleAudit(viewer, { scope: "content" }, "direct");
+  expect(content.items).toContainEqual(
+    expect.objectContaining({
+      action: auditAction.songDeleted,
+      target: { kind: "song", id: track.id },
+      evidence: { referenceId: albumId },
+    }),
+  );
   await expect(getWaveformJob(ctx(), job.id)).rejects.toMatchObject({
     code: "WAVEFORM_JOB_NOT_FOUND",
   });
