@@ -1,8 +1,17 @@
 import "server-only";
-import { and, eq, gt, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { isPostgresUniqueViolation } from "../db/postgres-error";
 import type { DbExecutor, Transaction } from "../db";
-import { consoleAuthSchema, operatorSession } from "../db/schema";
+import { account, adminMfa, consoleAuthSchema, operatorSession } from "../db/schema";
+
+export async function lockOperatorAccount(tx: Transaction, accountId: string) {
+  const [row] = await tx
+    .select({ id: account.id })
+    .from(account)
+    .where(eq(account.id, accountId))
+    .for("update");
+  return !!row;
+}
 
 export class OperatorSessionConflictError extends Error {}
 
@@ -111,29 +120,58 @@ export async function revokeOperatorSession(executor: DbExecutor, tokenHash: str
     .returning({ id: operatorSession.id });
   return row;
 }
-/** 권한 회수 시 이미 승인한 미교환 연결까지 제거해 권한 복구 시에도 재사용을 차단한다. */
-export function revokeOperatorConnections(tx: Transaction, accountId: string) {
-  return tx.delete(operatorSession).where(eq(operatorSession.accountId, accountId));
-}
+type MemberTarget = { accountId: string } | { organizationId: string; role: string };
 
-export function revokeRoleOperatorConnections(
-  tx: Transaction,
-  organizationId: string,
-  role: string,
-) {
+function memberConnections(tx: Transaction, target: MemberTarget) {
+  if ("accountId" in target) return eq(operatorSession.accountId, target.accountId);
+  const { organizationId, role } = target;
   const { member } = consoleAuthSchema;
   const users = tx
     .select({ id: member.userId })
     .from(member)
     .where(and(eq(member.organizationId, organizationId), eq(member.role, role)));
+  return and(
+    eq(operatorSession.organizationId, organizationId),
+    inArray(operatorSession.accountId, users),
+  );
+}
+
+/** 세션 연쇄 삭제나 MFA 버전 변경 전에 아직 유효한 승인만 잠근다. 미교환 승인은 연결 만료를 따른다. */
+export function lockActiveOperatorConnections(tx: Transaction, target: MemberTarget | "all") {
+  const o = operatorSession;
+  const s = consoleAuthSchema.session;
   return tx
-    .delete(operatorSession)
+    .select({
+      connectionId: o.id,
+      organizationId: o.organizationId,
+      approvedBy: adminMfa.accountId,
+    })
+    .from(o)
+    .innerJoin(account, eq(account.id, o.accountId))
+    .innerJoin(
+      adminMfa,
+      and(eq(adminMfa.accountId, o.accountId), eq(adminMfa.version, o.mfaVersion)),
+    )
+    .leftJoin(s, eq(s.id, o.consoleSessionId))
     .where(
       and(
-        eq(operatorSession.organizationId, organizationId),
-        inArray(operatorSession.accountId, users),
+        target === "all" ? undefined : memberConnections(tx, target),
+        eq(account.role, "ADMIN"),
+        eq(account.status, "ACTIVE"),
+        isNotNull(adminMfa.enabledAt),
+        isNotNull(o.approvedAt),
+        isNull(o.revokedAt),
+        sql`coalesce(${o.tokenExpiresAt}, ${o.expiresAt}) > statement_timestamp()`,
+        or(isNull(o.consoleSessionId), gt(s.expiresAt, sql`statement_timestamp()`)),
       ),
-    );
+    )
+    .orderBy(o.id)
+    .for("update", { of: o });
+}
+
+/** 권한 회수 시 이미 승인한 미교환 연결까지 제거해 권한 복구 시에도 재사용을 차단한다. */
+export function revokeOperatorConnections(tx: Transaction, target: MemberTarget) {
+  return tx.delete(operatorSession).where(memberConnections(tx, target));
 }
 
 /** 만료 후 보존 기한을 지난 연결만 정리한다. 활성 token은 grant 만료 뒤에도 보존한다. */

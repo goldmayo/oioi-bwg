@@ -8,6 +8,8 @@ export type AuthenticatedRequestContext = {
   ability: AppAbility;
   /** Console에서 확인한 조직. 전환 전 Auth.js는 null, 그 외 경로는 미지정이다. */
   organizationId?: string | null;
+  /** Operator bearer 인증으로 만든 제한된 문맥만 설정한다. */
+  channel?: "operator";
 };
 
 export type GuestRequestContext = {

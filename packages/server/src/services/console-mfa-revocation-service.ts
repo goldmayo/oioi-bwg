@@ -16,7 +16,7 @@ import {
   findConsoleSessionFacts,
   revokeTransferredSessions,
 } from "../repositories/console-auth-session-repository";
-import { recordConsoleAudit } from "./console-audit";
+import { recordConsoleAudit, recordOperatorRevocations } from "./console-audit";
 
 // 인증 전환 전 계정도 대상이므로 조직에 귀속시키지 않는다.
 function accountAuditContext() {
@@ -36,6 +36,7 @@ export function resetConsoleMfa(accountId: string, expectedVersion: number | nul
       (await isBootstrapSuper(tx, accountId))
     )
       throw new AppError("FORBIDDEN");
+    await recordOperatorRevocations(tx, { accountId }, audit.actor, "mfaReset");
     const rows = current.mfa
       ? await resetAdminMfa(tx, accountId, current.mfa.version)
       : await incrementAdminMfaVersion(tx, accountId);
@@ -77,11 +78,19 @@ export function changeConsoleAccountAccess(
     ) {
       throw new AppError("FORBIDDEN");
     }
+    const statusChanged = current.account.status !== next.status;
+    const roleChanged = current.account.role !== next.role;
+    const reason =
+      statusChanged && next.status === "SUSPENDED"
+        ? "suspension"
+        : statusChanged || roleChanged
+          ? "accessChanged"
+          : "manual";
+    await recordOperatorRevocations(tx, { accountId }, audit.actor, reason);
     await updateAccountAccess(tx, accountId, next.role, next.status);
     const [updated] = await incrementAdminMfaVersion(tx, accountId);
     if (!updated) throw new AppError("FORBIDDEN");
     await revokeTransferredSessions(tx, accountId, "access");
-    const roleChanged = current.account.role !== next.role;
     if (roleChanged) {
       await recordConsoleAudit(tx, {
         ...audit,
@@ -90,7 +99,7 @@ export function changeConsoleAccountAccess(
         details: { accountId, previousRole: current.account.role, nextRole: next.role },
       });
     }
-    if (current.account.status !== next.status) {
+    if (statusChanged) {
       await recordConsoleAudit(tx, {
         ...audit,
         id: createEntityId(),

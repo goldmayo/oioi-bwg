@@ -2,13 +2,15 @@ import { resolveOperatorSongs } from "../../src/services/operator-song-service";
 import { readFileSync } from "node:fs";
 import { waveformDataSchema } from "@oioi-bwg/contracts/waveform";
 import { drizzle } from "drizzle-orm/postgres-js";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import postgres from "postgres";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { auditAction } from "../../src/audit/console-actions";
 import { buildAbility } from "../../src/auth/ability";
 import { createOperatorContext } from "../../src/auth/console-ability";
 import { createEntityId } from "../../src/db/entity-id";
 import * as schema from "../../src/db/schema";
+import * as audit from "../../src/repositories/console-audit-repository";
 import * as notifications from "../../src/services/notification-service";
 import {
   completeWaveformJob,
@@ -33,6 +35,7 @@ const accounts = [createEntityId(), createEntityId()];
 const albumId = createEntityId();
 const ctx = (id = accounts[0]!, role: "ADMIN" | "USER" = "ADMIN") => ({
   user: { id },
+  organizationId: null,
   ability: buildAbility({ accountId: id, role }),
 });
 const videoId = "abcdefghijk";
@@ -109,6 +112,20 @@ async function song(youtubeId = videoId, title = "waveform fixture") {
 async function events(jobId: string) {
   return db.select().from(schema.notification).where(eq(schema.notification.resourceId, jobId));
 }
+async function registrations(jobId: string) {
+  const e = schema.consoleAuditEvent;
+  return db
+    .select({
+      organizationId: e.organizationId,
+      channel: e.channel,
+      actorId: e.actorId,
+      details: e.details,
+    })
+    .from(e)
+    .where(
+      and(eq(e.action, auditAction.waveformRegistered), sql`${e.details}->>'jobId' = ${jobId}`),
+    );
+}
 async function saved(songId: string) {
   return db.select().from(schema.waveform).where(eq(schema.waveform.songId, songId));
 }
@@ -133,6 +150,7 @@ test("동시·중복 요청은 활성 Job 하나를 공유하며 요청자별 �
   expect(requests.filter((r) => r.created)).toHaveLength(1);
   const attemptId = await start(id);
   expect(attemptId).toBeTruthy();
+  expect(await registrations(id)).toEqual([]);
   expect(await getRunnerWaveformJob(id)).toEqual({
     id,
     songId: track.id,
@@ -178,6 +196,14 @@ test("동시·중복 요청은 활성 Job 하나를 공유하며 요청자별 �
     status: "SUCCEEDED",
     editorHref: `/admin/edit/${track.slug}`,
   });
+  expect(await registrations(id)).toEqual([
+    {
+      organizationId: null,
+      channel: "worker",
+      actorId: null,
+      details: { jobId: id, replaced: false },
+    },
+  ]);
   const next = await requestWaveformJob(ctx(), track.id);
   expect(next.created).toBe(true);
   expect(next.job.id).not.toBe(id);
@@ -197,6 +223,7 @@ test("이전 attempt·terminal 재전달은 무시하고 재생성 실패는 직
   await completeWaveformJob({ jobId: next.job.id, attemptId, status: "FAILED", errorCode: "DLQ" });
   expect((await saved(track.id))[0]!.data).toEqual(result);
   expect(await events(next.job.id)).toMatchObject([{ type: "WAVEFORM_FAILED" }]);
+  expect(await registrations(next.job.id)).toEqual([]);
   expect(
     await completeWaveformJob({
       jobId: next.job.id,
@@ -221,6 +248,7 @@ test("참조 영상이 바뀐 성공 결과는 저장하지 않고 최종 실패
     errorCode: "SOURCE_CHANGED",
   });
   expect(await events(job.id)).toMatchObject([{ type: "WAVEFORM_FAILED" }]);
+  expect(await registrations(job.id)).toEqual([]);
 });
 test("알림 저장 실패는 JSON·terminal·모든 알림을 함께 rollback한다", async () => {
   const track = await song();
@@ -242,6 +270,7 @@ test("알림 저장 실패는 JSON·terminal·모든 알림을 함께 rollback�
   expect(await saved(track.id)).toHaveLength(0);
   expect(await events(job.id)).toHaveLength(0);
   expect(await getWaveformJob(ctx(), job.id)).toMatchObject({ status: "RUNNING" });
+  expect(await registrations(job.id)).toEqual([]);
   await completeWaveformJob({ jobId: job.id, attemptId: attemptId!, status: "SUCCEEDED", result });
   expect(await events(job.id)).toHaveLength(2);
 });
@@ -463,6 +492,14 @@ test("동시 JSON 업로드는 Job·파형·알림을 한 번 저장하고 기�
     }),
   ).toMatchObject({ applied: false, status: "SUCCEEDED" });
   expect((await getRunnerWaveformJob(job.id)).attemptId).not.toBe(oldAttempt);
+  expect(await registrations(job.id)).toEqual([
+    {
+      organizationId: null,
+      channel: "console",
+      actorId: accounts[0],
+      details: { jobId: job.id, replaced: false },
+    },
+  ]);
   const [unchanged] = await db.select().from(schema.song).where(eq(schema.song.id, track.id));
   expect(unchanged).toEqual(track);
 });
@@ -494,7 +531,100 @@ test("JSON 업로드는 ADMIN과 현재 source를 검사하고 잘못된 입력�
   ).rejects.toMatchObject({ code: "WAVEFORM_SOURCE_INVALID" });
   const second = await importSongWaveform(ctx(), track.id, changed);
   expect(second.id).not.toBe(first.id);
+  expect(await registrations(second.id)).toEqual([
+    {
+      organizationId: null,
+      channel: "console",
+      actorId: accounts[0],
+      details: { jobId: second.id, replaced: true },
+    },
+  ]);
   expect(await getSongWaveform(ctx(), track.id)).toEqual(changed);
+});
+
+test("동일 JSON이면 활성 Job과 알림만 완료하고 파형과 등록 이력은 유지한다", async () => {
+  const track = await song();
+  const first = await importSongWaveform(ctx(), track.id, result);
+  const before = await saved(track.id);
+  const operator = createOperatorContext(accounts[1]!, createEntityId());
+  expect((await importSongWaveform(operator, track.id, result)).id).toBe(first.id);
+  const { job } = await requestWaveformJob(ctx(), track.id);
+  expect((await importSongWaveform(operator, track.id, result)).id).toBe(job.id);
+  expect(await events(job.id)).toHaveLength(2);
+  expect(await registrations(job.id)).toEqual([]);
+  const worker = await requestWaveformJob(ctx(), track.id);
+  await completeWaveformJob({
+    jobId: worker.job.id,
+    attemptId: await start(worker.job.id),
+    status: "SUCCEEDED",
+    result,
+  });
+  expect(await events(worker.job.id)).toHaveLength(1);
+  expect(await registrations(worker.job.id)).toEqual([]);
+  expect(await saved(track.id)).toEqual(before);
+  expect(await registrations(first.id)).toEqual([
+    {
+      organizationId: null,
+      channel: "console",
+      actorId: accounts[0],
+      details: { jobId: first.id, replaced: false },
+    },
+  ]);
+});
+
+test("Operator 교체 감사에 실패하면 작업·요청자·파형을 복원하고 곡 삭제 뒤에는 감사와 알림만 남긴다", async () => {
+  const track = await song();
+  await importSongWaveform(ctx(), track.id, result);
+  const { job } = await requestWaveformJob(ctx(), track.id);
+  const organizationId = createEntityId();
+  const operator = createOperatorContext(accounts[1]!, organizationId);
+  const changed = { ...result, peaks: { ...result.peaks, data: [-7, 7, -2, 2] } };
+  const requesters = () =>
+    db
+      .select()
+      .from(schema.waveformJobRequester)
+      .where(eq(schema.waveformJobRequester.jobId, job.id));
+  const write = vi
+    .spyOn(audit, "insertConsoleAudit")
+    .mockRejectedValueOnce(new Error("audit failure"));
+  try {
+    await expect(importSongWaveform(operator, track.id, changed)).rejects.toThrow("audit failure");
+  } finally {
+    write.mockRestore();
+  }
+  expect(await getRunnerWaveformJob(job.id)).toMatchObject({ status: "QUEUED", attemptId: null });
+  expect(await requesters()).toEqual([{ jobId: job.id, accountId: accounts[0] }]);
+  expect(await getSongWaveform(ctx(), track.id)).toEqual(result);
+  expect(await events(job.id)).toHaveLength(0);
+  expect(await registrations(job.id)).toEqual([]);
+  expect((await importSongWaveform(operator, track.id, changed)).id).toBe(job.id);
+  expect(await requesters()).toHaveLength(2);
+  const notices = await events(job.id);
+  expect(notices).toHaveLength(2);
+  await db.delete(schema.song).where(eq(schema.song.id, track.id));
+  await expect(getWaveformJob(ctx(), job.id)).rejects.toMatchObject({
+    code: "WAVEFORM_JOB_NOT_FOUND",
+  });
+  expect(await requesters()).toEqual([]);
+  expect(await saved(track.id)).toEqual([]);
+  expect(await events(job.id)).toHaveLength(2);
+  expect(
+    await db.$count(
+      schema.notificationDelivery,
+      inArray(
+        schema.notificationDelivery.notificationId,
+        notices.map((n) => n.id),
+      ),
+    ),
+  ).toBe(2);
+  expect(await registrations(job.id)).toEqual([
+    {
+      organizationId,
+      channel: "operator",
+      actorId: accounts[1],
+      details: { jobId: job.id, replaced: true },
+    },
+  ]);
 });
 
 const localJsonPath = process.env.P08_TEST_WAVEFORM_JSON;
@@ -528,7 +658,8 @@ test.skipIf(!localJsonPath)("실제 로컬 생성 JSON을 그대로 저장하고
 });
 
 test("Operator는 곡 식별과 파형 등록 결과에서 관리 화면 링크를 받지 않는다", async () => {
-  const operator = createOperatorContext(accounts[0]!);
+  const organizationId = createEntityId();
+  const operator = createOperatorContext(accounts[0]!, organizationId);
   const source = "op-link0001";
   const track = await song(source);
   const waveform = { ...result, source: { ...result.source, id: source } };
@@ -543,6 +674,14 @@ test("Operator는 곡 식별과 파형 등록 결과에서 관리 화면 링크�
   await expect(getWaveformJob(ctx(), job.id)).resolves.toMatchObject({
     editorHref: `/admin/edit/${track.slug}`,
   });
+  expect(await registrations(job.id)).toEqual([
+    {
+      organizationId,
+      channel: "operator",
+      actorId: accounts[0],
+      details: { jobId: job.id, replaced: false },
+    },
+  ]);
 });
 
 test("operator는 입력 순서를 유지하며 영상 중복을 한 곡으로 축약하지 않는다", async () => {
@@ -620,8 +759,17 @@ test("현재 영상과 다른 과거 JSON은 생성 전용 등록을 막지 않�
     .set({ youtubeId: "op-stale002" })
     .where(eq(schema.song.id, track.id));
   const next = { ...result, source: { type: "youtube" as const, id: "op-stale002" } };
-  expect((await importSongWaveform(ctx(), track.id, next, { replaceExisting: false })).status).toBe(
-    "SUCCEEDED",
-  );
+  const job = await importSongWaveform(createOperatorContext(accounts[0]!, null), track.id, next, {
+    replaceExisting: false,
+  });
+  expect(job.status).toBe("SUCCEEDED");
+  expect(await registrations(job.id)).toEqual([
+    {
+      organizationId: null,
+      channel: "operator",
+      actorId: accounts[0],
+      details: { jobId: job.id, replaced: true },
+    },
+  ]);
   expect(await getSongWaveform(ctx(), track.id)).toEqual(next);
 });

@@ -33,7 +33,7 @@ import {
   validateAdminConfig,
   type AdminConfig,
 } from "./console-admin-enrollment";
-import { recordConsoleAudit } from "./console-audit";
+import { recordConsoleAudit, recordOperatorRevocations } from "./console-audit";
 
 const approvalSchema = z.strictObject({
   accountId: entityIdSchema,
@@ -206,6 +206,12 @@ export async function completeAdminRecovery(
       if (!isDeepStrictEqual(current, facts)) deny();
       const step = verifyAdminMfaTotp(secret, otp, Math.floor(Date.now() / 1000));
       if (step === null || !(await consumeLoginProof(tx, proof)).length) deny();
+      await recordOperatorRevocations(
+        tx,
+        { accountId: facts.id },
+        { channel: "console", accountId: facts.id },
+        "recovery",
+      );
       if (
         !(await replaceAdminFactor(tx, facts, {
           encryptedSecret,

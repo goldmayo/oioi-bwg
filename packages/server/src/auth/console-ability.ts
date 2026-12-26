@@ -8,9 +8,12 @@ import type { AppAbility } from "./ability";
 
 const delegatedSubjects = delegatedPermissions.keyof().options;
 
-export function createOperatorContext(accountId: string): AuthenticatedRequestContext {
+export function createOperatorContext(
+  accountId: string,
+  organizationId: string | null,
+): AuthenticatedRequestContext {
   const ability = buildDelegatedConsoleAbility({ [SUBJECT.WAVEFORM_SOURCE]: OPERATOR_ACTIONS });
-  return { user: { id: accountId }, ability };
+  return { user: { id: accountId }, ability, organizationId, channel: "operator" };
 }
 
 export function buildSuperAdminAbility(): AppAbility {
