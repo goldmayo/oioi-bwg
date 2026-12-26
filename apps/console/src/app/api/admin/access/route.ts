@@ -27,6 +27,15 @@ import { readBoundedJsonBody } from "@/server/http/bounded-json-body";
 import { assertConsoleOrigin } from "@/server/http/console-origin";
 import { PUSH_INSTALLATION_COOKIE } from "@/server/notifications/push-cookie";
 
+const limitKind = {
+  login: "login",
+  verify: "mfa",
+  enroll: "enrollment",
+  complete: "enrollment",
+  recover: "recovery",
+  replaceMfa: "recovery",
+} as const;
+
 // 서명 검증에는 Better Auth가 발급한 URL 인코딩 상태의 쿠키 값이 필요하다.
 function cookieValue(cookie: string | null, name: string) {
   const matches = cookie
@@ -74,7 +83,12 @@ async function handle(request: Request) {
       : body.action === "login"
         ? body.email
         : challengeValue(cookie, names.challenge);
-  const refund = await reserveConsoleMfaAttempt(key, request.headers);
+  const refund = await reserveConsoleMfaAttempt(
+    key,
+    request.headers,
+    config.organizationId,
+    limitKind[body.action],
+  );
   let response = empty;
   switch (body.action) {
     case "recover":

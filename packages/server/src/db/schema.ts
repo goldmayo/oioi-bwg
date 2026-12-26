@@ -392,6 +392,9 @@ export const consoleAuditEvent = pgTable(
     check(
       "console_audit_event_scope",
       sql`${t.organizationId} is not null
+        or (${t.channel} = 'anonymous' and ${t.action} in (${auditActionList([auditAction.authLimited])}))
+        or (${t.channel} = 'console' and ${t.action} in (${auditActionList([auditAction.loginSucceeded])}) and ${t.details}->>'method' is not distinct from 'authJs')
+        or (${t.channel} in ('console', 'operator') and ${t.action} in (${auditActionList([auditAction.accessDenied])}))
         or (${t.channel} = 'host' and ${t.action} in (${auditActionList([...accountActions, auditAction.guidesTransferred, auditAction.operatorRevoked])}))
         or (${t.channel} = 'console' and ${t.action} in (${auditActionList([...contentActions, auditAction.operatorApproved, auditAction.operatorRevoked, auditAction.waveformRegistered])}))
         or (${t.channel} = 'operator' and ${t.action} in (${auditActionList([auditAction.operatorExchanged, auditAction.operatorReleased, auditAction.waveformRegistered])}))

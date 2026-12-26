@@ -6,6 +6,7 @@ import { afterAll, afterEach, expect, test, vi } from "vitest";
 import { auditAction } from "../../src/audit/console-actions";
 import { InvitationSubmissionRejected } from "../../src/errors/invitation-submission-rejected";
 import * as audit from "../../src/repositories/console-audit-repository";
+import * as roles from "../../src/repositories/console-role-repository";
 import { manageConsoleAdmins } from "../../src/services/console-admin-management";
 import {
   issueAdminRecovery,
@@ -305,7 +306,9 @@ test("재발급·전달 실패·만료·버전 불일치로 폐기된 복구 승
       },
     ),
   ).rejects.toThrow(/^CONSOLE_RECOVERY_DELIVERY_FAILED$/);
-  const [failure] = await auditRows(config.organizationId);
+  const failure = (await auditRows(config.organizationId)).find(
+    (row) => row.action === auditAction.recoveryDeliveryFailed,
+  );
   const issued = await db
     .select()
     .from(consoleAdminEvent)
@@ -359,6 +362,50 @@ test("복구 실패 감사에 장애가 나도 전달되지 않은 인증 증명
   ).rejects.toThrow(/^CONSOLE_RECOVERY_CLEANUP_FAILED$/);
   expect(token).not.toBe("");
   await expect(beginAdminRecovery(config, token, password)).rejects.toMatchObject(denied);
+});
+
+test("관리자·초대 응답은 요청마다 한 건에 가림 여부와 반환 건수·요청 경로만 남긴다", async () => {
+  const { config, accountId, run } = await management();
+  await run(create);
+  await run({ action: "invite", role, email: address() }, undefined, undefined, "local");
+  const before = await auditRows(config.organizationId);
+  const sources = ["direct", "automatic", "retry"] as const;
+  for (const source of sources) {
+    const overview = adminOverviewSchema.parse(
+      await run(source === "direct" ? { action: "list" } : { action: "list", source }),
+    );
+    expect(overview.members).toHaveLength(1);
+    expect(overview.invitations).toHaveLength(1);
+  }
+  const records = (await auditRows(config.organizationId)).slice(before.length);
+  expect(records).toMatchObject(
+    sources.map(() => ({
+      actorId: accountId,
+      channel: "console",
+      action: auditAction.adminListResponse,
+      outcome: "responded",
+    })),
+  );
+  expect(records.map((row) => row.details)).toEqual(
+    sources.map((source) => ({ source, masked: true, memberCount: 1, invitationCount: 1 })),
+  );
+});
+
+test("마스킹 검증이나 기록이 실패하면 목록과 성공 이력을 남기지 않고 재시도하지 않는다", async () => {
+  const { config, accountId, recipient, run } = await management();
+  const before = await auditRows(config.organizationId);
+  const write = vi.spyOn(audit, "insertConsoleAudit");
+  vi.spyOn(roles, "managementOverview").mockResolvedValueOnce({
+    members: [{ userId: accountId, role: "super_admin", email: recipient }],
+    invitations: [],
+    roles: [],
+  });
+  await expect(run({ action: "list" })).rejects.toThrow(/^CONSOLE_ADMIN_OPERATION_FAILED$/);
+  expect(write).not.toHaveBeenCalled();
+  write.mockRejectedValueOnce(new Error(recipient));
+  await expect(run({ action: "list" })).rejects.toThrow(/^CONSOLE_ADMIN_OPERATION_FAILED$/);
+  expect(write).toHaveBeenCalledOnce();
+  expect(await auditRows(config.organizationId)).toEqual(before);
 });
 
 test("동일한 복합 권한의 재저장·순서 변경은 이력을 늘리지 않고 실제 변경만 기록한다", async () => {
@@ -512,6 +559,15 @@ test("슈퍼 인증 후 초대 수락, 역할 변경, 배정, 회수와 삭제�
   expect(context.ability.can("upload", "HomeCarousel")).toBe(false);
   await expect(run({ action: "list" }, cookie)).rejects.toMatchObject(denied);
   await expect(run({ action: "deleteRole", role })).rejects.toMatchObject(denied);
+  // 본인 회수·위임 관리자의 목록 접근은 인가 거절이다. 사용 중인 역할 삭제는 업무 충돌이다.
+  const denials = (await auditRows(config.organizationId)).filter(
+    (row) => row.action === auditAction.accessDenied,
+  );
+  expect(denials).toMatchObject([
+    { actorId: accountId, channel: "console", outcome: "denied" },
+    { actorId: userId, channel: "console", outcome: "denied" },
+  ]);
+  for (const row of denials) expect(row.details).toEqual({ operation: "admin", code: "FORBIDDEN" });
   await run({ ...create, action: "updateRole" });
   expect(
     (await createConsoleRequestAuthorization(config)(cookie)).context.ability.can(
@@ -645,7 +701,9 @@ test("초대자의 MFA가 회수되면 남은 초대와 기존 관리 세션을 
   const token = deliveries[0]!;
   const enrollment = await beginAdminEnrollment(config, token);
   await db.update(adminMfa).set({ version: 2 }).where(eq(adminMfa.accountId, accountId));
+  const before = await auditRows(config.organizationId);
   await expect(run({ action: "list" })).rejects.toMatchObject(denied);
+  expect(await auditRows(config.organizationId)).toEqual(before);
   await expect(
     completeAdminEnrollment(config, token, {
       ...enrollment,
@@ -657,6 +715,7 @@ test("초대자의 MFA가 회수되면 남은 초대와 기존 관리 세션을 
 
 test("제출 요청은 초대와 함께 커밋하고 확정되지 않은 결과를 재시도하거나 성공으로 기록하지 않는다", async () => {
   const { config, run, deliveries } = await management();
+  const before = await auditRows(config.organizationId);
   await run(create);
   const invite = { action: "invite", role, email: address() } as const;
   const fail = () =>
@@ -664,7 +723,7 @@ test("제출 요청은 초대와 함께 커밋하고 확정되지 않은 결과�
   fail();
   await expect(run(invite)).rejects.toThrow(/^CONSOLE_ADMIN_OPERATION_FAILED$/);
   expect(deliveries).toHaveLength(0);
-  expect(await auditRows(config.organizationId)).toEqual([]);
+  expect(await auditRows(config.organizationId)).toEqual(before);
   const unconfirmed = await run(invite, undefined, async () => {
     throw new Error("timeout");
   });
@@ -678,11 +737,9 @@ test("제출 요청은 초대와 함께 커밋하고 확정되지 않은 결과�
   });
   await expect(run(resend, undefined, submit)).rejects.toThrow(/^CONSOLE_ADMIN_OPERATION_FAILED$/);
   expect(submit).toHaveBeenCalledOnce();
-  expect((await auditRows(config.organizationId)).map((row) => row.action)).toEqual([
-    auditAction.mailRequested,
-    auditAction.invitationResent,
-    auditAction.mailRequested,
-  ]);
+  expect(
+    (await auditRows(config.organizationId)).slice(before.length).map((row) => row.action),
+  ).toEqual([auditAction.mailRequested, auditAction.invitationResent, auditAction.mailRequested]);
   expect(
     await db.$count(consoleAdminEvent, eq(consoleAdminEvent.targetId, resend.invitationId)),
   ).toBe(2);
@@ -690,10 +747,11 @@ test("제출 요청은 초대와 함께 커밋하고 확정되지 않은 결과�
 
 test("보호 파일에 쓰는 로컬 초대는 메일 제출로 기록하지 않는다", async () => {
   const { config, run, deliveries } = await management();
+  const before = await auditRows(config.organizationId);
   await run(create);
   await run({ action: "invite", role, email: address() }, undefined, undefined, "local");
   expect(deliveries).toHaveLength(1);
-  expect(await auditRows(config.organizationId)).toEqual([]);
+  expect(await auditRows(config.organizationId)).toEqual(before);
 });
 
 test("역할 및 초대 감사 실패를 롤백하고 취소된 등록을 차단한다", async () => {

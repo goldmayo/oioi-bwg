@@ -1,5 +1,6 @@
 import { entityIdSchema } from "@oioi-bwg/contracts/entity-id";
 import { AppError } from "@oioi-bwg/server/errors/app-error";
+import { recordAuthJsLogin } from "@oioi-bwg/server/services/console-login-service";
 import { releasePushInstallation } from "@oioi-bwg/server/services/push-installation-service";
 import { cookies, headers } from "next/headers";
 import NextAuth, { AuthError, CredentialsSignin } from "next-auth";
@@ -8,7 +9,7 @@ import { z } from "zod";
 
 import { authenticateConsole } from "@/server/auth/authenticate-console";
 import { ConsoleMfaRateLimited, reserveConsoleMfaAttempt } from "@/server/auth/console-mfa-limiter";
-import { consoleSessionCallbacks } from "@/server/auth/console-session";
+import { consoleSessionCallbacks, hasConsoleMfaProof } from "@/server/auth/console-session";
 import { assertConsoleOrigin } from "@/server/http/console-origin";
 import { PUSH_INSTALLATION_COOKIE } from "@/server/notifications/push-cookie";
 import { reportAuthError } from "@/server/observability/auth-error-reporter";
@@ -63,13 +64,16 @@ const {
           const parsed = credentialsSchema.safeParse(credentials);
           if (!parsed.success) return null;
 
-          const refund = await reserveConsoleMfaAttempt(parsed.data.email, request.headers).catch(
-            (error: unknown) => {
-              if (error instanceof ConsoleMfaRateLimited)
-                throw new LoginRateLimited(error.retryAfterSeconds);
-              throw error;
-            },
-          );
+          const refund = await reserveConsoleMfaAttempt(
+            parsed.data.email,
+            request.headers,
+            null,
+            "login",
+          ).catch((error: unknown) => {
+            if (error instanceof ConsoleMfaRateLimited)
+              throw new LoginRateLimited(error.retryAfterSeconds);
+            throw error;
+          });
           const identity = await authenticateConsole(
             parsed.data.email,
             parsed.data.password,
@@ -89,7 +93,15 @@ const {
       },
     },
     events: {
-      async signIn() {
+      async signIn({ user }) {
+        // 첫 로그인에서만 기록한다. 세션 재조회나 이 브라우저의 푸시 등록 여부와 무관하다.
+        if (user.id && hasConsoleMfaProof(user)) {
+          try {
+            await recordAuthJsLogin(user.id);
+          } catch {
+            reportAuthError(new Error("Console login audit failed"), observation);
+          }
+        }
         try {
           const store = await cookies();
           const id = entityIdSchema.safeParse(store.get(PUSH_INSTALLATION_COOKIE)?.value);

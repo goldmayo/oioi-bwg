@@ -1,3 +1,4 @@
+import { consoleQuerySourceSchema as querySource } from "@oioi-bwg/contracts/console-admin";
 import { entityIdSchema as id } from "@oioi-bwg/contracts/entity-id";
 import { z } from "zod";
 
@@ -52,7 +53,6 @@ function accountEvent<A extends (typeof accountActions)[number], D extends z.Zod
   return event(name, host, details, success).extend({ organizationId: z.null() });
 }
 const requestLink = z.strictObject({ requestId: id });
-const querySource = z.enum(["direct", "automatic", "retry"]);
 const reason = z.enum([
   "suspension",
   "roleReplaced",
@@ -291,13 +291,17 @@ export const consoleEventSchema = z.discriminatedUnion("action", [
     consoleActor,
     z.strictObject({ method: z.enum(["betterAuth", "authJs"]) }),
     success,
-  ),
+  )
+    .extend({ organizationId: id.nullable() })
+    .refine(
+      ({ details, organizationId }) => (details.method === "authJs") === (organizationId === null),
+    ),
   event(
     action.authLimited,
     z.strictObject({ channel: z.literal("anonymous") }),
     z.strictObject({ kind: z.enum(["login", "mfa", "enrollment", "recovery"]) }),
     z.literal("limited"),
-  ),
+  ).extend({ organizationId: id.nullable() }),
   event(
     action.accessDenied,
     z.union([consoleActor, operator]),
@@ -306,7 +310,7 @@ export const consoleEventSchema = z.discriminatedUnion("action", [
       code: z.literal("FORBIDDEN"),
     }),
     z.literal("denied"),
-  ),
+  ).extend({ organizationId: id.nullable() }),
 ]);
 
 export type ConsoleEvent = z.infer<typeof consoleEventSchema>;

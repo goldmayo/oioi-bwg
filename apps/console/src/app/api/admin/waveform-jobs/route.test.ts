@@ -8,7 +8,11 @@ const mocks = vi.hoisted(() => ({
   enqueue: vi.fn(),
   terminal: vi.fn(),
   report: vi.fn(),
+  info: vi.fn(),
+  transaction: vi.fn(),
 }));
+vi.mock("@/server/observability/structured-log", () => ({ serverLog: { info: mocks.info } }));
+vi.mock("@oioi-bwg/server/db", () => ({ getDatabase: () => ({ transaction: mocks.transaction }) }));
 vi.mock("@/server/auth/request-context", async () => ({
   ...(await import("@oioi-bwg/server/auth/request-context")),
   getRequestAuthorization: mocks.auth,
@@ -43,6 +47,31 @@ beforeEach(() => {
   mocks.terminal.mockResolvedValue({ applied: true });
 });
 afterEach(() => vi.unstubAllEnvs());
+it("출처 거절은 계정에 귀속하지 않고 감사 장애에도 업무 거절은 403과 정제 진단 한 건을 유지한다", async () => {
+  mocks.auth.mockResolvedValue({ context: { ...context, organizationId: null } });
+  expect((await POST(request(undefined, "https://other.test"))).status).toBe(403);
+  expect(mocks.transaction).not.toHaveBeenCalled();
+  mocks.info.mockClear();
+  mocks.transaction.mockRejectedValueOnce(new Error("private@example.invalid"));
+  mocks.request.mockRejectedValueOnce(new AppError("FORBIDDEN"));
+  const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const response = await POST(request());
+    expect(response.status).toBe(403);
+    expect(mocks.transaction).toHaveBeenCalledTimes(1);
+    expect(warning).toHaveBeenCalledExactlyOnceWith("CONSOLE_AUDIT_WRITE_FAILED", "access.denied");
+    expect(mocks.info).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ event: "auth.rejected" }),
+    );
+    expect(JSON.stringify([mocks.info.mock.calls, await response.json()])).not.toMatch(
+      /private|example|019a0170/,
+    );
+    expect(mocks.report).not.toHaveBeenCalled();
+    expect(mocks.enqueue).not.toHaveBeenCalled();
+  } finally {
+    warning.mockRestore();
+  }
+});
 it.each(["CONSOLE_WAVEFORM_GENERATION_ENABLED", "CONSOLE_WAVEFORM_RUNNER_ENABLED"])(
   "%s는 누락·오타일 때 인증·본문·DB·socket 전에 닫힌다",
   async (key) => {

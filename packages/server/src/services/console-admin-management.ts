@@ -1,7 +1,12 @@
 import "server-only";
 
 import { SYSTEM_ROLE } from "@oioi-bwg/contracts/authorization";
-import { adminCommandSchema, delegatedPermissions } from "@oioi-bwg/contracts/console-admin";
+import {
+  adminCommandSchema,
+  adminOverviewSchema,
+  consoleQuerySourceSchema,
+  delegatedPermissions,
+} from "@oioi-bwg/contracts/console-admin";
 import { z } from "zod";
 import { auditAction } from "../audit/console-actions";
 import { administrationApi } from "../auth/console-admin-auth";
@@ -14,7 +19,10 @@ import {
 } from "../repositories/admin-mfa-repository";
 import * as admins from "../repositories/console-admin-repository";
 import * as roles from "../repositories/console-role-repository";
-import { revokeTransferredSessions } from "../repositories/console-auth-session-repository";
+import {
+  findConsoleSessionFacts,
+  revokeTransferredSessions,
+} from "../repositories/console-auth-session-repository";
 import { revokeOperatorConnections } from "../repositories/operator-session-repository";
 import {
   adminFailure,
@@ -25,11 +33,20 @@ import {
   type DeliverInvitation,
 } from "./console-admin-enrollment";
 import { recordConsoleAudit, recordOperatorRevocations } from "./console-audit";
+import { recordAccessDenial } from "./console-access-audit";
+import { isCurrentConsoleMfa } from "./console-mfa-revocation-service";
 
 const commandSchema = z.discriminatedUnion("action", [
-  z.strictObject({ action: z.literal("list") }),
+  z.strictObject({ action: z.literal("list"), source: consoleQuerySourceSchema.default("direct") }),
   ...adminCommandSchema.options,
 ]);
+
+// 같은 403으로 응답하는 입력 오류·업무 충돌과 검증된 주체의 인가 거절을 구별한다.
+class AdminAccessDenied extends AppError {
+  constructor(readonly actorId: string) {
+    super("FORBIDDEN");
+  }
+}
 
 // 기존 접두사 없는 이력은 HomeCarousel이다. 새 이력에는 모든 리소스를 명시한다.
 function auditActions(permission: z.output<typeof delegatedPermissions>) {
@@ -63,7 +80,17 @@ export async function manageConsoleAdmins(
       const actorId = identity.user.id;
       if (!(await admins.lockOrganization(tx, organizationId))) deny();
       const actor = await admins.readSuper(tx, organizationId, actorId);
-      if (!actor) deny();
+      if (!actor) {
+        const { id, token } = identity.session;
+        const facts = await findConsoleSessionFacts(tx, actorId, id, token);
+        if (
+          facts?.organizationId === organizationId &&
+          facts.emailVerified &&
+          isCurrentConsoleMfa(facts)
+        )
+          throw new AdminAccessDenied(actorId);
+        deny();
+      }
       const session = await roles.currentSession(
         tx,
         organizationId,
@@ -73,7 +100,7 @@ export async function manageConsoleAdmins(
       if (!session) deny();
       if (cmd.action === "list") {
         const result = await roles.managementOverview(tx, organizationId);
-        return {
+        const overview = adminOverviewSchema.parse({
           members: result.members,
           invitations: result.invitations.map((row) => ({
             ...row,
@@ -82,9 +109,23 @@ export async function manageConsoleAdmins(
           roles: result.roles.map(({ id, role, permission }) => ({
             id,
             role,
-            permission: delegatedPermissions.parse(JSON.parse(permission)),
+            permission: JSON.parse(permission),
           })),
-        };
+        });
+        await recordConsoleAudit(tx, {
+          id: createEntityId(),
+          organizationId,
+          actor: { channel: "console", accountId: actorId },
+          action: auditAction.adminListResponse,
+          outcome: "responded",
+          details: {
+            source: cmd.source,
+            memberCount: overview.members.length,
+            invitationCount: overview.invitations.length,
+            masked: true,
+          },
+        });
+        return overview;
       }
       if (Date.now() - session.createdAt.getTime() > 15 * 60 * 1000)
         throw new AppError("UNAUTHENTICATED");
@@ -93,7 +134,19 @@ export async function manageConsoleAdmins(
       const mail = await recordChange(scope, cmd, change, delivery.channel);
       return { targetId: change.targetId, grantId: change.grantId, mail };
     })
-    .catch(adminFailure);
+    .catch(async (error: unknown) => {
+      if (error instanceof AdminAccessDenied) {
+        await recordAccessDenial(
+          {
+            organizationId,
+            actor: { channel: "console", accountId: error.actorId },
+          },
+          "admin",
+        );
+        deny();
+      }
+      return adminFailure(error);
+    });
   if ("roles" in result) return result;
   if (!result.grantId) return { targetId: result.targetId };
   const outcome = await deliverGrant(config, result.grantId, delivery.deliver).catch(adminFailure);
@@ -198,7 +251,8 @@ async function execute(scope: Scope, cmd: Mutation): Promise<Change> {
   const { api, tx, organizationId, headers, actorId } = scope;
   if (cmd.action === "cancel") {
     const invite = await roles.pendingInvite(tx, organizationId, cmd.invitationId);
-    if (!invite?.role || invite.inviterId !== actorId) deny();
+    if (!invite?.role) deny();
+    if (invite.inviterId !== actorId) throw new AdminAccessDenied(actorId);
     await api.cancelInvitation({ headers, body: { invitationId: invite.id } });
     await roles.dropGrant(tx, invite.id);
     return { targetId: invite.id, name: invite.role };
@@ -206,12 +260,8 @@ async function execute(scope: Scope, cmd: Mutation): Promise<Change> {
   if (cmd.action === "revoke") return changeMember(scope, cmd);
   if (cmd.action === "resend") {
     const existing = await roles.pendingInvite(tx, organizationId, cmd.invitationId);
-    if (
-      !existing?.role ||
-      existing.inviterId !== actorId ||
-      existing.expiresAt.getTime() <= Date.now()
-    )
-      deny();
+    if (!existing?.role || existing.expiresAt.getTime() <= Date.now()) deny();
+    if (existing.inviterId !== actorId) throw new AdminAccessDenied(actorId);
     return invite(scope, existing.email, existing.role, existing.id);
   }
   const name = cmd.role;
@@ -303,11 +353,13 @@ async function changeMember(
 ): Promise<Change> {
   const { organizationId, tx, actorId, headers, api } = scope;
   const targetId = cmd.userId;
-  if (targetId === actorId || (await isBootstrapSuper(tx, targetId))) deny();
+  if (targetId === actorId || (await isBootstrapSuper(tx, targetId)))
+    throw new AdminAccessDenied(actorId);
   const { account } = await lockConsoleAuthenticationFacts(tx, targetId);
   if (!account || account.role !== "ADMIN") deny();
   const current = await roles.memberForUpdate(tx, organizationId, targetId);
-  if (current?.role === SYSTEM_ROLE.SUPER_ADMIN || current?.role === SYSTEM_ROLE.OWNER) deny();
+  if (current?.role === SYSTEM_ROLE.SUPER_ADMIN || current?.role === SYSTEM_ROLE.OWNER)
+    throw new AdminAccessDenied(actorId);
   if (cmd.action === "assign" && current?.role === cmd.role)
     return { targetId, name: cmd.role, unchanged: true };
   // 이전 역할 행이 없는 구 멤버십도 회수할 수 있어야 한다. 없는 ID는 추정하지 않는다.
