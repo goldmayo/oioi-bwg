@@ -59,12 +59,8 @@ export async function recordSensitiveDenial(
   await recordAccessDenial(authenticatedAuditScope(ctx), operation);
 }
 
-/** 검증한 감사 목록 DTO만 반환한다. 저장 실패 시 목록을 전달하지 않는다. */
-export async function readAuditedPage<Page extends { items: readonly unknown[] }>(
-  ctx: RequestContext,
-  query: Pick<AuditResponse["details"], "scope" | "source">,
-  read: (tx: Transaction, organizationId: string) => Promise<Page>,
-): Promise<Page> {
+/** 화면 진입과 데이터 조회에서 같은 조직 및 슈퍼관리자 조건을 확인한다. */
+export async function requireAuditAccess(ctx: RequestContext) {
   requireUser(ctx);
   const { organizationId } = ctx;
   if (!organizationId || ctx.channel === "operator" || !consolePolicy.canManage(ctx.ability)) {
@@ -72,15 +68,30 @@ export async function readAuditedPage<Page extends { items: readonly unknown[] }
     await recordSensitiveDenial(error, ctx, "audit");
     throw error;
   }
+  return { organizationId, actor: consoleAuditScope(ctx).actor };
+}
+
+/** 검증한 감사 목록 DTO만 반환한다. 저장 실패 시 목록을 전달하지 않는다. */
+export async function readAuditedPage<Page extends { items: readonly unknown[] }>(
+  ctx: RequestContext,
+  query: Omit<AuditResponse["details"], "count">,
+  read: (tx: Transaction, organizationId: string) => Promise<Page>,
+): Promise<Page> {
+  const { actor, organizationId } = await requireAuditAccess(ctx);
   return getDatabase().transaction(async (tx) => {
     const page = await read(tx, organizationId);
     await recordConsoleAudit(tx, {
       id: createEntityId(),
-      actor: consoleAuditScope(ctx).actor,
+      actor,
       organizationId,
       action: auditAction.auditResponse,
       outcome: "responded",
-      details: { scope: query.scope, source: query.source, count: page.items.length },
+      details: {
+        scope: query.scope,
+        source: query.source,
+        includedReads: query.includedReads,
+        count: page.items.length,
+      },
     });
     return page;
   });
