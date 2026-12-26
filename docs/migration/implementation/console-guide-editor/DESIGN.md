@@ -5,14 +5,22 @@ status: draft
 authority: plan
 source_commit: a8d157960adea83c26d692709a0ad45b71884c88
 created_at: "2026-10-05"
-updated_at: "2026-10-31"
-revision: 35
+updated_at: "2026-12-26"
+revision: 36
 ---
 
 # Console·다중 응원법·파형 편집기 최소 설계
 
-**2026-10-28 기준 P07은 운영 적용·배포 완료다. P08의 Job/알림 저장 기반은 운영 반영됐고 Rust 분석기·내부 조회/완료 API는 migration_main에 통합했다. Queue/Runner는 후속 작업이다.** P01~P07의 완료 결과와 P08~P10 실행 계획을 구분한다.
-현재·보류 상태는 [WORK](../../../WORK.md)가 소유한다. 아래 Queue/runner/job/editor와 CheerGuide 모델은 현행 구현 완료를 뜻하지 않는다.
+**2026-12-26 [#518](https://github.com/goldmayo/oioi-bwg/issues/518) 읽기 안내**
+
+이 문서는 P01~P10의 기술 선택과 대안을 보존한다. 화면을 설계·검수할 때는 [공통 디자인 원칙](../../../DESIGN.md)과
+[Console 디자인](../../../console/DESIGN.md)을 따른다. 업무 범위는 [Console 제품 안내](../../../console/PRODUCT.md)에서 확인한다.
+
+**2026-10-28 당시 구현 범위**
+
+P07은 운영 적용·배포를 마쳤다. P08의 Job/알림 저장 기반은 운영에 반영했고 Rust 분석기·내부 조회/완료 API는
+migration_main에 통합했다. 당시 후속으로 둔 Queue/Runner와 이후 채택한
+[로컬 분석·JSON 등록](#65-로컬-분석json-등록-2026-10-31-개정)을 구분한다. 실제 반영 근거는 [로드맵 §2](ROADMAP.md#2-실제-pr-단위)에 있다.
 
 초기 제안의 코드 근거는 [CURRENT-STATE](CURRENT-STATE.md), 파형 기술 근거는
 [AUDIO-FEASIBILITY](AUDIO-FEASIBILITY.md), 구현 순서는 [ROADMAP](ROADMAP.md)이 소유한다.
@@ -77,11 +85,14 @@ P01~P04는 완료됐다. 현재 구조와 검사 책임은 [헌법](../../oioi-b
 
 ## 4. Console / Auth
 
-P05 MFA와 P06 운영 전환은 [전체 결과](P06-RESULT.md)로 종료됐다. 현재 인증 계약은
-[Auth](../../oioi-bwg-architecture-clean-v1/04-auth-authz-architecture.md), 등록·회수 절차는 [운영 안내](../../../../ops/oci/README.md)를 따른다.
-원래 제안과 승인/검증은 완료 지도에서 추적한다. 계정 관리 G는 별도 미구현 제안이다.
+P05 MFA와 P06 운영 전환의 검증은 [전체 결과](P06-RESULT.md)에 남겼다. 당시 계정 관리 G 제안은
+[P12](P12-PLAN.md)로 이어졌다. 현재 역할·인증 계약은 [Domain §4.5](../../DOMAIN_SPECIFICATION.md#45-p12-console-역할과-권한-2026-12-13)와
+[Auth §30.1](../../oioi-bwg-architecture-clean-v1/04-auth-authz-architecture.md#301-p12-console-역할-위임-v113-2026-12-13),
+등록·회수·복구 절차는 [Console 인증 안내](../../../CONSOLE-AUTH.md)에서 확인한다.
 
 ## 5. CheerGuide
+
+2026-12-26 사용자 정정에 따라 아래 데이터 모델로 공동 편집의 소유권·담당자·협업 방식이나 승인 절차·추가 위임 권한을 정하지 않는다.
 
 ### 5.1. P07 범위와 기준
 
@@ -678,6 +689,11 @@ Rust는 추출기를 재구현하지 않고 공식 yt-dlp CLI와 포함된 EJS·
 
 ### 6.5. 로컬 분석·JSON 등록 (2026-10-31 개정)
 
+**2026-12-26 적용 범위**
+아래 ADMIN/MFA는 전환 당시의 표기다. 현재 파형 조회·등록 권한과 Operator 연결 조건은
+[Domain §4.5](../../DOMAIN_SPECIFICATION.md#45-p12-console-역할과-권한-2026-12-13),
+VM 구성 회수·복구 절차는 [운영 안내 §11.5](../../../../ops/oci/README.md#115-로컬-json-등록-전환과-vm-실행-구성-회수--2026-10-31)를 따른다.
+
 ```text
 관리자 PC: 고정 Rust/yt-dlp/ffmpeg/BBC 일회성 컨테이너 → WaveformData JSON 파일
   → Console 편집 화면: ADMIN/MFA + 동일 Origin + 제한된 PUT JSON
@@ -768,9 +784,9 @@ server DTO는 Query, 편집 draft는 RHF, 선택/zoom/loop/drag preview는 local
   현재 Lucide 버전에 SaveCheck export가 없어 Save와 Check를 조합한다. 실제 저장 성공 때만 체크를
   표시하며 실패/저장 중 추가 수정은 초안을 유지한다. 구간 반복 버튼은 아이콘과 title만 표시한다.
 
-현재·대기 상태는 [WORK](../../../WORK.md), 변경 및 검증 상세는 [UI PR #335](https://github.com/goldmayo/oioi-bwg/pull/335)가 소유한다.
-공개 페이지 애니메이션 최적화, 공연 모드별 관리자 편집, 실제 P08 파형/YouTube 싱크 수용과
-사각 드래그 다중 선택은 후속 대기다. 이번 시안 적용에 공개 사용자 페이지 코드는 추가 변경하지 않는다.
+변경과 검증은 [UI PR #335](https://github.com/goldmayo/oioi-bwg/pull/335)에 기록했다.
+당시 공개 페이지 애니메이션 최적화, 공연 모드별 관리자 편집, 실제 P08 파형/YouTube 싱크 수용과
+사각 드래그 다중 선택은 후속으로 남겼다. 이번 시안 적용에 공개 사용자 페이지 코드는 추가 변경하지 않았다.
 
 **2026-10-30 동결 시안 정합성 보완:** 앞선 구현의 기본 버튼 크기·추가 도구 줄·자동 행 상세 펼침과
 스크롤 배치는 동결 이미지의 시각적 완료 조건을 충족하지 못했다. 기능 검증과 시안 일치 판정을 구분한다.

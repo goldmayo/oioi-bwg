@@ -3,7 +3,7 @@
 > 프로젝트: **어이어이 바위게**
 >
 > 문서 성격: Product Domain Specification / Development Contract / Test Oracle / Operations Policy  
-> 상태: **Baseline v1.13 — 2026-12-15 P12 Console 업무 위임과 Operator 연결 회수**
+> 상태: **Baseline v1.14 — 2026-12-26 §4.5의 캐러셀 변경 범위와 §5 적용 시점 정리**
 > 목적: 본 문서는 서비스의 도메인 용어, 정책, 권한, 상태 전이, 데이터 생명주기, 핵심 워크플로, ERD, 테스트 기준, 운영 규칙을 하나의 기준으로 고정한다.  
 > 우선순위: 구현 편의보다 **도메인 일관성, 이력 보존, 운영 가능성, 개인정보 최소화, 어뷰징 내성**을 우선한다.
 
@@ -325,6 +325,8 @@ MFA 버전을 올려 기존 세션·로그인 도전·연결 증명을 무효화
 
 # 5. Permission Matrix
 
+> 이 표의 `ADMIN`은 전환 전 역할이다. 현재 Console 업무와 위임 한계는 [§4.5](#45-p12-console-역할과-권한-2026-12-13)를 따른다. 아래 표만으로 공동 응원법 편집의 소유권·담당자나 승인 절차를 결정하지 않는다.
+
 | Action | Guest | USER | REVIEWER | ADMIN |
 |---|:---:|:---:|:---:|:---:|
 | Artist/Song 조회 | O | O | O | O |
@@ -639,7 +641,7 @@ deletedAt 기록
 P07 snapshot/publication은 §10의 상태를 가진 Revision과 구분한다. APPROVED로 임의 간주하지 않는다.
 §8.3의 OFFICIAL_LOCKED와 §9~13·관련 권한/토론/검토 테스트는 후속 기여 workflow의 계약으로 유지한다.
 초안/공개 분리 UX가 없는 기존 편집기의 즉시 반영을 초안 저장으로 표현하지 않는다. 일반 USER 쓰기와 REVIEWER 기능은 이번에 열지 않는다.
-출처의 세부 표시 원칙은 [서비스 철학](../PHILOSOPHY.md#2-콘텐츠-구분-가이드라인), 테이블·전환·동시성은 [설계 §5](implementation/console-guide-editor/DESIGN.md#5-cheerguide)가 소유한다.
+출처의 세부 표시 원칙은 [서비스 철학](../PHILOSOPHY.md#2-용어와-출처-표시), 테이블·전환·동시성은 [설계 §5](implementation/console-guide-editor/DESIGN.md#5-cheerguide)가 소유한다.
 
 ## 8.1 Song
 

@@ -1,10 +1,10 @@
 ---
 title: "Frontend Architecture & Refactoring Rules"
 document_id: "02"
-version: "1.13"
+version: "1.14"
 status: "active"
 authority: "architecture"
-updated_at: "2026-11-02"
+updated_at: "2026-12-26"
 depends_on:
   - "01"
 supersedes:
@@ -17,7 +17,7 @@ tags:
   - "refactoring"
 ---
 
-# oioi-bwg Frontend Architecture & Refactoring Rules v1.13
+# oioi-bwg Frontend Architecture & Refactoring Rules v1.14
 
 ## 1. 목적
 

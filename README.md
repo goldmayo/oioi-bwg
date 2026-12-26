@@ -4,7 +4,7 @@
 
 - **LIVE**: [oioibawige.com](https://oioibawige.com)
 
-문서는 [문서 안내](docs/README.md)에서, 현재·보류 작업은 [WORK](docs/WORK.md)에서 확인합니다.
+[공개 Web](docs/web/README.md) · [Console](docs/console/README.md) · [공통 문서](docs/README.md) · [개발 절차와 미이관 작업](docs/WORK.md) · [진행 이슈](https://github.com/goldmayo/oioi-bwg/issues)
 
 ![Main Preview](docs/screenshots/oioibwg_user_main.png)
 
@@ -13,7 +13,13 @@
 유튜브 영상과 실시간으로 동기화되는 가사 및 응원법 자막을 통해 누구나 쉽게 응원 리듬을 익힐 수 있습니다.
 팬들 사이에서 나누는 응원법을 참고해, 각자의 방식으로 QWER을 더 즐겁게 응원할 수 있기를 바랍니다.
 
-## 핵심 기능 (Key Features)
+## 주요 기능 소개
+
+- [공개 Web](docs/web/PRODUCT.md)에서 앨범이나 곡을 찾고, 원하는 응원법을 선택해 영상과 함께 따라 하거나 공유할 수 있습니다.
+- [Console](docs/console/PRODUCT.md)에서 관리자는 맡은 업무에 따라 콘텐츠를 준비하고 공개 상태와 작업 결과를 확인합니다.
+
+<details>
+<summary>이전 버전의 화면과 기능 설명</summary>
 
 ### 1. 사용자 응원법 뷰어 (User Sync Viewer)
 
@@ -32,6 +38,8 @@
 - **실시간 타임스탬프 캡처**: 단축키(Space)를 사용하여 영상 재생 중 즉시 `startTime`을 기록합니다.
 - **엑스트라 행 관리**: 가사에 없는 네임콜이나 기합을 위한 전용 행을 빠르게 삽입하고 그룹화 할 수 있습니다.
 
+</details>
+
 ---
 
 ## 기술 스택 (Tech Stack)
@@ -47,7 +55,7 @@
 
 - **Database**: PostgreSQL 17 (OCI production / isolated local Docker)
 - **ORM**: Drizzle ORM
-- **Auth**: Console Auth.js Credentials + TOTP MFA / Web 비로그인 공개 조회
+- **Auth**: Console Better Auth + TOTP MFA / Web 비로그인 공개 조회
 - **Runtime**: Node.js standalone server
 
 ### Infrastructure
@@ -75,9 +83,11 @@ cheer-rock-crab/
 │   ├── console/        # 독립 세션·MFA를 사용하는 관리 Next 앱
 │   └── sentry-slack-relay/ # 독립 Cloudflare Worker, 자체 Node 검사·수동 배포
 ├── packages/
+│   ├── authorization/  # Console과 서버의 공통 인가 정책
 │   ├── config/         # 공통 tooling factory·preset·rule·marker mock
 │   ├── contracts/      # serializable HTTP schema/DTO
-│   └── server/         # 공통 service·repository·DB 및 전용 integration tests
+│   ├── server/         # 공통 service·repository·DB 및 전용 integration tests
+│   └── ui/             # 공용 UI 구성 요소
 ├── ops/
 │   ├── docker/         # 공통 개발 Dockerfile
 │   └── oci/            # 운영 Compose·env 예제·호스트/배포 도구
@@ -156,7 +166,7 @@ docker compose -f compose.dev.yml down
 ### 테스트
 
 ```bash
-# 두 앱 local 입력 준비 후 타입·lint·unit·harness·ops·format·build
+# 변경 영향 범위의 증분 검사
 NEXT_PUBLIC_APP_ENV=local pnpm verify
 
 # 별도 승인된 외부 대상에만 수동 실행하는 k6 (일반 검증에 포함하지 않음)
@@ -195,10 +205,9 @@ pnpm start # Web standalone
   확인하고 별도 요청이 있을 때만 실행하며 install·CI·정상화 과정에서 자동 실행하지 않습니다.
 - root `next-env.d.ts`·`tsconfig.tsbuildinfo`는 비추적 생성/개인 산출물입니다. 앱의 현재 설정 소유권과
   혼동하지 않으며 자동 삭제하지 않습니다.
-- 메일은 현재 Web/Console consumer가 없는 휴면 기능입니다. [Runtime 계약](docs/migration/oioi-bwg-architecture-clean-v1/11-content-i18n-assets-runtime-architecture.md)에
-  따라 컨테이너 IMDS 차단을 유지하며 재활성화 인증 설계·실제 발송은 별도 범위입니다.
+- Console 관리자 초대는 [전용 메일 경로](docs/migration/oioi-bwg-architecture-clean-v1/11-content-i18n-assets-runtime-architecture.md#console-관리자-초대-메일)를 사용합니다. 로컬 검증에는 파일 수신함을 사용합니다. 일반 메일 기능과 실제 수신 검증은 구분합니다.
 
 ---
 
-_Last Updated: 2026-10-27_
+_Last Updated: 2026-12-26_
 _Copyright © 2026 CheerRockCrab Team._
