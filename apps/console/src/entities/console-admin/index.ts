@@ -1,3 +1,4 @@
+export { auditPageOptions } from "./api/audit";
 export {
   adminOverviewOptions,
   announceSessionChange,
