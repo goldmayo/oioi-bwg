@@ -6,7 +6,17 @@ import { AppError } from "../errors/app-error";
 
 const uploadPublicAsset = vi.hoisted(() => vi.fn());
 
-vi.mock("../storage/upload-public-asset", () => ({ uploadPublicAsset }));
+vi.mock("../storage/upload-public-asset", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../storage/upload-public-asset")>()),
+  uploadPublicAsset,
+}));
+vi.mock("../db", () => ({
+  getDatabase: () => ({ transaction: (run: () => Promise<void>) => run() }),
+}));
+vi.mock("./console-audit", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./console-audit")>()),
+  recordConsoleAudit: vi.fn(),
+}));
 
 import { buildAbility } from "../auth/ability";
 import type { RequestContext } from "../auth/request-context";
@@ -19,6 +29,7 @@ function requestContext(role: AccountRole | null): RequestContext {
   const accountId = role ? "42" : null;
   return {
     user: accountId ? { id: accountId } : null,
+    organizationId: null,
     ability: buildAbility({ accountId, role }),
   } as RequestContext;
 }

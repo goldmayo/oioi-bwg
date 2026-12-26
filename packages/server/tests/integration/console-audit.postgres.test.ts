@@ -1,5 +1,5 @@
 import { eq, sql } from "drizzle-orm";
-import { afterAll, expect, test } from "vitest";
+import { afterAll, expect, test, vi } from "vitest";
 
 import { auditAction } from "../../src/audit/console-actions";
 import { getDatabase } from "../../src/db";
@@ -12,6 +12,18 @@ import {
   waveformJob,
 } from "../../src/db/schema";
 import { recordConsoleAudit } from "../../src/services/console-audit";
+import { buildSuperAdminAbility } from "../../src/auth/console-ability";
+import * as audit from "../../src/repositories/console-audit-repository";
+import { storeConsoleImage } from "../../src/services/console-image-storage";
+import {
+  PublicAssetUploadRejected,
+  uploadPublicAsset,
+} from "../../src/storage/upload-public-asset";
+
+vi.mock(import("../../src/storage/upload-public-asset"), async (original) => ({
+  ...(await original()),
+  uploadPublicAsset: vi.fn(),
+}));
 
 const url = new URL(process.env.DATABASE_URL ?? "http://invalid");
 if (
@@ -34,7 +46,7 @@ function scope() {
   } as const;
 }
 
-test("조직 없는 이벤트는 호스트의 계정 단위 작업에만 DB가 허용한다", async () => {
+test("조직 없는 계정 작업의 주체가 다르거나 전체 세션 회수인 경우 DB가 거부한다", async () => {
   for (const source of [
     { channel: "console", actorId: createEntityId(), action: auditAction.mfaReset },
     { channel: "host", operatorUid: 1000, action: auditAction.sessionsRevoked },
@@ -51,6 +63,21 @@ test("조직 없는 이벤트는 호스트의 계정 단위 작업에만 DB가 �
       cause: { code: "23514", constraint_name: "console_audit_event_scope" },
     });
   }
+});
+
+test("최초 공개 근거가 없는 응원법 이관 작업은 기록할 수 없다", async () => {
+  await expect(
+    db.transaction((tx) =>
+      recordConsoleAudit(tx, {
+        id: createEntityId(),
+        organizationId: null,
+        actor: { channel: "host", uid: 1000 },
+        action: auditAction.guidesTransferred,
+        outcome: "success",
+        details: { batchId: createEntityId(), jobId: createEntityId(), count: 1 },
+      }),
+    ),
+  ).rejects.toThrow("CONSOLE_AUDIT_LINK_INVALID");
 });
 
 test("감사 ID가 충돌하면 업무 변경과 같은 트랜잭션의 첫 감사 기록까지 취소한다", async () => {
@@ -143,45 +170,124 @@ test.each(["없는 원장", "다른 조직", "다른 수행자", "다른 행동"
   },
 );
 
-test("외부 저장 요청과 결과는 구분하되 같은 요청의 결과를 중복 기록하지 않는다", async () => {
-  const request = scope();
-  await db.transaction((tx) =>
-    recordConsoleAudit(tx, {
-      ...request,
+test.each([
+  "요청 기록 실패",
+  "결과 기록 실패",
+  "커밋 응답 유실",
+  "지속 장애",
+  "거절",
+  "시간 초과",
+  "성공",
+])("모의 이미지 저장 시 %s를 구분하고 중복 전송하지 않는다", async (scenario) => {
+  const user = { id: createEntityId() };
+  const ctx = { user, organizationId: null, ability: buildSuperAdminAbility() };
+  const storage = vi.mocked(uploadPublicAsset).mockReset();
+  const insert = vi.spyOn(audit, "insertConsoleAudit");
+  const error = new Error("unavailable");
+  const url = "https://example.invalid/private";
+  storage.mockImplementationOnce(async () => {
+    if (scenario === "거절") throw new PublicAssetUploadRejected();
+    if (scenario === "시간 초과") throw error;
+    if (scenario === "결과 기록 실패") insert.mockRejectedValueOnce(error);
+    if (scenario === "커밋 응답 유실") {
+      insert.mockImplementationOnce(async (_tx, event) => {
+        // 별도 연결에 결과가 이미 커밋됐지만 호출자에게는 오류가 돌아온 상황이다.
+        await db.transaction((tx) => recordConsoleAudit(tx, event));
+        throw error;
+      });
+    }
+    if (scenario === "지속 장애") insert.mockRejectedValue(error);
+    return { url };
+  });
+  if (scenario === "요청 기록 실패") insert.mockRejectedValueOnce(error);
+  try {
+    const image = { format: "jpeg", body: Buffer.from("private"), width: 2, height: 1 } as const;
+    const result = storeConsoleImage(ctx, "album", image);
+    if (scenario === "성공" || scenario === "결과 기록 실패" || scenario === "커밋 응답 유실")
+      await expect(result).resolves.toEqual({ url });
+    else await expect(result).rejects.toThrow();
+    const rows = await db
+      .select()
+      .from(consoleAuditEvent)
+      .where(eq(consoleAuditEvent.actorId, user.id))
+      .orderBy(consoleAuditEvent.createdAt, consoleAuditEvent.id);
+    if (scenario === "요청 기록 실패") {
+      expect(storage).not.toHaveBeenCalled();
+      expect(rows).toEqual([]);
+      return;
+    }
+    expect(storage).toHaveBeenCalledOnce();
+    const assetId = storage.mock.calls[0]![0].objectKey.split("/").at(-1)!.split(".")[0];
+    expect(rows[0]).toMatchObject({
+      organizationId: null,
       action: auditAction.imageRequested,
       outcome: "requested",
-      details: { kind: "home", assetId: createEntityId(), format: "webp", bytes: 2048 },
-    }),
-  );
-  const result = {
-    ...request,
-    id: createEntityId(),
-    action: auditAction.imageStored,
-    details: { requestId: request.id },
-  };
-  for (const extra of [
-    { organizationId: createEntityId() },
-    { actor: { ...request.actor, accountId: createEntityId() } },
-    { details: { requestId: createEntityId() } },
-    { action: auditAction.mailSubmission, outcome: "submitted" } as const,
-  ]) {
-    await expect(
-      db.transaction((tx) => recordConsoleAudit(tx, { ...result, ...extra })),
-    ).rejects.toThrow("CONSOLE_AUDIT_LINK_INVALID");
+    });
+    expect(rows[0]!.details).toEqual({
+      kind: "album",
+      assetId,
+      format: "jpeg",
+      bytes: image.body.length,
+    });
+    expect(JSON.stringify(rows)).not.toContain("private");
+    if (scenario === "시간 초과" || scenario === "지속 장애") expect(rows).toHaveLength(1);
+    else {
+      expect(rows).toHaveLength(2);
+      expect(rows[1]).toMatchObject({
+        action: auditAction.imageStored,
+        outcome: scenario === "거절" ? "failed" : "success",
+        details: { requestId: rows[0]!.id },
+      });
+    }
+  } finally {
+    insert.mockRestore();
   }
-  await db.transaction((tx) => recordConsoleAudit(tx, result));
-  await expect(
-    db.transaction((tx) => recordConsoleAudit(tx, { ...result, id: createEntityId() })),
-  ).rejects.toMatchObject({
-    cause: { code: "23505", constraint_name: "console_audit_event_request_link" },
-  });
-  expect(
-    await db.$count(
-      consoleAuditEvent,
-      eq(consoleAuditEvent.organizationId, request.organizationId),
-    ),
-  ).toBe(2);
 });
+
+test.each([null, createEntityId()])(
+  "외부 저장 요청과 결과는 같은 범위에 한 번만 연결한다 (%s)",
+  async (organizationId) => {
+    const request = { ...scope(), organizationId };
+    await db.transaction((tx) =>
+      recordConsoleAudit(tx, {
+        ...request,
+        action: auditAction.imageRequested,
+        outcome: "requested",
+        details: { kind: "home", assetId: createEntityId(), format: "webp", bytes: 2048 },
+      }),
+    );
+    const result = {
+      ...request,
+      id: createEntityId(),
+      action: auditAction.imageStored,
+      details: { requestId: request.id },
+    };
+    for (const extra of [
+      { organizationId: organizationId ? null : createEntityId() },
+      { organizationId: createEntityId() },
+      { actor: { ...request.actor, accountId: createEntityId() } },
+      { details: { requestId: createEntityId() } },
+      {
+        organizationId: organizationId ?? createEntityId(),
+        action: auditAction.mailSubmission,
+        outcome: "submitted",
+      } as const,
+    ]) {
+      await expect(
+        db.transaction((tx) => recordConsoleAudit(tx, { ...result, ...extra })),
+      ).rejects.toThrow("CONSOLE_AUDIT_LINK_INVALID");
+    }
+    await db.transaction((tx) => recordConsoleAudit(tx, result));
+    await expect(
+      db.transaction((tx) => recordConsoleAudit(tx, { ...result, id: createEntityId() })),
+    ).rejects.toMatchObject({
+      cause: { code: "23505", constraint_name: "console_audit_event_request_link" },
+    });
+    expect(
+      await db.$count(consoleAuditEvent, eq(consoleAuditEvent.actorId, request.actor.accountId)),
+    ).toBe(2);
+  },
+);
 
 test("성공한 파형 Job만 연결하고 원본 삭제 이후에도 등록 근거는 하나만 남긴다", async () => {
   const albumId = createEntityId();

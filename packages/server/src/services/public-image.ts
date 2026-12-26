@@ -51,8 +51,7 @@ export async function normalizePublicImage(input: unknown, output: "source" | "w
     if (data.length > MAX_IMAGE_SIZE) invalidImage("변환한 이미지 크기는 5MB 이하여야 합니다.");
     return {
       body: data,
-      contentType: `image/${format}`,
-      extension: format === "jpeg" ? "jpg" : format,
+      format,
       width: info.width,
       height: info.height,
     };
