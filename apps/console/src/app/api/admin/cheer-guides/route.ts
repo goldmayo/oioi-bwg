@@ -7,6 +7,7 @@ import {
   createAdminCheerGuide,
   listAdminCheerGuides,
 } from "@oioi-bwg/server/services/cheer-guide-service";
+import { recordSensitiveDenial } from "@oioi-bwg/server/services/console-access-audit";
 
 import { getRequestAuthorization, type RequestAuthorization } from "@/server/auth/request-context";
 import { jsonResponse, parseJsonRequest, toErrorResponse } from "@/server/http/api-response";
@@ -23,6 +24,7 @@ export async function GET(request: Request) {
       headers: { "Cache-Control": "private, no-store" },
     });
   } catch (error) {
+    await recordSensitiveDenial(error, authorization?.context, "content");
     return toErrorResponse(error, {
       route: "/api/admin/cheer-guides",
       ...readRequestObservation(request.headers, "/api/admin/cheer-guides"),

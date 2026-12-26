@@ -3,6 +3,7 @@ import {
   adminHomeCarouselSchema,
   saveHomeCarouselDraftSchema,
 } from "@oioi-bwg/contracts/home-carousel";
+import { recordSensitiveDenial } from "@oioi-bwg/server/services/console-access-audit";
 import { saveAdminHomeCarouselDraft } from "@oioi-bwg/server/services/home-carousel-service";
 
 import type { RequestAuthorization } from "@/server/auth/request-context";
@@ -21,6 +22,7 @@ export async function PUT(request: Request) {
       await saveAdminHomeCarouselDraft(authorization.context, input),
     );
   } catch (error) {
+    await recordSensitiveDenial(error, authorization?.context, "content");
     return toErrorResponse(error, { route: "/api/admin/home-carousel/draft", authorization });
   }
 }

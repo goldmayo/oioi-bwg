@@ -2,6 +2,7 @@
 
 import { AppError } from "@oioi-bwg/server/errors/app-error";
 import { uploadAlbumImage } from "@oioi-bwg/server/services/album-image-service";
+import { recordSensitiveDenial } from "@oioi-bwg/server/services/console-access-audit";
 import { headers } from "next/headers";
 import { ZodError } from "zod";
 
@@ -38,6 +39,7 @@ export async function uploadAlbumImageAction(formData: FormData) {
 
     if (error instanceof AppError) {
       if (error.code === "UNAUTHENTICATED" || error.code === "FORBIDDEN") {
+        await recordSensitiveDenial(error, authorization?.context, "content");
         logAuthRejection(authorization, "action_rejection_returned", "upload-album-image-action", {
           route: adminPaths.albumList,
           ...observation,

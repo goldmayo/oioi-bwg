@@ -2,6 +2,7 @@ import { consolePolicy } from "@oioi-bwg/authorization";
 import { entityIdSchema } from "@oioi-bwg/contracts/entity-id";
 import { waveformDataSchema, waveformJobSchema } from "@oioi-bwg/contracts/waveform";
 import { AppError } from "@oioi-bwg/server/errors/app-error";
+import { recordSensitiveDenial } from "@oioi-bwg/server/services/console-access-audit";
 import { getSongWaveform, importSongWaveform } from "@oioi-bwg/server/services/waveform-service";
 
 import { getRequestAuthorization, type RequestAuthorization } from "@/server/auth/request-context";
@@ -43,16 +44,18 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
   const route = "/api/admin/songs/[id]/waveform";
   let response: Response;
   try {
-    authorization = await getRequestAuthorization();
-    requireUser(authorization.context);
-    if (!consolePolicy.canManage(authorization.context.ability)) throw new AppError("FORBIDDEN");
+    const verified = await getRequestAuthorization();
+    requireUser(verified.context);
     assertConsoleOrigin(request.headers);
+    authorization = verified;
+    if (!consolePolicy.canManage(authorization.context.ability)) throw new AppError("FORBIDDEN");
     const id = entityIdSchema.parse((await context.params).id);
     const input = waveformDataSchema.parse(await readBoundedJsonBody(request));
     const job = await importSongWaveform(authorization.context, id, input);
     wakeNotificationDispatcher();
     response = jsonResponse(waveformJobSchema, job);
   } catch (error) {
+    await recordSensitiveDenial(error, authorization?.context, "waveform");
     response = toErrorResponse(error, {
       route,
       ...readRequestObservation(request.headers, route),

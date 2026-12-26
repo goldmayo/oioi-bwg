@@ -4,6 +4,7 @@ import {
   adminSongMutationResultSchema,
   updateAdminSongSchema,
 } from "@oioi-bwg/contracts/song";
+import { recordSensitiveDenial } from "@oioi-bwg/server/services/console-access-audit";
 import {
   deleteSong,
   editSong,
@@ -52,6 +53,7 @@ export async function PATCH(request: Request, context: SongRouteContext) {
     );
     return jsonResponse(adminSongMutationResultSchema, song);
   } catch (error) {
+    await recordSensitiveDenial(error, authorization?.context, "content");
     return toErrorResponse(error, {
       route: "/api/admin/songs/[id]",
       ...readRequestObservation(request.headers, "/api/admin/songs/[id]"),
@@ -68,6 +70,7 @@ export async function DELETE(request: Request, context: SongRouteContext) {
     await deleteSong((authorization = await getRequestAuthorization()).context, id);
     return new Response(null, { status: 204 });
   } catch (error) {
+    await recordSensitiveDenial(error, authorization?.context, "content");
     return toErrorResponse(error, {
       route: "/api/admin/songs/[id]",
       ...readRequestObservation(request.headers, "/api/admin/songs/[id]"),
