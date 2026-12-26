@@ -21,6 +21,7 @@ import {
   passwordCredential,
 } from "../../src/db/schema";
 import * as adminRepo from "../../src/repositories/console-admin-repository";
+import * as auditRepo from "../../src/repositories/console-audit-repository";
 import * as repo from "../../src/repositories/console-auth-transfer-repository";
 import { consoleAuthCutover } from "../../src/services/console-auth-cutover-service";
 import {
@@ -160,7 +161,7 @@ test("본인을 최초 슈퍼관리자로 이전하고 전환 중단 후 기존 
   const authorize = createConsoleRequestAuthorization(config);
   const database = { name: url.pathname.slice(1), role: url.username, serverStartedAt: "test" };
   async function apply(mode: "cutover" | "abort") {
-    const request = { organizationId, database, mode };
+    const request = { organizationId, database, mode, operatorUid: 1234 };
     const plan = await consoleAuthCutover(db, request);
     if (!("confirm" in plan) || !plan.confirm) throw new Error("전환 준비 실패");
     const result = await consoleAuthCutover(db, { ...request, confirmation: plan.confirm });
@@ -182,11 +183,17 @@ test("본인을 최초 슈퍼관리자로 이전하고 전환 중단 후 기존 
   expect(await transferConsoleAdmin(assignment, keys)).toBe("transferred");
   await apply("cutover");
   const original = await login();
+  const audit = vi.spyOn(auditRepo, "insertConsoleAudit").mockRejectedValueOnce(new Error("audit"));
+  await expect(apply("abort")).rejects.toThrow("audit");
+  expect((await authorize(original)).context.user.id).toBe(accountId);
   await apply("abort");
+  expect(audit).toHaveBeenCalledTimes(2);
   await expect(authorize(original)).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
   expect(await preflightConsoleAdmin(assignment, keys)).toBe("skipped");
   expect(await transferConsoleAdmin(assignment, keys)).toBe("skipped");
   await apply("cutover");
+  expect(audit).toHaveBeenCalledTimes(2);
+  audit.mockRestore();
   vi.setSystemTime(Date.now() + 30000);
   await login();
   const events = await db

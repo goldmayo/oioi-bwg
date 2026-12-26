@@ -3,8 +3,10 @@ import "server-only";
 import { SYSTEM_ROLE } from "@oioi-bwg/contracts/authorization";
 import { adminCommandSchema, delegatedPermissions } from "@oioi-bwg/contracts/console-admin";
 import { z } from "zod";
+import { auditAction } from "../audit/console-actions";
 import { administrationApi } from "../auth/console-admin-auth";
 import { getDatabase } from "../db";
+import { createEntityId } from "../db/entity-id";
 import { AppError } from "../errors/app-error";
 import {
   isBootstrapSuper,
@@ -25,6 +27,7 @@ import {
   type AdminConfig,
   type DeliverInvitation,
 } from "./console-admin-enrollment";
+import { recordConsoleAudit } from "./console-audit";
 
 const commandSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("list") }),
@@ -42,7 +45,7 @@ export async function manageConsoleAdmins(
   config: AdminConfig,
   cookie: string | null,
   input: z.input<typeof commandSchema>,
-  deliver: DeliverInvitation,
+  delivery: { channel: "mail" | "local"; deliver: DeliverInvitation },
 ) {
   validateAdminConfig(config);
   if (!cookie) throw new AppError("UNAUTHENTICATED");
@@ -88,29 +91,35 @@ export async function manageConsoleAdmins(
       }
       if (Date.now() - session.createdAt.getTime() > 15 * 60 * 1000)
         throw new AppError("UNAUTHENTICATED");
-      const action = cmd.action === "resend" ? "invite" : cmd.action;
-      const { targetId, name, grantId } = await execute(
-        { api, tx, organizationId, headers, actorId, version: actor.version },
-        cmd,
-      );
-      await admins.recordAdminEvent(tx, {
-        actorId,
-        organizationId,
-        action,
-        targetId,
-        role: name,
-        actions: "permission" in cmd ? auditActions(cmd.permission) : null,
-      });
-      return { targetId, grantId };
+      const scope = { api, tx, organizationId, headers, actorId, version: actor.version };
+      const change = await execute(scope, cmd);
+      const mail = await recordChange(scope, cmd, change, delivery.channel);
+      return { targetId: change.targetId, grantId: change.grantId, mail };
     })
     .catch(adminFailure);
   if ("roles" in result) return result;
-  if (result.grantId)
-    return {
-      targetId: result.targetId,
-      delivery: await deliverGrant(config, result.grantId, deliver).catch(adminFailure),
-    };
-  return { targetId: result.targetId };
+  if (!result.grantId) return { targetId: result.targetId };
+  const outcome = await deliverGrant(config, result.grantId, delivery.deliver).catch(adminFailure);
+  const mail = result.mail;
+  // 외부 호출은 재시도하지 않는다. 결과 기록 실패와 제공자의 제출 거절도 구별한다.
+  if (mail && outcome !== "unconfirmed") {
+    await getDatabase()
+      .transaction((tx) =>
+        recordConsoleAudit(tx, {
+          id: createEntityId(),
+          organizationId,
+          actor: mail.actor,
+          action: auditAction.mailSubmission,
+          outcome,
+          details: { requestId: mail.id },
+        }),
+      )
+      .catch(adminFailure);
+  }
+  return {
+    targetId: result.targetId,
+    delivery: outcome === "submitted" ? outcome : ("failed" as const),
+  };
 }
 
 type Scope = {
@@ -122,7 +131,71 @@ type Scope = {
   version: number;
 };
 type Mutation = Exclude<z.output<typeof commandSchema>, { action: "list" }>;
-type Change = { targetId: string; name: string; grantId?: string };
+type Change = {
+  targetId: string;
+  name: string;
+  grantId?: string;
+  unchanged?: true;
+  previousRoleId?: string;
+  nextRoleId?: string;
+};
+
+async function recordChange(
+  scope: Scope,
+  cmd: Mutation,
+  change: Change,
+  channel: "mail" | "local",
+) {
+  if (change.unchanged) return;
+  const { actorId, organizationId, tx } = scope;
+  const adminEventId = createEntityId();
+  await admins.recordAdminEvent(tx, {
+    id: adminEventId,
+    actorId,
+    organizationId,
+    action: cmd.action === "resend" ? "invite" : cmd.action,
+    targetId: change.targetId,
+    role: change.name,
+    actions: "permission" in cmd ? auditActions(cmd.permission) : null,
+  });
+  const actor = { channel: "console", accountId: actorId } as const;
+  const base = { organizationId, actor, outcome: "success" } as const;
+  const { previousRoleId, nextRoleId } = change;
+  if (cmd.action === "resend") {
+    await recordConsoleAudit(tx, {
+      ...base,
+      id: createEntityId(),
+      action: auditAction.invitationResent,
+      details: { adminEventId },
+    });
+  }
+  if (previousRoleId && nextRoleId) {
+    await recordConsoleAudit(tx, {
+      ...base,
+      id: createEntityId(),
+      action: auditAction.roleReplaced,
+      details: { adminEventId, previousRoleId, nextRoleId },
+    });
+  } else if (previousRoleId && cmd.action === "revoke") {
+    await recordConsoleAudit(tx, {
+      ...base,
+      id: createEntityId(),
+      action: auditAction.roleRevoked,
+      details: { adminEventId, previousRoleId },
+    });
+  }
+  if (!change.grantId || channel !== "mail") return;
+  const id = createEntityId();
+  await recordConsoleAudit(tx, {
+    id,
+    organizationId,
+    actor,
+    action: auditAction.mailRequested,
+    outcome: "requested",
+    details: { adminEventId },
+  });
+  return { id, actor };
+}
 
 async function execute(scope: Scope, cmd: Mutation): Promise<Change> {
   const { api, tx, organizationId, headers, actorId } = scope;
@@ -156,6 +229,9 @@ async function execute(scope: Scope, cmd: Mutation): Promise<Change> {
   if (!assigned) deny();
   const roleId = assigned.id;
   if (cmd.action === "updateRole") {
+    const current = delegatedPermissions.safeParse(JSON.parse(assigned.permission));
+    if (current.success && samePermissions(current.data, cmd.permission))
+      return { targetId: roleId, name, unchanged: true };
     if (!cmd.permission.WaveformSource)
       await revokeRoleOperatorConnections(tx, organizationId, name);
     await api.updateOrgRole({
@@ -170,8 +246,17 @@ async function execute(scope: Scope, cmd: Mutation): Promise<Change> {
     return { targetId: roleId, name };
   }
   if (!delegatedPermissions.safeParse(JSON.parse(assigned.permission)).success) deny();
-  if (cmd.action === "assign") return changeMember(scope, cmd);
+  if (cmd.action === "assign") return changeMember(scope, cmd, roleId);
   return invite(scope, cmd.email, cmd.role);
+}
+
+function samePermissions(
+  before: z.output<typeof delegatedPermissions>,
+  after: z.output<typeof delegatedPermissions>,
+) {
+  const oldActions = new Set(auditActions(before));
+  const next = auditActions(after);
+  return oldActions.size === next.length && next.every((action) => oldActions.has(action));
 }
 
 async function invite(
@@ -209,6 +294,7 @@ async function invite(
 async function changeMember(
   scope: Scope,
   cmd: Extract<Mutation, { action: "assign" | "revoke" }>,
+  nextRoleId?: string,
 ): Promise<Change> {
   const { organizationId, tx, actorId, headers, api } = scope;
   const targetId = cmd.userId;
@@ -217,13 +303,18 @@ async function changeMember(
   if (!account || account.role !== "ADMIN") deny();
   const current = await roles.memberForUpdate(tx, organizationId, targetId);
   if (current?.role === SYSTEM_ROLE.SUPER_ADMIN || current?.role === SYSTEM_ROLE.OWNER) deny();
-  if (cmd.action === "revoke" || current?.role !== cmd.role)
-    await revokeOperatorConnections(tx, targetId);
+  if (cmd.action === "assign" && current?.role === cmd.role)
+    return { targetId, name: cmd.role, unchanged: true };
+  // 이전 역할 행이 없는 구 멤버십도 회수할 수 있어야 한다. 없는 ID는 추정하지 않는다.
+  const previousRoleId = current
+    ? (await admins.findAdminRole(tx, organizationId, current.role))?.id
+    : undefined;
+  await revokeOperatorConnections(tx, targetId);
   if (cmd.action === "revoke") {
     if (!current) deny();
     await api.removeMember({ headers, body: { organizationId, memberIdOrEmail: current.id } });
     await revokeTransferredSessions(tx, targetId, "access");
-    return { targetId, name: current.role };
+    return { targetId, name: current.role, previousRoleId };
   }
   if (current)
     await api.updateMemberRole({
@@ -231,5 +322,5 @@ async function changeMember(
       body: { organizationId, memberId: current.id, role: cmd.role },
     });
   else if (!(await roles.restoreMember(tx, organizationId, targetId, cmd.role))) deny();
-  return { targetId, name: cmd.role };
+  return { targetId, name: cmd.role, previousRoleId, nextRoleId };
 }

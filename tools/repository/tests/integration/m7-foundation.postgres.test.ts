@@ -526,7 +526,7 @@ describe.sequential("M7 content, authorization, and persistence PostgreSQL regre
     });
   });
 
-  test("applies tracked migrations 0000 through 0021 with exact hashes", async () => {
+  test("applies tracked migrations 0000 through 0022 with exact hashes", async () => {
     const journal = JSON.parse(readFileSync("drizzle/meta/_journal.json", "utf8")) as {
       entries: { tag: string }[];
     };
@@ -557,6 +557,7 @@ describe.sequential("M7 content, authorization, and persistence PostgreSQL regre
       "0019_console_admin_recovery",
       "0020_operator_console_session",
       "0021_console_audit_event",
+      "0022_console_host_audit",
     ]);
     expect(rows.map(({ hash }) => hash)).toEqual(
       journal.entries.map(({ tag }) =>

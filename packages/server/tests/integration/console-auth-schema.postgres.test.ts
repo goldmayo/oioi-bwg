@@ -7,15 +7,21 @@ import { symmetricEncrypt } from "better-auth/crypto";
 import { organization, twoFactor } from "better-auth/plugins";
 import { createAccessControl } from "better-auth/plugins/access";
 import { defaultStatements } from "better-auth/plugins/organization/access";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { generateSync } from "otplib";
 import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { generateAdminMfaSecret } from "../../src/auth/admin-mfa-totp";
 import { createEntityId } from "../../src/db/entity-id";
-import { account, adminMfa, consoleAuthSchema as tables } from "../../src/db/schema";
+import {
+  account,
+  adminMfa,
+  consoleAuditEvent,
+  consoleAuthSchema as tables,
+} from "../../src/db/schema";
 import { getDatabase } from "../../src/db";
 import { encryptAdminMfaSecret } from "../../src/auth/admin-mfa-crypto";
+import * as audit from "../../src/repositories/console-audit-repository";
 import * as sessions from "../../src/repositories/console-auth-session-repository";
 import { managementOverview } from "../../src/repositories/console-role-repository";
 import { createConsoleRequestAuthorization } from "../../src/services/console-request-authorization";
@@ -368,3 +374,36 @@ test("세션 삭제 뒤 실패하면 MFA 초기화와 기존 세션 삭제를 �
   expect(await hasCurrentConsoleMfa(id, sessionId)).toBe(true);
   expect(await db.$count(tables.account, eq(tables.account.userId, id))).toBe(1);
 });
+
+test.each(["reset", "access"] as const)(
+  "호스트 %s 감사 저장이 실패하면 계정·인증 수단·세션과 앞선 감사까지 롤백한다",
+  async (operation) => {
+    const sessionId = createEntityId();
+    await db.insert(tables.session).values({
+      id: sessionId,
+      userId: id,
+      token: createEntityId(),
+      expiresAt: new Date(Date.now() + 60000),
+      mfaVersion: 3,
+    });
+    const count = () =>
+      db.$count(consoleAuditEvent, sql`${consoleAuditEvent.details}->>'accountId' = ${id}`);
+    const before = await count();
+    const insert = audit.insertConsoleAudit;
+    const write = vi.spyOn(audit, "insertConsoleAudit");
+    if (operation === "access") write.mockImplementationOnce(insert);
+    write.mockRejectedValueOnce(new Error("audit failure"));
+    const action =
+      operation === "reset"
+        ? resetConsoleMfa(id, 3)
+        : changeConsoleAccountAccess(
+            id,
+            { role: "ADMIN", status: "ACTIVE", version: 3 },
+            { role: "USER", status: "SUSPENDED" },
+          );
+    await expect(action).rejects.toThrow("audit failure");
+    expect(await count()).toBe(before);
+    expect(await hasCurrentConsoleMfa(id, sessionId)).toBe(true);
+    expect(await db.$count(tables.account, eq(tables.account.userId, id))).toBe(1);
+  },
+);

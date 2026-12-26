@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from "node:util";
 import { entityIdSchema } from "@oioi-bwg/contracts/entity-id";
 import { symmetricDecrypt, symmetricEncrypt } from "better-auth/crypto";
 import { z } from "zod";
+import { auditAction } from "../audit/console-actions";
 import { decryptAdminMfaSecret, encryptAdminMfaSecret } from "../auth/admin-mfa-crypto";
 import { generateAdminMfaSecret, verifyAdminMfaTotp } from "../auth/admin-mfa-totp";
 import { consolePassword } from "../auth/console-credential-migration";
@@ -32,6 +33,7 @@ import {
   validateAdminConfig,
   type AdminConfig,
 } from "./console-admin-enrollment";
+import { recordConsoleAudit } from "./console-audit";
 
 const approvalSchema = z.strictObject({
   accountId: entityIdSchema,
@@ -94,6 +96,7 @@ export async function issueAdminRecovery(
   const db = getDatabase();
   const id = createEntityId();
   const token = id + "." + randomBytes(32).toString("base64url");
+  const adminEventId = createEntityId();
   await db
     .transaction(async (tx) => {
       const facts = await lockTarget(tx, config, accountId);
@@ -105,6 +108,7 @@ export async function issueAdminRecovery(
       )
         deny();
       await recordAdminEvent(tx, {
+        id: adminEventId,
         organizationId: config.organizationId,
         operatorUid,
         recoveryRequestId: requestId,
@@ -122,7 +126,24 @@ export async function issueAdminRecovery(
   try {
     await deliver(token);
   } catch {
-    await discardRecoveryGrant(db, id).catch(adminFailure);
+    // 발급 원장은 이미 커밋됐다. 파일·파이프 전달 실패와 해당 증명의 실제 폐기를 구별한다.
+    await db
+      .transaction(async (tx) => {
+        const discarded = await discardRecoveryGrant(tx, id);
+        await recordConsoleAudit(tx, {
+          id: createEntityId(),
+          organizationId: config.organizationId,
+          actor: { channel: "host", uid: operatorUid },
+          action: auditAction.recoveryDeliveryFailed,
+          outcome: "failed",
+          details: { adminEventId, proofDiscarded: discarded.length === 1 },
+        });
+      })
+      .catch(async () => {
+        // 실패 이력 저장 장애가 전달에 실패한 증명을 다시 사용 가능하게 만들면 안 된다.
+        await discardRecoveryGrant(db, id).catch(adminFailure);
+        throw new Error("CONSOLE_RECOVERY_CLEANUP_FAILED");
+      });
     throw new Error("CONSOLE_RECOVERY_DELIVERY_FAILED");
   }
 }

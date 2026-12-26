@@ -23,7 +23,7 @@ import {
   type PgTableExtraConfigValue,
 } from "drizzle-orm/pg-core";
 
-import { auditAction, type AuditAction } from "../audit/console-actions";
+import { accountActions, auditAction, type AuditAction } from "../audit/console-actions";
 
 export const ACCOUNT_ROLES = ["USER", "REVIEWER", "ADMIN"] as const;
 export const ACCOUNT_STATUSES = ["PENDING_VERIFICATION", "ACTIVE", "SUSPENDED", "DELETED"] as const;
@@ -367,7 +367,7 @@ export const consoleAuditEvent = pgTable(
   "console_audit_event",
   {
     id: uuid().primaryKey(),
-    organizationId: uuid("organization_id").notNull(),
+    organizationId: uuid("organization_id"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .default(sql`clock_timestamp()`),
@@ -382,10 +382,11 @@ export const consoleAuditEvent = pgTable(
     index("console_audit_event_org_time").on(t.organizationId, t.createdAt, t.id),
     check(
       "console_audit_event_action",
-      sql`${t.action} in (${sql.join(
-        Object.values(auditAction).map((value) => sql.raw(`'${value}'`)),
-        sql`, `,
-      )})`,
+      sql`${t.action} in (${auditActionList(Object.values(auditAction))})`,
+    ),
+    check(
+      "console_audit_event_scope",
+      sql`${t.organizationId} is not null or (${t.channel} = 'host' and ${t.action} in (${auditActionList(accountActions)}))`,
     ),
     check(
       "console_audit_event_actor",
@@ -414,6 +415,13 @@ export const consoleAuditEvent = pgTable(
       .where(sql`${t.details} ? 'jobId'`),
   ],
 );
+
+function auditActionList(actions: readonly AuditAction[]) {
+  return sql.join(
+    actions.map((value) => sql.raw(`'${value}'`)),
+    sql`, `,
+  );
+}
 
 export const profile = pgTable(
   "profile",

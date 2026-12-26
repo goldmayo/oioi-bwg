@@ -2,7 +2,8 @@ import "server-only";
 
 import { common, emaildataplane } from "oci-sdk";
 import { z } from "zod";
-import { submitEmail } from "./oci-email-delivery";
+import { InvitationSubmissionRejected } from "../errors/invitation-submission-rejected";
+import { isDefinitiveEmailDeliveryFailure, submitEmail } from "./oci-email-delivery";
 
 const credentials = z.strictObject({
   tenancyId: z.string().regex(/^ocid1\.tenancy\.[a-z0-9.-]+$/),
@@ -48,22 +49,28 @@ export function createInvitationDelivery(origin: string, raw: string | undefined
   return async (email: string, token: string) => {
     const link = new URL("/admin-invite", url);
     link.hash = new URLSearchParams({ token }).toString();
+    let transport: ReturnType<typeof mailer>;
     try {
-      const { client, sender } = mailer(raw);
-      const result = await submitEmail(
-        client,
-        {
-          to: email,
-          subject: "어이어이바위게 관리자 초대",
-          text: `관리자 초대가 도착했어요. 아래 링크에서 비밀번호와 2단계 인증을 설정해 주세요.\n\n${link.href}\n\n예상하지 못한 초대라면 이 메일을 무시해 주세요.`,
-        },
-        sender,
-      );
-      if (!result.messageId || !result.envelopeId || result.suppressedRecipients.length)
-        throw new Error("Email submission not confirmed");
+      transport = mailer(raw);
     } catch {
-      // 설정 파싱과 SDK 예외에 주소·링크·비밀이 포함될 수 있다.
-      throw new Error("CONSOLE_INVITATION_DELIVERY_FAILED");
+      // 설정 원문을 노출하지 않고 제출 전 실패만 확정한다.
+      throw new InvitationSubmissionRejected();
     }
+    const result = await submitEmail(
+      transport.client,
+      {
+        to: email,
+        subject: "어이어이바위게 관리자 초대",
+        text: `관리자 초대가 도착했어요. 아래 링크에서 비밀번호와 2단계 인증을 설정해 주세요.\n\n${link.href}\n\n예상하지 못한 초대라면 이 메일을 무시해 주세요.`,
+      },
+      transport.sender,
+    ).catch((error: unknown) => {
+      if (isDefinitiveEmailDeliveryFailure(error)) throw new InvitationSubmissionRejected();
+      // 타임아웃·서버 오류 등은 제출 여부를 단정할 수 없다. SDK 원문은 남기지 않는다.
+      throw new Error("CONSOLE_INVITATION_DELIVERY_FAILED");
+    });
+    if (result.suppressedRecipients.length) throw new InvitationSubmissionRejected();
+    if (!result.messageId || !result.envelopeId)
+      throw new Error("CONSOLE_INVITATION_DELIVERY_FAILED");
   };
 }

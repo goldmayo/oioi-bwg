@@ -1,7 +1,8 @@
 import { entityIdSchema as id } from "@oioi-bwg/contracts/entity-id";
 import { z } from "zod";
 
-import { auditAction as action, type AuditAction } from "./console-actions";
+import { ACCOUNT_ROLES } from "../db/schema";
+import { type accountActions, auditAction as action, type AuditAction } from "./console-actions";
 
 const count = z.int32().nonnegative();
 const consoleActor = z.strictObject({ channel: z.literal("console"), accountId: id });
@@ -31,6 +32,12 @@ function event<
 
 const adminLink = z.strictObject({ adminEventId: id });
 const account = z.strictObject({ accountId: id });
+function accountEvent<A extends (typeof accountActions)[number], D extends z.ZodType>(
+  name: A,
+  details: D,
+) {
+  return event(name, host, details, success).extend({ organizationId: z.null() });
+}
 const requestLink = z.strictObject({ requestId: id });
 const querySource = z.enum(["direct", "automatic", "retry"]);
 const reason = z.enum([
@@ -117,9 +124,25 @@ export const consoleEventSchema = z.discriminatedUnion("action", [
     success,
   ),
   event(action.roleRevoked, consoleActor, adminLink.extend({ previousRoleId: id }), success),
-  event(action.accountSuspended, host, account, success),
-  event(action.accountRestored, host, account, success),
-  event(action.mfaReset, host, account, success),
+  accountEvent(action.accountSuspended, account),
+  accountEvent(action.accountRestored, account),
+  accountEvent(action.mfaReset, account),
+  accountEvent(action.accountSessionsRevoked, account),
+  accountEvent(
+    action.accountRoleChanged,
+    account
+      .extend({
+        previousRole: z.enum(ACCOUNT_ROLES),
+        nextRole: z.enum(ACCOUNT_ROLES),
+      })
+      .refine((v) => v.previousRole !== v.nextRole),
+  ),
+  event(
+    action.recoveryDeliveryFailed,
+    host,
+    adminLink.extend({ proofDiscarded: z.boolean() }),
+    z.literal("failed"),
+  ),
   event(
     action.sessionsRevoked,
     host,
@@ -136,10 +159,10 @@ export const consoleEventSchema = z.discriminatedUnion("action", [
     success,
   ),
   // 외부 응답이 불명확할 때는 요청만 유지하고, 대조가 끝나면 결과 한 건을 추가한다.
-  event(action.mailRequested, z.union([consoleActor, host]), adminLink, requested),
+  event(action.mailRequested, consoleActor, adminLink, requested),
   event(
     action.mailSubmission,
-    z.union([consoleActor, host, worker]),
+    z.union([consoleActor, worker]),
     requestLink,
     z.enum(["submitted", "failed"]),
   ),

@@ -20,10 +20,11 @@ function adminSource(event: ConsoleEvent) {
       return "assign";
     case auditAction.roleRevoked:
       return "revoke";
+    case auditAction.recoveryDeliveryFailed:
+      return "issueRecovery";
     case auditAction.invitationResent:
-      return "invite";
     case auditAction.mailRequested:
-      return event.actor.channel === "host" ? "issueRecovery" : "invite";
+      return "invite";
     default:
       return invalidLink();
   }
@@ -31,6 +32,7 @@ function adminSource(event: ConsoleEvent) {
 
 async function verifyEvidence(tx: Transaction, event: ConsoleEvent) {
   const { actor, action, details, organizationId } = event;
+  if (organizationId === null) return;
   if ("adminEventId" in details) {
     const row = await findAdminEvidence(tx, organizationId, details.adminEventId);
     if (row?.action !== adminSource(event)) invalidLink();

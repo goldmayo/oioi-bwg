@@ -31,9 +31,10 @@ export function adminAccessEnabled() {
 
 // 권한 검사와 초대 커밋을 마친 뒤에만 전달한다. 요청 헤더로 링크 주소를 결정하지 않는다.
 export function adminInvitationDelivery(baseURL: string) {
-  return async (email: string, token: string) => {
-    if (getConsoleOrigin() !== baseURL) throw new AppError("FORBIDDEN");
-    const environment = getAppEnvironment();
+  const environment = getAppEnvironment();
+  async function deliver(email: string, token: string) {
+    if (getConsoleOrigin() !== baseURL || environment !== getAppEnvironment())
+      throw new AppError("FORBIDDEN");
     if (environment === "production") {
       if (process.env.CONSOLE_INVITATION_EMAIL_ENABLED !== "true") throw new AppError("FORBIDDEN");
       const { createInvitationDelivery } =
@@ -49,7 +50,7 @@ export function adminInvitationDelivery(baseURL: string) {
     )
       throw new AppError("FORBIDDEN");
     const dir = process.env.CONSOLE_LOCAL_INVITATION_DIR;
-    if (!dir || !isAbsolute(dir) || (await realpath(dir)) !== dir || !process.getuid)
+    if (!process.getuid || !dir || !isAbsolute(dir) || (await realpath(dir)) !== dir)
       throw new AppError("FORBIDDEN");
     const stat = await lstat(dir);
     if (!stat.isDirectory() || stat.uid !== process.getuid() || (stat.mode & 0o777) !== 0o700)
@@ -60,5 +61,6 @@ export function adminInvitationDelivery(baseURL: string) {
       mode: 0o600,
       flag: "wx",
     });
-  };
+  }
+  return { channel: environment === "production" ? "mail" : "local", deliver } as const;
 }
