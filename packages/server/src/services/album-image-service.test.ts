@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AccountRole } from "../db/schema";
@@ -26,14 +27,22 @@ function imageFile(type: string, size = 1) {
   return new File([new Uint8Array(size)], "album-image", { type });
 }
 
-describe("uploadAlbumImage authorization", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    uploadPublicAsset.mockResolvedValue({
-      url: "https://assets.oioibawige.com/images/albums/image-id.webp",
-    });
-  });
+const url = "https://assets.example.test/images/albums/image-id.webp";
+beforeEach(() => {
+  vi.clearAllMocks();
+  uploadPublicAsset.mockResolvedValue({ url });
+});
 
+function fixture() {
+  return sharp({ create: { width: 12, height: 8, channels: 3, background: "#224466" } });
+}
+
+function upload(bytes: Buffer, type: string) {
+  const file = new File([new Uint8Array(bytes)], "album", { type });
+  return uploadAlbumImage(requestContext("ADMIN"), file);
+}
+
+describe("uploadAlbumImage authorization", () => {
   it.each([
     ["guest", null, "UNAUTHENTICATED"],
     ["USER", "USER", "FORBIDDEN"],
@@ -42,30 +51,15 @@ describe("uploadAlbumImage authorization", () => {
     const context = requestContext(role);
 
     await expect(uploadAlbumImage(context, null)).rejects.toEqual(new AppError(code));
-    await expect(uploadAlbumImage(context, imageFile("image/webp"))).rejects.toEqual(
-      new AppError(code),
-    );
+    const file = imageFile("image/webp");
+    const read = vi.spyOn(file, "arrayBuffer");
+    await expect(uploadAlbumImage(context, file)).rejects.toEqual(new AppError(code));
+    expect(read).not.toHaveBeenCalled();
     expect(uploadPublicAsset).not.toHaveBeenCalled();
-  });
-
-  it("allows ADMIN and uploads only after validation", async () => {
-    await expect(
-      uploadAlbumImage(requestContext("ADMIN"), imageFile("image/webp")),
-    ).resolves.toEqual({
-      url: "https://assets.oioibawige.com/images/albums/image-id.webp",
-    });
-    expect(uploadPublicAsset).toHaveBeenCalledTimes(1);
   });
 });
 
 describe("uploadAlbumImage validation", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    uploadPublicAsset.mockResolvedValue({
-      url: "https://assets.oioibawige.com/images/albums/image-id.webp",
-    });
-  });
-
   it.each([
     ["missing file", null, "파일이 없습니다."],
     ["string entry", "not-a-file", "파일이 없습니다."],
@@ -84,28 +78,74 @@ describe("uploadAlbumImage validation", () => {
     expect(uploadPublicAsset).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["image/avif", "avif"],
-    ["image/jpeg", "jpg"],
-    ["image/png", "png"],
-    ["image/webp", "webp"],
-  ])("maps %s to the %s extension", async (contentType, extension) => {
-    const file = imageFile(contentType, 2);
+  it.each(["avif", "jpeg", "png", "webp"] as const)(
+    "%s 표지의 형식과 표시 방향을 유지하고 부가 정보를 제거한다",
+    async (format) => {
+      const marker = "synthetic-artist";
+      const bytes = await fixture()
+        .withMetadata({ orientation: 6 })
+        .withExifMerge({ IFD0: { Artist: marker } })
+        .withXmp('<x:xmpmeta xmlns:x="adobe:ns:meta/">synthetic-xmp</x:xmpmeta>')
+        .toFormat(format)
+        .toBuffer();
+      const original = await sharp(bytes).metadata();
+      expect(original.exif?.includes(marker)).toBe(true);
+      expect(original.xmpAsString).toContain("synthetic-xmp");
+      const contentType = `image/${format}`;
+      await expect(upload(bytes, contentType)).resolves.toEqual({ url });
+      expect(uploadPublicAsset).toHaveBeenCalledTimes(1);
+      const saved = uploadPublicAsset.mock.calls[0]![0];
+      const extension = format === "jpeg" ? "jpg" : format;
+      expect(saved.objectKey).toMatch(new RegExp(`^images/albums/[0-9a-f-]{36}\\.${extension}$`));
+      expect(saved.contentType).toBe(contentType);
+      const metadata = await sharp(saved.body).metadata();
+      expect(metadata.format).toBe(original.format);
+      if (format === "avif") expect(metadata.compression).toBe("av1");
+      expect([metadata.width, metadata.height]).toEqual([8, 12]);
+      expect(metadata.orientation).toBeUndefined();
+      expect(metadata.exif).toBeUndefined();
+      expect(metadata.xmp).toBeUndefined();
+      expect(metadata.iptc).toBeUndefined();
+      expect(Buffer.from(saved.body).includes(marker)).toBe(false);
+    },
+  );
 
-    await uploadAlbumImage(requestContext("ADMIN"), file);
-
-    expect(uploadPublicAsset).toHaveBeenCalledWith({
-      objectKey: expect.stringMatching(new RegExp(`^images/albums/[0-9a-f-]{36}\\.${extension}$`)),
-      body: new Uint8Array([0, 0]),
-      contentType,
-    });
+  it("빈 파일·형식 불일치·손상·치수 초과는 업로드하지 않는다", async () => {
+    const png = await fixture().png().toBuffer();
+    const wide = await sharp({
+      create: { width: 16385, height: 1, channels: 3, background: "red" },
+    })
+      .png()
+      .toBuffer();
+    for (const bytes of [Buffer.alloc(0), png.subarray(0, 40), wide]) {
+      await expect(upload(bytes, "image/png")).rejects.toThrow("이미지");
+    }
+    await expect(upload(png, "image/jpeg")).rejects.toThrow("이미지");
+    expect(uploadPublicAsset).not.toHaveBeenCalled();
   });
 
-  it("accepts a file at the exact 5 MiB boundary", async () => {
-    await uploadAlbumImage(requestContext("ADMIN"), imageFile("image/png", MAX_IMAGE_SIZE));
+  it("여러 프레임을 첫 장으로 축소해 저장하지 않는다", async () => {
+    const frames = Buffer.concat([Buffer.alloc(64), Buffer.alloc(64, 255)]);
+    const bytes = await sharp(frames, {
+      raw: { width: 8, height: 16, pageHeight: 8, channels: 1 },
+    })
+      .webp({ delay: [100, 100] })
+      .toBuffer();
+    expect((await sharp(bytes).metadata()).pages).toBe(2);
+    await expect(upload(bytes, "image/webp")).rejects.toThrow("이미지");
+    expect(uploadPublicAsset).not.toHaveBeenCalled();
+  });
 
-    const input = uploadPublicAsset.mock.calls[0]?.[0] as { body: Uint8Array };
-    expect(input.body).toHaveLength(MAX_IMAGE_SIZE);
-    expect(uploadPublicAsset).toHaveBeenCalledTimes(1);
+  it("5 MiB 경계의 입력도 새로 인코딩한 이미지로만 저장한다", async () => {
+    const padded = Buffer.alloc(MAX_IMAGE_SIZE);
+    (await fixture().png().toBuffer()).copy(padded);
+    await upload(padded, "image/png");
+    expect(uploadPublicAsset.mock.calls[0]![0].body.length).toBeLessThan(MAX_IMAGE_SIZE);
+  });
+
+  it("저장소의 실패를 이미지 검증 오류로 바꾸지 않는다", async () => {
+    const error = new Error("storage unavailable");
+    uploadPublicAsset.mockRejectedValueOnce(error);
+    await expect(upload(await fixture().png().toBuffer(), "image/png")).rejects.toBe(error);
   });
 });

@@ -1,10 +1,10 @@
 ---
 title: "Content / i18n / Assets / Runtime Architecture"
 document_id: "11"
-version: "1.15"
+version: "1.16"
 status: "active"
 authority: "architecture"
-updated_at: "2026-12-15"
+updated_at: "2026-12-26"
 depends_on:
   - "01"
   - "05"
@@ -19,7 +19,7 @@ tags:
   - "runtime"
 ---
 
-# oioi-bwg Content / i18n / Assets / Runtime Architecture v1.15
+# oioi-bwg Content / i18n / Assets / Runtime Architecture v1.16
 
 ## 1. 목적
 
@@ -138,6 +138,13 @@ Cloudflare R2 + assets.oioibawige.com custom domain
   기록하며, browser에 R2 쓰기 credential을 노출하지 않는다.
 - R2 custom domain은 public asset delivery와 cache를 담당한다.
 - DB에는 provider-specific temporary URL 대신 stable asset identifier 또는 canonical URL 저장을 우선한다.
+
+2026-12-26 [#530](https://github.com/goldmayo/oioi-bwg/issues/530)에서 신규 앨범 표지의 원본 부가 정보가 공개 저장소에 전달되는 문제를 다룬다.
+권한을 확인한 서버에서 AVIF·JPEG·PNG·WebP의 실제 형식과 선언한 MIME을 대조한다.
+단일 프레임, 최대 4천만 픽셀, 가로·세로 각각 16,384픽셀 이하, 입력·출력 각각 5 MiB 이하로 제한한다.
+방향을 픽셀에 반영한 뒤 같은 형식으로 다시 인코딩해 원본 EXIF·XMP 등의 복사를 막는다.
+재인코딩은 화질과 크기를 바꿀 수 있다. 파일명만 바꾸거나 변환 실패 시 원본을 대신 저장하지 않는다.
+이 규칙은 기존 자산이나 직접 입력한 URL을 일괄 변경하지 않는다.
 
 2026-11-29 홈 이미지 CMS의 구현 계약도 같은 서버 R2 업로드 경계를 사용한다. Console multipart Route Handler에서
 인증·MFA·Origin과 본문 상한을 확인하고 전용 image service가 실제 디코딩·정규화 후 새 object를 저장한다.

@@ -19,6 +19,7 @@ it.each(["png", "jpeg", "webp", "avif"] as const)(
     const bytes = await sharp({
       create: { width: 80, height: 30, channels: 3, background: "#204050" },
     })
+      .withExif({ IFD0: { Artist: "synthetic-artist" } })
       .toFormat(format)
       .toBuffer();
     const file = new File([new Uint8Array(bytes)], "banner", { type: `image/${format}` });
@@ -31,7 +32,9 @@ it.each(["png", "jpeg", "webp", "avif"] as const)(
     const input = upload.mock.calls[0]![0];
     expect(input.objectKey).toMatch(/^images\/home-carousel\/[0-9a-f-]+\.webp$/);
     expect(input.contentType).toBe("image/webp");
-    expect((await sharp(input.body).metadata()).format).toBe("webp");
+    const metadata = await sharp(input.body).metadata();
+    expect(metadata.format).toBe("webp");
+    expect(metadata.exif).toBeUndefined();
   },
 );
 it("형식 위조·손상·빈 파일·용량 초과는 storage 호출 전에 거절한다", async () => {
