@@ -279,7 +279,13 @@ test.each([
   });
   if (scenario === "요청 기록 실패") insert.mockRejectedValueOnce(error);
   try {
-    const image = { format: "jpeg", body: Buffer.from("private"), width: 2, height: 1 } as const;
+    const image = {
+      format: "jpeg" as const,
+      body: Buffer.from("private"),
+      width: 2,
+      height: 1,
+      variants: [],
+    };
     const result = storeConsoleImage(ctx, "album", image);
     if (scenario === "성공" || scenario === "결과 기록 실패" || scenario === "커밋 응답 유실")
       await expect(result).resolves.toEqual({ url });
@@ -319,6 +325,65 @@ test.each([
     }
   } finally {
     insert.mockRestore();
+  }
+});
+
+test.each([
+  ["저장 성공", 3, "success"],
+  ["두 번째 파생본 거절", 2, "failed"],
+  ["기본 파일 거절", 3, "failed"],
+  ["파생본 응답 유실", 2, undefined],
+  ["결과 기록 재시도", 3, "success"],
+] as const)("앨범 표지 묶음의 %s를 한 요청으로 대조한다", async (scenario, count, outcome) => {
+  const user = { id: createEntityId() };
+  const ctx = { user, organizationId: null, ability: buildSuperAdminAbility() };
+  const image = {
+    format: "jpeg" as const,
+    width: 300,
+    height: 300,
+    body: Buffer.alloc(100),
+    variants: [
+      { width: 96, body: Buffer.alloc(10) },
+      { width: 192, body: Buffer.alloc(20) },
+    ],
+  };
+  const insert = vi.spyOn(audit, "insertConsoleAudit");
+  const storage = vi.mocked(uploadPublicAsset).mockReset();
+  storage.mockImplementation(async ({ objectKey }) => {
+    if (storage.mock.calls.length === count) {
+      if (outcome === "failed") throw new PublicAssetUploadRejected();
+      if (!outcome) throw new Error("timeout");
+      if (scenario === "결과 기록 재시도") insert.mockRejectedValueOnce(new Error("unavailable"));
+    }
+    return { url: "https://example.invalid/" + objectKey };
+  });
+  try {
+    const result = storeConsoleImage(ctx, "album", image);
+    if (outcome === "success")
+      await expect(result).resolves.toEqual({ url: expect.stringMatching(/\/300\.jpg$/) });
+    else await expect(result).rejects.toThrow();
+    const rows = await db
+      .select()
+      .from(consoleAuditEvent)
+      .where(eq(consoleAuditEvent.actorId, user.id))
+      .orderBy(consoleAuditEvent.createdAt, consoleAuditEvent.id);
+    const assetId = storage.mock.calls[0]![0].objectKey.split("/")[3];
+    const prefix = `images/albums/v1/${assetId}/96-192/`;
+    expect(storage.mock.calls.map(([file]) => file.objectKey)).toEqual(
+      ["96.webp", "192.webp", "300.jpg"].slice(0, count).map((name) => prefix + name),
+    );
+    expect(rows).toHaveLength(outcome ? 2 : 1);
+    expect(rows[0]!.action).toBe(auditAction.imageRequested);
+    expect(rows[0]!.details).toEqual({ kind: "album", format: "jpeg", assetId, bytes: 130 });
+    if (outcome)
+      expect(rows[1]).toMatchObject({
+        action: auditAction.imageStored,
+        outcome,
+        details: { requestId: rows[0]!.id },
+      });
+  } finally {
+    insert.mockRestore();
+    storage.mockReset();
   }
 });
 

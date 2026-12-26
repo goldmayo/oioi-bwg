@@ -32,7 +32,27 @@ async function recordStorageResult(event: Result) {
   }
 }
 
-/** 각 업무가 인가와 인코딩을 마친 뒤 호출한다. 외부 저장은 DB 트랜잭션 밖에서 한 번만 수행한다. */
+/** 파생본을 모두 저장한 뒤에만 기본 파일을 발행한다. 이미 저장한 파일은 롤백되지 않는다. */
+async function uploadImageFiles(kind: "album" | "home", assetId: string, image: Image) {
+  const folder = kind === "album" ? "albums" : "home-carousel";
+  const ext = image.format === "jpeg" ? "jpg" : image.format;
+  let objectKey = `images/${folder}/${assetId}.${ext}`;
+  if (image.variants.length) {
+    const widths = image.variants.map(({ width }) => width).join("-");
+    const directory = `images/albums/v1/${assetId}/${widths}`;
+    for (const variant of image.variants) {
+      await uploadPublicAsset({
+        objectKey: `${directory}/${variant.width}.webp`,
+        body: variant.body,
+        contentType: "image/webp",
+      });
+    }
+    objectKey = `${directory}/${image.width}.${ext}`;
+  }
+  return uploadPublicAsset({ objectKey, body: image.body, contentType: `image/${image.format}` });
+}
+
+/** 인가와 인코딩을 마친 한 자산에 요청 하나와 확인된 결과 하나만 남긴다. */
 export async function storeConsoleImage(
   ctx: AuthenticatedRequestContext,
   kind: "album" | "home",
@@ -40,14 +60,13 @@ export async function storeConsoleImage(
 ) {
   const scope = consoleAuditScope(ctx);
   const requestId = createEntityId();
-  const bytes = image.body.length;
+  const bytes = image.variants.reduce((sum, file) => sum + file.body.length, image.body.length);
   const details =
     kind === "album"
       ? ({ kind, assetId: crypto.randomUUID(), format: image.format, bytes } as const)
       : ({ kind, assetId: createEntityId(), format: "webp", bytes } as const);
-  if (details.format !== image.format) throw new Error("CONSOLE_IMAGE_FORMAT_INVALID");
-  const folder = kind === "album" ? "albums" : "home-carousel";
-  const ext = image.format === "jpeg" ? "jpg" : image.format;
+  if (kind === "home" && (image.format !== "webp" || image.variants.length))
+    throw new Error("CONSOLE_IMAGE_FORMAT_INVALID");
   await getDatabase().transaction((tx) =>
     recordConsoleAudit(tx, {
       ...scope,
@@ -63,15 +82,13 @@ export async function storeConsoleImage(
     action: auditAction.imageStored,
     details: { requestId },
   } as const;
-  const asset = await uploadPublicAsset({
-    objectKey: `images/${folder}/${details.assetId}.${ext}`,
-    body: image.body,
-    contentType: `image/${image.format}`,
-  }).catch(async (error: unknown) => {
-    if (error instanceof PublicAssetUploadRejected)
-      await recordStorageResult({ ...result, outcome: "failed" });
-    throw error;
-  });
+  const asset = await uploadImageFiles(kind, details.assetId, image).catch(
+    async (error: unknown) => {
+      if (error instanceof PublicAssetUploadRejected)
+        await recordStorageResult({ ...result, outcome: "failed" });
+      throw error;
+    },
+  );
   await recordStorageResult({ ...result, outcome: "success" });
   return asset;
 }

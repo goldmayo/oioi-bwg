@@ -11,5 +11,5 @@ import { normalizePublicImage } from "./public-image";
 export async function uploadAlbumImage(ctx: RequestContext, rawFile: unknown) {
   requireUser(ctx);
   if (!consolePolicy.canManage(ctx.ability)) throw new AppError("FORBIDDEN");
-  return storeConsoleImage(ctx, "album", await normalizePublicImage(rawFile, "source"));
+  return storeConsoleImage(ctx, "album", await normalizePublicImage(rawFile, "album"));
 }

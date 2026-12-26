@@ -5,11 +5,10 @@ import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import gsap from "gsap";
 import { ChevronRight, Search } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 import { z } from "zod";
 
-import type { AlbumSong } from "@/entities/album";
+import { AlbumCover, type AlbumSong } from "@/entities/album";
 
 import { Form, FormControl, FormField, FormItem } from "@/shared/ui/form";
 import { Input } from "@/shared/ui/input";
@@ -129,12 +128,11 @@ export function FilteredChantList({ initialSongs }: FilteredChantListProps) {
               >
                 <div className="flex min-w-0 items-center gap-4">
                   <div className="bg-muted relative h-14 w-14 shrink-0 overflow-hidden rounded-xl">
-                    <Image
+                    <AlbumCover
                       src={song.albumCover}
                       alt={song.albumName}
-                      fill
-                      className="object-cover transition-transform duration-500 group-hover:scale-110"
-                      sizes="60px"
+                      className="transition-transform duration-500 group-hover:scale-110"
+                      sizes="56px"
                     />
                   </div>
                   <div className="flex min-w-0 flex-col gap-0.5">
