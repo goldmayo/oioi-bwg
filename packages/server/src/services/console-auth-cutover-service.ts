@@ -12,7 +12,7 @@ import {
   revokeCutoverTargets,
 } from "../repositories/console-auth-cutover-repository";
 import { readLoginFacts } from "../repositories/console-login-repository";
-import { recordConsoleAudit } from "./console-audit";
+import { recordConsoleAudit, recordOperatorRevocations } from "./console-audit";
 
 // 운영자 도구 전용. Auth.js 서명 키 교체와 진입점 중단은 호스트에서 따로 진행한다.
 export function consoleAuthCutover(
@@ -63,13 +63,15 @@ export function consoleAuthCutover(
         .digest("hex");
       if (!apply) return { success: true, applied: false, ...summary, confirm };
       if (confirmation !== confirm) throw new AppError("FORBIDDEN");
-      // 실행 시 잠근 전체 대상의 건수만 기록한다. 조직은 최초 슈퍼를 확인한 기준이다.
+      // 전체 집계의 조직은 최초 슈퍼를 확인한 기준이다. 실제 승인 회수는 각 연결의 조직에 기록한다.
       if (details.sessions + details.loginProofs + details.operators + details.push > 0) {
+        const actor = { channel: "host", uid: request.operatorUid } as const;
+        if (details.operators) await recordOperatorRevocations(tx, "all", actor, mode);
         await revokeCutoverTargets(tx);
         await recordConsoleAudit(tx, {
           id: createEntityId(),
           organizationId,
-          actor: { channel: "host", uid: request.operatorUid },
+          actor,
           action: auditAction.sessionsRevoked,
           outcome: "success",
           details,

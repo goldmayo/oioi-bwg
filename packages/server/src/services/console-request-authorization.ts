@@ -55,7 +55,7 @@ export async function authorizeOperatorAccount(
   if (current.mfaVersion !== mfaVersion) throw new AppError("UNAUTHENTICATED");
   const { ability } = current.context;
   if (!waveformPolicy.canApproveOperator(ability)) throw new AppError("FORBIDDEN");
-  return createOperatorContext(accountId);
+  return createOperatorContext(accountId, organizationId);
 }
 
 // 서버 설정으로 조직을 고정한다. Auth.js의 ADMIN 규칙과 합산하거나 실패 시 대체 인증하지 않는다.

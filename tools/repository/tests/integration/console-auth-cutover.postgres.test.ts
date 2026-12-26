@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { generateSync } from "otplib";
 import { afterAll, expect, test } from "vitest";
 
@@ -25,7 +25,11 @@ import {
   completeAdminEnrollment,
 } from "@oioi-bwg/server/services/console-admin-enrollment";
 import { beginConsoleLogin } from "@oioi-bwg/server/services/console-login-service";
-import { createOperatorGrant } from "@oioi-bwg/server/services/operator-auth-service";
+import {
+  approveOperatorGrant,
+  createOperatorGrant,
+} from "@oioi-bwg/server/services/operator-auth-service";
+import { buildAbility } from "@oioi-bwg/server/auth/ability";
 import { runInTerminal } from "./operator-terminal";
 
 const url = new URL(process.env.DATABASE_URL ?? "http://invalid");
@@ -84,7 +88,7 @@ async function setup(organizationId: string) {
     otp: generateSync({ secret: enrollment.secret }),
   });
   await beginConsoleLogin(config, recipient, password);
-  return userId;
+  return { userId, legacyId: id };
 }
 
 test("전환 전 일괄 폐기는 대상을 다시 확인하고 기존 로그인·운영 도구·푸시만 원자적으로 회수한다", async () => {
@@ -119,7 +123,7 @@ test("전환 전 일괄 폐기는 대상을 다시 확인하고 기존 로그인
   const apply = (confirm: string, mode = "cutover") =>
     run(mode, "--apply", "--all-console", "--reason-file", reason, "--confirm", confirm);
   expect((await run("cutover")).output).toContain("SUPER_NOT_READY");
-  const userId = await setup(organizationId);
+  const { userId, legacyId } = await setup(organizationId);
   const expiresAt = new Date(Date.now() + 600000);
   const session = {
     userId,
@@ -134,7 +138,26 @@ test("전환 전 일괄 폐기는 대상을 다시 확인하고 기존 로그인
     .insert(auth.verification)
     .values({ identifier: grant, value: createEntityId(), expiresAt });
   const operator = await createOperatorGrant();
+  await approveOperatorGrant(
+    {
+      user: { id: legacyId },
+      organizationId: null,
+      ability: buildAbility({ accountId: legacyId, role: "ADMIN" }),
+    },
+    1,
+    operator.userCode,
+  );
   await createOperatorGrant(new Date(), organizationId);
+  const operatorRevocations = () =>
+    db
+      .select()
+      .from(consoleAuditEvent)
+      .where(
+        and(
+          eq(consoleAuditEvent.action, "operator.revoked"),
+          sql`${consoleAuditEvent.details} ->> 'approvedBy' = ${legacyId}`,
+        ),
+      );
   const fid = createEntityId();
   await db.insert(pushInstallation).values({
     fid,
@@ -177,8 +200,17 @@ test("전환 전 일괄 폐기는 대상을 다시 확인하고 기존 로그인
   expect((await apply(initial.confirm)).output).toContain("STATE_CHANGED");
   const plan = await check();
   expect(await revocations()).toEqual([]);
+  expect(await operatorRevocations()).toEqual([]);
   const result = await apply(plan.confirm);
   expect(result.exit).toBe(0);
+  expect(await operatorRevocations()).toMatchObject([
+    {
+      channel: "host",
+      operatorUid: process.getuid!(),
+      organizationId: null,
+      details: { reason: "cutover", approvedBy: legacyId, connectionId: expect.any(String) },
+    },
+  ]);
   const evidence = {
     channel: "host",
     actorId: null,

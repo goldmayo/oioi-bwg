@@ -8,6 +8,8 @@ import type {
   WaveformStartInput,
   WaveformTerminal,
 } from "@oioi-bwg/contracts/waveform";
+import { auditAction } from "../audit/console-actions";
+import type { ConsoleEvent } from "../audit/console-event";
 import { requireUser, type RequestContext } from "../auth/request-context";
 import { getDatabase, type DbExecutor, type Transaction } from "../db";
 import { createEntityId } from "../db/entity-id";
@@ -25,6 +27,7 @@ import {
   storeWaveform,
   updateWaveformJob,
 } from "../repositories/waveform-repository";
+import { recordConsoleAudit, waveformAuditScope } from "./console-audit";
 import { recordWaveformNotification } from "./notification-service";
 function admin(ctx: RequestContext) {
   requireUser(ctx);
@@ -64,6 +67,27 @@ export async function getSongWaveform(ctx: RequestContext, id: string) {
   if (!row) throw new AppError("SONG_NOT_FOUND");
   return row.data && row.data.source.id === row.videoId ? row.data : null;
 }
+
+type Registration = Extract<ConsoleEvent, { action: typeof auditAction.waveformRegistered }>;
+
+/** 성공 Job과 같은 트랜잭션에서 실제로 저장한 결과만 기록한다. 요청자는 알림 대상이다. */
+async function registerWaveform(
+  tx: Transaction,
+  job: Pick<WaveformJob, "id" | "songId" | "videoId">,
+  data: WaveformData,
+  scope: Pick<Registration, "organizationId" | "actor">,
+) {
+  const change = await storeWaveform(tx, { songId: job.songId, videoId: job.videoId, data });
+  if (!change) return;
+  await recordConsoleAudit(tx, {
+    ...scope,
+    id: createEntityId(),
+    action: auditAction.waveformRegistered,
+    outcome: "success",
+    details: { jobId: job.id, replaced: change.replaced },
+  });
+}
+
 /** 관리자 로컬 분석 결과를 원자적으로 등록한다. Runner attempt를 사칭하지 않는다. */
 export async function importSongWaveform(
   ctx: RequestContext,
@@ -73,6 +97,7 @@ export async function importSongWaveform(
 ) {
   requireUser(ctx);
   if (!waveformPolicy.canRegister(ctx.ability)) throw new AppError("FORBIDDEN");
+  const scope = waveformAuditScope(ctx);
   const accountId = ctx.user.id;
   return getDatabase().transaction(async (tx) => {
     const song = await lockWaveformSong(tx, songId);
@@ -89,7 +114,6 @@ export async function importSongWaveform(
     const job = active ?? (await insertWaveformJob(tx, songId, result.source.id));
     await lockWaveformJob(tx, job.id);
     await insertWaveformRequester(tx, job.id, accountId);
-    await storeWaveform(tx, { songId, videoId: result.source.id, data: result });
     const finished = await updateWaveformJob(tx, job.id, {
       status: "SUCCEEDED",
       attemptId: createEntityId(),
@@ -97,6 +121,7 @@ export async function importSongWaveform(
       errorCode: null,
       finishedAt: new Date().toISOString(),
     });
+    await registerWaveform(tx, finished, result, scope);
     await notifyWaveformRequesters(tx, job.id, "SUCCEEDED");
     return project(ctx, { job: finished, slug: song.slug });
   });
@@ -217,18 +242,24 @@ export async function completeWaveformJob(input: WaveformTerminal) {
       return ack(false);
     let status = input.status;
     let errorCode = input.status === "FAILED" ? input.errorCode : null;
-    if (input.status === "SUCCEEDED") {
-      if (song.youtubeId !== job.videoId || input.result.source.id !== job.videoId) {
-        status = "FAILED";
-        errorCode = "SOURCE_CHANGED";
-      } else
-        await storeWaveform(tx, { songId: job.songId, videoId: job.videoId, data: input.result });
+    if (
+      input.status === "SUCCEEDED" &&
+      (song.youtubeId !== job.videoId || input.result.source.id !== job.videoId)
+    ) {
+      status = "FAILED";
+      errorCode = "SOURCE_CHANGED";
     }
     await updateWaveformJob(tx, job.id, {
       status,
       errorCode,
       finishedAt: new Date().toISOString(),
     });
+    if (input.status === "SUCCEEDED" && status === "SUCCEEDED") {
+      await registerWaveform(tx, job, input.result, {
+        organizationId: null,
+        actor: { channel: "worker" },
+      });
+    }
     await notifyWaveformRequesters(tx, job.id, status);
     return { ...ack(true), status };
   });

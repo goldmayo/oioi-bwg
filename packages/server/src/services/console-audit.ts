@@ -5,6 +5,8 @@ import { consoleEventSchema, type ConsoleEvent } from "../audit/console-event";
 import type { AuthenticatedRequestContext } from "../auth/request-context";
 import { AppError } from "../errors/app-error";
 import type { Transaction } from "../db";
+import { createEntityId } from "../db/entity-id";
+import { lockActiveOperatorConnections } from "../repositories/operator-session-repository";
 import {
   findAdminEvidence,
   findExternalRequest,
@@ -19,10 +21,21 @@ function invalidLink(): never {
 
 /** 조직이 없는 Auth.js 요청과 Console 인증을 거치지 않은 요청을 구별한다. */
 export function consoleAuditScope(ctx: AuthenticatedRequestContext) {
-  if (ctx.organizationId === undefined) throw new AppError("FORBIDDEN");
+  if (ctx.channel === "operator" || ctx.organizationId === undefined)
+    throw new AppError("FORBIDDEN");
   return {
     organizationId: ctx.organizationId,
     actor: { channel: "console", accountId: ctx.user.id },
+  } as const;
+}
+
+/** 동일한 파형 등록 서비스에 진입한 서버 인증 경로를 사용한다. */
+export function waveformAuditScope(ctx: AuthenticatedRequestContext) {
+  if (ctx.channel !== "operator") return consoleAuditScope(ctx);
+  if (ctx.organizationId === undefined) throw new AppError("FORBIDDEN");
+  return {
+    organizationId: ctx.organizationId,
+    actor: { channel: ctx.channel, accountId: ctx.user.id },
   } as const;
 }
 
@@ -78,4 +91,26 @@ export async function recordConsoleAudit(tx: Transaction, input: ConsoleEvent): 
   if (!result.success) throw new Error("CONSOLE_AUDIT_EVENT_INVALID");
   await verifyEvidence(tx, result.data);
   await insertConsoleAudit(tx, result.data);
+}
+
+type Revocation = Extract<ConsoleEvent, { action: typeof auditAction.operatorRevoked }>;
+
+/** 호출 서비스가 같은 tx에서 연결을 제거하거나 MFA 버전을 바꾼다. 인증 비밀은 조회하지 않는다. */
+export async function recordOperatorRevocations(
+  tx: Transaction,
+  target: Parameters<typeof lockActiveOperatorConnections>[1],
+  actor: Revocation["actor"],
+  reason: Revocation["details"]["reason"],
+) {
+  const connections = await lockActiveOperatorConnections(tx, target);
+  for (const { connectionId, organizationId, approvedBy } of connections) {
+    await recordConsoleAudit(tx, {
+      id: createEntityId(),
+      organizationId,
+      actor,
+      action: auditAction.operatorRevoked,
+      outcome: "success",
+      details: { connectionId, approvedBy, reason },
+    });
+  }
 }

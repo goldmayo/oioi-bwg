@@ -15,10 +15,7 @@ import {
 import * as admins from "../repositories/console-admin-repository";
 import * as roles from "../repositories/console-role-repository";
 import { revokeTransferredSessions } from "../repositories/console-auth-session-repository";
-import {
-  revokeOperatorConnections,
-  revokeRoleOperatorConnections,
-} from "../repositories/operator-session-repository";
+import { revokeOperatorConnections } from "../repositories/operator-session-repository";
 import {
   adminFailure,
   validateAdminConfig,
@@ -27,7 +24,7 @@ import {
   type AdminConfig,
   type DeliverInvitation,
 } from "./console-admin-enrollment";
-import { recordConsoleAudit } from "./console-audit";
+import { recordConsoleAudit, recordOperatorRevocations } from "./console-audit";
 
 const commandSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("list") }),
@@ -232,8 +229,16 @@ async function execute(scope: Scope, cmd: Mutation): Promise<Change> {
     const current = delegatedPermissions.safeParse(JSON.parse(assigned.permission));
     if (current.success && samePermissions(current.data, cmd.permission))
       return { targetId: roleId, name, unchanged: true };
-    if (!cmd.permission.WaveformSource)
-      await revokeRoleOperatorConnections(tx, organizationId, name);
+    if (!cmd.permission.WaveformSource) {
+      const target = { organizationId, role: name };
+      await recordOperatorRevocations(
+        tx,
+        target,
+        { channel: "console", accountId: actorId },
+        "roleRevoked",
+      );
+      await revokeOperatorConnections(tx, target);
+    }
     await api.updateOrgRole({
       headers,
       body: { organizationId, roleId, data: { permission: cmd.permission } },
@@ -309,7 +314,14 @@ async function changeMember(
   const previousRoleId = current
     ? (await admins.findAdminRole(tx, organizationId, current.role))?.id
     : undefined;
-  await revokeOperatorConnections(tx, targetId);
+  const target = { accountId: targetId };
+  await recordOperatorRevocations(
+    tx,
+    target,
+    { channel: "console", accountId: actorId },
+    cmd.action === "revoke" ? "roleRevoked" : "roleReplaced",
+  );
+  await revokeOperatorConnections(tx, target);
   if (cmd.action === "revoke") {
     if (!current) deny();
     await api.removeMember({ headers, body: { organizationId, memberIdOrEmail: current.id } });

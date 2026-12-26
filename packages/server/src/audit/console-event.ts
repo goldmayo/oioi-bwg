@@ -5,6 +5,7 @@ import { ACCOUNT_ROLES } from "../db/schema";
 import {
   type accountActions,
   type contentActions,
+  type operatorActions,
   auditAction as action,
   type AuditAction,
 } from "./console-actions";
@@ -54,6 +55,8 @@ const requestLink = z.strictObject({ requestId: id });
 const querySource = z.enum(["direct", "automatic", "retry"]);
 const reason = z.enum([
   "suspension",
+  "roleReplaced",
+  "accessChanged",
   "roleRevoked",
   "mfaReset",
   "recovery",
@@ -62,6 +65,14 @@ const reason = z.enum([
   "abort",
 ]);
 const connection = z.strictObject({ connectionId: id });
+// 전환 전 연결과 자동 실행에는 Better Auth 조직이 없다.
+function operatorEvent<
+  A extends (typeof operatorActions)[number],
+  Actor extends z.ZodType,
+  D extends z.ZodType,
+>(name: A, actor: Actor, details: D) {
+  return event(name, actor, details, success).extend({ organizationId: id.nullable() });
+}
 const version = z.int32().positive();
 const carousel = z.strictObject({ carouselId: id, version });
 const assetBytes = z
@@ -241,20 +252,18 @@ export const consoleEventSchema = z.discriminatedUnion("action", [
     z.strictObject({ batchId: id, jobId: id, count: z.literal(1) }),
     success,
   ).extend({ organizationId: z.null() }),
-  event(action.operatorApproved, consoleActor, connection, success),
-  event(action.operatorExchanged, operator, connection, success),
-  event(action.operatorReleased, operator, connection, success),
-  event(
+  operatorEvent(action.operatorApproved, consoleActor, connection),
+  operatorEvent(action.operatorExchanged, operator, connection),
+  operatorEvent(action.operatorReleased, operator, connection),
+  operatorEvent(
     action.operatorRevoked,
     z.union([consoleActor, host, worker]),
     connection.extend({ approvedBy: id, reason }),
-    success,
   ),
-  event(
+  operatorEvent(
     action.waveformRegistered,
     z.union([consoleActor, operator, worker]),
     z.strictObject({ jobId: id, replaced: z.boolean() }),
-    success,
   ),
   event(
     action.adminListResponse,

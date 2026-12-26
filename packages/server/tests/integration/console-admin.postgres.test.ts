@@ -251,6 +251,16 @@ test("마지막 슈퍼는 본인 확인 후 새 인증기로만 로그인하며 
   await expect(finish()).rejects.toMatchObject(denied);
   await expect(run({ action: "list" })).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
   await linked.expectRevoked();
+  const recovered = (await auditRows(config.organizationId)).filter(
+    (row) => row.action === auditAction.operatorRevoked,
+  );
+  expect(recovered).toHaveLength(2);
+  for (const row of recovered)
+    expect(row).toMatchObject({
+      channel: "console",
+      actorId: accountId,
+      details: { approvedBy: accountId, reason: "recovery" },
+    });
   await expect(completeConsoleLogin(config, pending, input.otp)).rejects.toMatchObject({
     code: "UNAUTHENTICATED",
   });
@@ -390,7 +400,7 @@ test("동일한 복합 권한의 재저장·순서 변경은 이력을 늘리지
 });
 
 test("파형 전용 역할은 감사 실패 시 연결을 유지하고 권한 재부여 후에도 회수한 승인은 살아나지 않는다", async () => {
-  const { config, run, login, deliveries } = await management();
+  const { config, accountId, run, login, deliveries } = await management();
   const email = address();
   const permission = { WaveformSource: ["read", "register"] } satisfies Permission;
   await run({ ...create, permission });
@@ -412,9 +422,14 @@ test("파형 전용 역할은 감사 실패 시 연결을 유지하고 권한 �
   expect(context.ability.can("manage", "all")).toBe(false);
   await expect(run({ action: "list" }, cookie)).rejects.toMatchObject(denied);
   const linked = await connections(config, cookie);
+  const revoked = async () =>
+    (await auditRows(config.organizationId)).filter(
+      (row) => row.action === auditAction.operatorRevoked,
+    );
   const remove = () => run({ ...create, action: "updateRole" });
   vi.spyOn(repo, "recordAdminEvent").mockRejectedValueOnce(new Error("private"));
   await expect(remove()).rejects.toThrow("CONSOLE_ADMIN_OPERATION_FAILED");
+  expect(await revoked()).toEqual([]);
   expect((await linked.use()).context.ability.can("register", "WaveformSource")).toBe(true);
   await remove();
   expect((await authorize(cookie)).context.ability.can("register", "WaveformSource")).toBe(false);
@@ -430,6 +445,15 @@ test("파형 전용 역할은 감사 실패 시 연결을 유지하고 권한 �
   await expect(authorize(cookie)).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
   await active.expectRevoked();
   const next = await login(email, enrollment.secret);
+  const previous = await connections(config, next);
+  await run({ action: "assign", userId, role });
+  expect((await previous.use()).context).toMatchObject({
+    channel: "operator",
+    organizationId: config.organizationId,
+  });
+  await run({ ...create, role: "replacement", permission });
+  await run({ action: "assign", userId, role: "replacement" });
+  await previous.expectRevoked();
   const restored = await connections(config, next);
   await changeConsoleAccountAccess(
     userId,
@@ -437,6 +461,32 @@ test("파형 전용 역할은 감사 실패 시 연결을 유지하고 권한 �
     { role: "ADMIN", status: "SUSPENDED" },
   );
   await restored.expectRevoked();
+  const rows = await revoked();
+  expect(rows).toHaveLength(8);
+  for (const row of rows.slice(0, 4))
+    expect(row).toMatchObject({
+      channel: "console",
+      actorId: accountId,
+      details: { approvedBy: userId, reason: "roleRevoked" },
+    });
+  for (const row of rows.slice(4, 6))
+    expect(row).toMatchObject({
+      channel: "console",
+      actorId: accountId,
+      details: { approvedBy: userId, reason: "roleReplaced" },
+    });
+  for (const row of rows.slice(6))
+    expect(row).toMatchObject({
+      channel: "host",
+      operatorUid: process.getuid?.(),
+      details: { approvedBy: userId, reason: "suspension" },
+    });
+  const approved = (await auditRows(config.organizationId)).filter(
+    (row) => row.action === auditAction.operatorApproved,
+  );
+  const ids = (events: typeof rows) =>
+    events.map((e) => (e.details as { connectionId: string }).connectionId).sort();
+  expect(ids(rows)).toEqual(ids(approved));
 });
 
 test("슈퍼 인증 후 초대 수락, 역할 변경, 배정, 회수와 삭제를 검증한다", async () => {
@@ -582,6 +632,9 @@ test("최근 MFA 시간이 지나면 조회만 허용하고 로그아웃 후에�
   await expect(run({ action: "list" })).resolves.toMatchObject({ roles: [] });
   await logoutConsoleAdmin(config, cookie);
   await linked.expectRevoked();
+  expect(
+    (await auditRows(config.organizationId)).some((e) => e.action === auditAction.operatorRevoked),
+  ).toBe(false);
   await expect(run({ action: "list" })).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
 });
 

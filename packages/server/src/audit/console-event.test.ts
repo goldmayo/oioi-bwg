@@ -2,7 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createEntityId } from "../db/entity-id";
 import { recordConsoleAudit } from "../services/console-audit";
-import { accountActions, contentActions, auditAction as action } from "./console-actions";
+import {
+  accountActions,
+  contentActions,
+  operatorActions,
+  auditAction as action,
+} from "./console-actions";
 import { consoleEventSchema } from "./console-event";
 
 const id = createEntityId();
@@ -88,7 +93,7 @@ describe("감사 저장 허용 목록", () => {
           ...event,
           organizationId: scope === null ? organizationId : null,
         }).success,
-      ).toBe(contentActions.some((a) => a === name));
+      ).toBe([...contentActions, ...operatorActions].some((a) => a === name));
       const secret = "private@example.invalid";
       for (const extra of [
         { createdAt: new Date() },
