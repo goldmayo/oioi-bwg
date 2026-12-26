@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Tabs } from "radix-ui";
 
+import { useSessionReview } from "@/features/auth";
+
 import { adminOverviewOptions } from "@/entities/console-admin";
 
 import { ApiError } from "@/shared/api/http-errors";
@@ -21,8 +23,39 @@ const sections = [
 ] as const;
 
 export function AdminAccounts() {
+  const { revision, status } = useSessionReview();
   const [section, setSection] = useState("members");
-  const overview = useQuery(adminOverviewOptions());
+  if (status === "checking" || (status === "background" && section !== "roles"))
+    return (
+      <p role="status" className="p-4">
+        로그인 상태를 확인하고 있습니다.
+      </p>
+    );
+  if (status === "failed") {
+    return (
+      <div role="alert" className="space-y-3 p-4 text-sm">
+        <p>로그인 상태를 확인하지 못했습니다.</p>
+        <Button variant="outline" onClick={() => window.location.reload()}>
+          다시 시도
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <AccountList key={revision} revision={revision} section={section} setSection={setSection} />
+  );
+}
+
+function AccountList({
+  revision,
+  section,
+  setSection,
+}: {
+  revision: number;
+  section: string;
+  setSection: (value: string) => void;
+}) {
+  const overview = useQuery(adminOverviewOptions(revision));
   const status = overview.error instanceof ApiError ? overview.error.status : undefined;
   const data = overview.isError ? undefined : overview.data;
   const createRole = section === "roles" || !data?.roles.length;

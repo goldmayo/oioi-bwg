@@ -1,8 +1,12 @@
 import { type AdminOverview, adminOverviewSchema } from "@oioi-bwg/contracts/console-admin";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
+import { ConsoleSessionBoundary } from "@/features/auth";
+
+import { announceSessionChange } from "@/entities/console-admin";
+
+import { http } from "@/shared/api/http-client";
 import { ApiError } from "@/shared/api/http-errors";
 
 import { AdminAccounts } from "./AdminAccounts";
@@ -14,24 +18,24 @@ const { send, load, toast } = vi.hoisted(() => ({
 }));
 vi.mock("sonner", () => ({ toast }));
 vi.mock("@/shared/model/useMediaQuery", () => ({ useMediaQuery: () => false }));
-vi.mock("@/entities/console-admin", () => ({
-  adminOverviewOptions: () => ({ queryKey: ["admins"], queryFn: load, retry: false }),
-  useAdminCommand: () => ({ mutateAsync: send }),
-  logoutAdmin: vi.fn(),
+vi.mock("@/features/auth/api/actions", () => ({ signIn: vi.fn(), signOut: vi.fn() }));
+vi.mock("@/entities/console-admin", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/entities/console-admin")>()),
+  useAdminCommand: () => ({ mutateAsync: send, reset: vi.fn() }),
 }));
 const id = "019a0170-0000-7000-8000-000000000001";
+const initial = { accountId: id, rules: [{ action: "manage", subject: "all" }] };
+const ability = vi.fn();
 const overview = {
   members: [
-    { userId: id, email: "a***@example.com", role: "editor" },
+    { userId: id, email: "ad***@e***", role: "editor" },
     {
       userId: "019a0170-0000-7000-8000-000000000002",
-      email: "s***@example.com",
+      email: "su***@e***",
       role: "super_admin",
     },
   ],
-  invitations: [
-    { id, email: "i***@example.com", role: "editor", expiresAt: "2027-01-01T00:00:00.000Z" },
-  ],
+  invitations: [{ id, email: "in***@e***", role: "editor", expiresAt: "2027-01-01T00:00:00.000Z" }],
 };
 type Permission = AdminOverview["roles"][number]["permission"];
 function show(permission: Permission = { HomeCarousel: ["read"] }) {
@@ -47,14 +51,19 @@ function show(permission: Permission = { HomeCarousel: ["read"] }) {
     adminOverviewSchema.parse({ ...overview, roles: [{ id, role: "editor", permission }] }),
   );
   send.mockResolvedValue({ targetId: id });
+  ability.mockResolvedValue(initial);
+  vi.spyOn(http, "get").mockImplementation((path, options) =>
+    path === "/api/auth/ability" ? ability() : load(options?.signal),
+  );
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <ConsoleSessionBoundary linked initial={initial}>
       <AdminAccounts />
-    </QueryClientProvider>,
+    </ConsoleSessionBoundary>,
   );
 }
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.resetAllMocks();
   vi.unstubAllGlobals();
 });
@@ -77,7 +86,7 @@ it("슈퍼 관리자를 보호하고 회수 확인 전에 변경을 보내지 �
   expect(within(row).queryByRole("button")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "회수" }));
   const dialog = within(screen.getByRole("dialog"));
-  expect(dialog.getByText(/a\*\*\*@example.com/)).toBeTruthy();
+  expect(dialog.getByText(/ad\*\*\*@e\*\*\*/)).toBeTruthy();
   expect(send).not.toHaveBeenCalled();
   fireEvent.click(dialog.getByRole("button", { name: "역할 회수" }));
   await waitFor(() => expect(send).toHaveBeenCalledWith({ action: "revoke", userId: id }));
@@ -188,4 +197,74 @@ it("조회가 거절되면 관리 동작을 표시하지 않는다", async () =>
   show();
   expect((await screen.findByRole("alert")).textContent).toContain("슈퍼 관리자");
   expect(screen.queryByRole("tablist")).toBeNull();
+});
+
+it("페이지를 떠나면 초대 입력과 목록을 지우고 복원 시 세션 확인 후 한 번만 다시 읽는다", async () => {
+  const check = Promise.withResolvers<typeof initial>();
+  ability.mockReturnValueOnce(check.promise);
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: "관리자 초대" }));
+  fireEvent.change(screen.getByLabelText("이메일"), { target: { value: "draft@example.test" } });
+  fireEvent(window, new PageTransitionEvent("pagehide", { persisted: true }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByText("보호됨")).toBeNull();
+  fireEvent(window, new PageTransitionEvent("pageshow", { persisted: true }));
+  expect(ability).toHaveBeenCalledOnce();
+  expect(load).toHaveBeenCalledOnce();
+  await act(async () => check.resolve(initial));
+  fireEvent.click(await screen.findByRole("button", { name: "관리자 초대" }));
+  expect(screen.getByLabelText("이메일")).toHaveProperty("value", "");
+  expect(load).toHaveBeenCalledTimes(2);
+  expect(send).not.toHaveBeenCalled();
+});
+
+it.each([
+  { ...initial, accountId: overview.members[1]!.userId },
+  { ...initial, rules: [] },
+])("계정 전환 또는 회수 중에는 이전 목록 요청을 취소하고 새 조회를 막는다 %j", async (next) => {
+  const reload = vi.fn();
+  vi.stubGlobal("location", { reload });
+  load.mockReturnValueOnce(new Promise(() => {}));
+  const check = Promise.withResolvers<typeof initial>();
+  ability.mockReturnValueOnce(check.promise);
+  show();
+  const signal = load.mock.calls[0]![0] as AbortSignal;
+  announceSessionChange();
+  await waitFor(() => expect(signal.aborted).toBe(true));
+  await act(async () => check.resolve(next));
+  await waitFor(() => expect(reload).toHaveBeenCalledOnce());
+  expect(load).toHaveBeenCalledOnce();
+  expect(screen.queryByRole("tablist")).toBeNull();
+});
+
+it("탭 복귀 후 세션 확인 실패 시 목록과 자동 재조회를 차단한다", async () => {
+  ability.mockRejectedValueOnce(new Error("offline"));
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: "관리자 초대" }));
+  fireEvent.change(screen.getByLabelText("이메일"), { target: { value: "draft@example.test" } });
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  fireEvent(document, new Event("visibilitychange", { bubbles: true }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(ability).not.toHaveBeenCalled();
+  hidden.mockReturnValue(false);
+  fireEvent(document, new Event("visibilitychange", { bubbles: true }));
+  expect((await screen.findByRole("alert")).textContent).toContain("로그인 상태");
+  expect(screen.queryByRole("tablist")).toBeNull();
+  expect(load).toHaveBeenCalledOnce();
+});
+
+it("같은 계정으로 탭에 복귀하면 역할 수정 초안은 유지한다", async () => {
+  show();
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: /역할/ }), { button: 0 });
+  fireEvent.click(screen.getByRole("button", { name: "수정" }));
+  fireEvent.click(screen.getByLabelText("초안 저장"));
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  fireEvent(document, new Event("visibilitychange", { bubbles: true }));
+  hidden.mockReturnValue(false);
+  await act(async () => {
+    fireEvent(document, new Event("visibilitychange", { bubbles: true }));
+  });
+  expect(ability).toHaveBeenCalledOnce();
+  expect(screen.getByLabelText("초안 저장").getAttribute("aria-checked")).toBe("true");
+  expect(send).not.toHaveBeenCalled();
 });

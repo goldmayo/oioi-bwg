@@ -62,11 +62,17 @@ export async function logoutAdmin() {
   announceSessionChange();
 }
 
-export function adminOverviewOptions() {
+export function adminOverviewOptions(revision: number) {
   return queryOptions({
-    queryKey,
+    queryKey: [...queryKey, revision] as const,
     queryFn: async ({ signal }) =>
-      parseClientResponse(adminOverviewSchema, await http.get(accounts, { signal })),
+      parseClientResponse(
+        adminOverviewSchema,
+        await http.get(accounts, { signal, cache: "no-store" }),
+      ),
+    // 탭 복귀 시 세션 확인이 끝난 뒤 새 키로 한 번만 조회한다.
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     retry: false,
     staleTime: 0,
     gcTime: 0,
@@ -76,6 +82,8 @@ export function adminOverviewOptions() {
 export function useAdminCommand() {
   const client = useQueryClient();
   return useMutation({
+    // 연결 복구 후 다른 세션에서 이전 초대를 발송하지 않는다.
+    networkMode: "always",
     mutationFn: async (input: AdminCommand) =>
       parseClientResponse(
         adminCommandResultSchema,
