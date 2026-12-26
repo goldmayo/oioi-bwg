@@ -436,6 +436,7 @@ describe.sequential("M7 content, authorization, and persistence PostgreSQL regre
       "console_auth_transfer",
       "console_admin_registration",
       "console_admin_event",
+      "console_audit_event",
       "profile",
       "password_credential",
       "email_verification_challenge",
@@ -455,12 +456,14 @@ describe.sequential("M7 content, authorization, and persistence PostgreSQL regre
       "console_auth_transfer",
       "console_admin_registration",
       "console_admin_event",
+      "console_audit_event",
     ]) {
       const name = "public." + table;
       const [access] = await verificationSql`
         select has_table_privilege(${runtimeAppRole}, ${name}, 'SELECT') as readable,
                has_table_privilege(${runtimeAppRole}, ${name}, 'INSERT') as writable,
-               has_table_privilege(${runtimeAppRole}, ${name}, 'UPDATE, DELETE, TRUNCATE') as mutable
+               has_table_privilege(${runtimeAppRole}, ${name}, 'DELETE, TRUNCATE, TRIGGER')
+                 or has_any_column_privilege(${runtimeAppRole}, ${name}, 'UPDATE') as mutable
       `;
       expect(access).toEqual({ readable: true, writable: true, mutable: false });
     }
@@ -523,7 +526,7 @@ describe.sequential("M7 content, authorization, and persistence PostgreSQL regre
     });
   });
 
-  test("applies tracked migrations 0000 through 0018 with exact hashes", async () => {
+  test("applies tracked migrations 0000 through 0021 with exact hashes", async () => {
     const journal = JSON.parse(readFileSync("drizzle/meta/_journal.json", "utf8")) as {
       entries: { tag: string }[];
     };
@@ -553,6 +556,7 @@ describe.sequential("M7 content, authorization, and persistence PostgreSQL regre
       "0018_console_admin_access",
       "0019_console_admin_recovery",
       "0020_operator_console_session",
+      "0021_console_audit_event",
     ]);
     expect(rows.map(({ hash }) => hash)).toEqual(
       journal.entries.map(({ tag }) =>
