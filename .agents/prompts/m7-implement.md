@@ -10,7 +10,7 @@ Execute only the IMPLEMENT phase.
 
 Canonical evidence file:
 
-docs/migration/m7-foundation-fixes/$ARGUMENTS.md
+docs/archive/m7/$ARGUMENTS.md
 
 Before changing code:
 
@@ -67,7 +67,7 @@ A mock-only test does not replace required PostgreSQL evidence.
 
 After implementation and verification, update:
 
-docs/migration/m7-foundation-fixes/$ARGUMENTS.md
+docs/archive/m7/$ARGUMENTS.md
 
 Do not rewrite the approved PLAN.
 
@@ -125,4 +125,4 @@ Return:
 - Review handoff:
 
 Run `/m7-review $ARGUMENTS`.
-Canonical evidence: `docs/migration/m7-foundation-fixes/$ARGUMENTS.md`
+Canonical evidence: `docs/archive/m7/$ARGUMENTS.md`

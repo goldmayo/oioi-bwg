@@ -29,6 +29,6 @@ OCI CI/CD와 native ARM64 빌드를 연결하고 Run Command의 IAM·조회 경�
 ## 연결
 
 - [관련 ADR](../adr/0005-observability.md)
-- [원본 설계·결과](../migration/implementation/M9-CICD-OCI-OPERATIONS-RESULT.md)
+- [원본 설계·결과](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/M9-CICD-OCI-OPERATIONS-RESULT.md)
 - [병합 이력의 기준 커밋](https://github.com/goldmayo/oioi-bwg/commit/9cfa5548)
 - [시간순 목차](README.md)

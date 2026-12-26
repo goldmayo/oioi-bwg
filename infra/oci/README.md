@@ -125,7 +125,7 @@ Console이 전송할 때 base64로 인코딩하므로 직접 base64로 바꾸거
 원문을 채팅·저장소·Stack 변수에 넣지 않는다. 아직 token materialization/Runner 설치·공개 경로 차단 수용 전이므로 runtime flag는 비활성으로 유지한다.
 근거: [OpenSSL rand](https://docs.openssl.org/3.5/man1/openssl-rand/), [OCI Secret 생성](https://docs.oracle.com/en-us/iaas/Content/secret-management/Tasks/create-secret.htm), [Stack 변수 편집](https://docs.oracle.com/en-us/iaas/Content/ResourceManager/Tasks/update-stack-vars.htm).
 
-설정은 [DESIGN §6.3](../../docs/migration/implementation/console-guide-editor/DESIGN.md#63-queue-설정-후보와-활성화-관문)의
+설정은 [DESIGN §6.3](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/console-guide-editor/DESIGN.md#63-queue-설정-후보와-활성화-관문)의
 실증 후보인 retention 86400초·delivery 5회·visibility 180초·poll 30초다. 별도 DLQ 리소스 없이 Queue 내장 DLQ를 사용한다.
 [retention은 생성 후 변경할 수 없으므로](https://docs.oracle.com/en-us/iaas/Content/queue/queue-create.htm) Apply 전 확인한다.
 실제 retention·마지막 enqueue 가능 시각·지연 여유가 확인되기 전 stale 자동 FAILED를 켜지 않는다.

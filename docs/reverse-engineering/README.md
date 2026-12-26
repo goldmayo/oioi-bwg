@@ -1,6 +1,6 @@
 # 역공학 snapshot 안내
 
-이 문서들은 과거 소스의 관찰 근거다. 현행 구현 기준은 [active architecture](../migration/oioi-bwg-architecture-clean-v1/00-document-index.md),
+이 문서들은 과거 소스의 관찰 근거다. 현행 구현 기준은 [active architecture](../architecture/00-document-index.md),
 현재·보류 작업은 [WORK](../WORK.md)가 소유한다.
 
 | 대표 snapshot                             | 수명과 source                                                          | 읽을 때의 한계                                                                                  |

@@ -123,7 +123,7 @@ Sentry build/release 설정이며 relay에 복사하지 않는다. GitHub 배포
 
 2026-10-25 실제 Worker settings/secret 이름·타입 조회에서도 위 두 `secret_text`만 확인했고 일반
 binding은 없었다. 값·계정 정보는 기록하지 않았으며 변경·삭제·회전을 수행하지 않았다.
-감사와 현재 앱 태그 정책은 [결과 §13](../../docs/migration/implementation/SENTRY-SLACK-RELAY-RESULT.md#13-2026-10-25-서비스-태그와-relay-환경-감사)를 따른다.
+감사와 현재 앱 태그 정책은 [결과 §13](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/SENTRY-SLACK-RELAY-RESULT.md#13-2026-10-25-서비스-태그와-relay-환경-감사)를 따른다.
 앱/패키지/Worker 이름은 현재 역할을 유지하고, 여러 알림 채널로 확장할 실제 요구가 생기면 별도 검토한다.
 
 ## 3. Worker deploy
@@ -167,7 +167,7 @@ PYTHON
 기존 연동이 설정되어 있다면 최초 설치나 secret 등록을 반복하지 않는다. 배포할 코드가 있는 checkout의
 저장소 루트에서 시작한다. 아래 상태·기록을 확인하고 다른 작업의 checkout이면 배포를 멈춘다.
 이번 알림 디자인의 코드 ref와 배포 대기 상태는
-[결과 문서 §10](../../docs/migration/implementation/SENTRY-SLACK-RELAY-RESULT.md#10-2026-10-22-사용자-수동-배포-대기)을 따른다.
+[결과 문서 §10](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/SENTRY-SLACK-RELAY-RESULT.md#10-2026-10-22-사용자-수동-배포-대기)을 따른다.
 
 ```bash
 git status --short --branch
@@ -244,7 +244,7 @@ alert rule이 소유한다. Sentry의 실패 재시도로 동일 alert가 다시
 6. 테스트용 변경이나 임시 trigger를 제거하고, 기존 issue를 재발생시켰을 때 new-issue rule이 매
    occurrence마다 알리지 않는지 확인한다.
 
-로컬 자동 검증은 repository root에서 실행한다.
+로컬 검사는 저장소 루트에서 실행한다. 개인 설정과 배포 인증 정보가 없는 환경에서 단위 테스트와 번들 생성을 확인한다. 이 결과로 실제 배포나 알림 수신을 판정하지 않는다. [이전 검증 범위](../../docs/archive/OPERATIONS.md)는 당시 배포에 한정한다.
 
 ```bash
 pnpm --filter @oioi-bwg/sentry-slack-relay test

@@ -33,9 +33,9 @@ R2는 기존 canonical URL·자산을 유지하기 위해 선택했고 범용 st
 
 ## 근거
 
-- [Album 구현·검증](../migration/implementation/M6-ADMIN-ALBUM-CLIENT-TRANSPORT-RESULT.md), [Song](../migration/implementation/M6-ADMIN-SONG-CLIENT-TRANSPORT-RESULT.md), [Lyrics](../migration/implementation/M6-ADMIN-LYRICS-CLIENT-TRANSPORT-RESULT.md)
-- [persistence 결과](../migration/implementation/PERSISTENCE-ERROR-BOUNDARY-RESULT.md), [R2 결과](../migration/implementation/M5-R2-ADMIN-IMAGE-UPLOAD-RESULT.md), [가입 완료 결과](../migration/implementation/M5-COMPLETE-SIGNUP-RESULT.md)
-- [삭제 설계별 고정 원문과 후속 대응](../migration/implementation/COMPLETED-DESIGN-INDEX.md#2026-10-26-파일별-삭제대응-기록)
-- [관련 기준 또는 이전 결정](../migration/oioi-bwg-architecture-clean-v1/06-server-data-access-architecture.md)
+- [Album 구현·검증](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/M6-ADMIN-ALBUM-CLIENT-TRANSPORT-RESULT.md), [Song](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/M6-ADMIN-SONG-CLIENT-TRANSPORT-RESULT.md), [Lyrics](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/M6-ADMIN-LYRICS-CLIENT-TRANSPORT-RESULT.md)
+- [persistence 결과](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/PERSISTENCE-ERROR-BOUNDARY-RESULT.md), [R2 결과](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/M5-R2-ADMIN-IMAGE-UPLOAD-RESULT.md), [가입 완료 결과](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/M5-COMPLETE-SIGNUP-RESULT.md)
+- [삭제 설계별 고정 원문과 후속 대응](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/COMPLETED-DESIGN-INDEX.md#2026-10-26-파일별-삭제대응-기록)
+- [관련 기준 또는 이전 결정](../architecture/06-server-data-access-architecture.md)
 - [통합 커밋](https://github.com/goldmayo/oioi-bwg/commit/a92959d6)
 - [시간순 devlog](../devlog/README.md)

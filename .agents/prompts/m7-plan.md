@@ -12,8 +12,8 @@ Do not modify application code, schema, migrations, tests, or architecture/domai
 
 Read only the evidence needed for this finding:
 
-1. M7-DATA-LAYER-ANALYSIS.md
-2. M7-POSTGRES-VERIFICATION.md
+1. [M7 analysis and pinned source](../../docs/archive/m7/RESULT.md#분석)
+2. [Final database checks and limits](../../docs/archive/m7/RESULT.md#최종-검증-범위와-한계) and the original PostgreSQL evidence when available
 3. relevant current source/test files
 4. relevant active architecture sections
 5. DOMAIN_SPECIFICATION.md only when the finding requires a domain/product policy decision
@@ -36,7 +36,7 @@ The PLAN must not exist only in chat.
 
 Persist it to:
 
-docs/migration/m7-foundation-fixes/$ARGUMENTS.md
+docs/archive/m7/$ARGUMENTS.md
 
 If the file does not exist, create it.
 
@@ -92,7 +92,7 @@ Instead use this short handoff:
 
 Implementation handoff:
 Run `/m7-implement $ARGUMENTS`.
-Canonical plan: `docs/migration/m7-foundation-fixes/$ARGUMENTS.md`
+Canonical plan: `docs/archive/m7/$ARGUMENTS.md`
 
 ## Completion condition
 

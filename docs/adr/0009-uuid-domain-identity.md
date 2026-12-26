@@ -14,7 +14,7 @@ source_commit: e447c87b12008f3c94df63b70d30ef969df6a6fb
 사용자는 장기적으로 내부·외부 ID 하나를 원하며 지정 Console 관리자의 재등록을 수용했다.
 운영 READ ONLY 관찰은 Album 9행·Song 26행·ACTIVE ADMIN 1행이며, 로컬에 없는 숨김 앨범도 있다.
 기존 정수 값과 데이터/관계 보존을 구분할 필요가 있다. 도메인 계약은
-[Domain DP-008](../migration/DOMAIN_SPECIFICATION.md#dp-008-도메인-identity는-uuidv7-단일-pk를-사용한다)이 소유한다.
+[Domain DP-008](../domain/DOMAIN_SPECIFICATION.md#dp-008-도메인-identity는-uuidv7-단일-pk를-사용한다)이 소유한다.
 
 PostgreSQL 17의 native uuid에 서버 `uuid` 라이브러리가 발급한 v7을 저장한다.
 영구 integer/public_id 이중 체계와 PostgreSQL 업그레이드·확장 도입을 선행하는 안은 채택하지 않는다.
@@ -53,7 +53,7 @@ public의 기존 정렬은 유지한다. 운영 적용의 중단 시간과 쓰�
 
 ## 사용과 소유권
 
-대응표·legacy dump 복원·재등록의 반복 절차는 [로컬 개발 안내](../migration/implementation/LOCAL-DEVELOPMENT-ENVIRONMENT.md#uuidv7-전환과-legacy-dump-복원)가 소유한다.
+대응표·legacy dump 복원·재등록의 반복 절차는 [로컬 개발 안내](../guide/LOCAL-DEVELOPMENT.md#uuidv7-전환과-legacy-dump-복원)가 소유한다.
 v1은 초기 dry-run 자료이며 v2와 혼용하지 않는다. 저장한 v2 표는 재시도 시 재사용한다.
 
 [Notion 실측·계획](https://app.notion.com/p/404395eb18c28034b39debf1bd080612)이 조사/여러 PR 계획을,

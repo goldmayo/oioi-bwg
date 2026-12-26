@@ -2,8 +2,8 @@
 
 이 절차는 [P06 계획의 안전한 rollback](https://github.com/goldmayo/oioi-bwg/blob/e93ae610169e4ce0e9b7f1a75a9a02cbf179d46f/docs/migration/implementation/console-guide-editor/P06-PLAN.md#web-관리-종료-이후의-안전한-rollback)을 구현한다.
 C/D의 실제 Console 운영 검증 완료 후 E Promotion에 적용한다. 실제 host 설치와 이전/새 pair 검증 결과는
-[P06-E2 결과](../../docs/migration/implementation/console-guide-editor/P06-E2-RESULT.md)가 기존 관리/가입 종료를,
-[E3 결과](../../docs/migration/implementation/console-guide-editor/P06-E3-RESULT.md)가 인증 종료 변경을 소유한다.
+[P06-E2 결과](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/console-guide-editor/P06-E2-RESULT.md)가 기존 관리/가입 종료를,
+[E3 결과](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/console-guide-editor/P06-E3-RESULT.md)가 인증 종료 변경을 소유한다.
 
 ## 적용 전
 

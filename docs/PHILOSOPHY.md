@@ -4,8 +4,8 @@
 2026-10-26 사용자와 확정한 기준이며 이후 사용자·관리자 화면과 소개 문구를 작성할 때 참조합니다.
 문구 변경 담당자는 화면 작업 때 이 기준을 확인하고, 서비스 태도나 기준 문구의 변경은 사용자 결정에 맞춰 갱신합니다.
 
-이 문서는 표현 기준을 소유합니다. 도메인 분류·권한·생명주기는 [Domain](migration/DOMAIN_SPECIFICATION.md),
-UI 다국어와 콘텐츠 번역의 경계는 [Content/i18n 계약](migration/oioi-bwg-architecture-clean-v1/11-content-i18n-assets-runtime-architecture.md)을 따릅니다.
+이 문서는 표현 기준을 소유합니다. 도메인 분류·권한·생명주기는 [Domain](domain/DOMAIN_SPECIFICATION.md),
+UI 다국어와 콘텐츠 번역의 경계는 [Content/i18n 계약](architecture/11-content-i18n-assets-runtime-architecture.md)을 따릅니다.
 화면 동작과 P07 적용 상태는 Domain과 해당 구현 결과를 따르며, 이 문서만으로 구현 완료를 판단하지 않습니다.
 
 ## 1. 서비스의 태도

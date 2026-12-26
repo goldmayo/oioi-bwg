@@ -23,7 +23,7 @@ Container Instance나 build runtime을 만들지 않고 기존 Compute와 GitHub
 `ops/oci/env/runtime-{public,secrets}.env.example`이다. installer는 이를 기존 호스트의
 `/srv/oioibawige/compose.oci-development.yml`과 `/etc/oioibawige/runtime-{public,secrets}.env`로
 설치한다. legacy release.env 예제는 `ops/oci/env/legacy/release.env.example`에 보존한다.
-경로 이관 근거는 [루트 배치 결과](../../docs/migration/implementation/ROOT-FILE-INVENTORY.md)를 따른다.
+경로 이관 근거는 [루트 배치 결과](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/ROOT-FILE-INVENTORY.md)를 따른다.
 아래 §9의 고정 commit·archive 명령은 당시 증거이며 현재 checkout의 source 경로와 구분한다.
 
 설치 전 root 실행 경로의 전체 상위 경로를 확인한다. installer는 runtime·scripts·deploy·config와
@@ -184,7 +184,7 @@ secret value, auth token, API signing private key, webhook URL, full `DATABASE_U
 2026-11-04부터 활성 브랜치는 main/production이다. 이전 migration_main/migration_develop의
 실제 관측·배포 기록은 원래 이름으로 보존하며 읽기 검증에서 호환한다. 기존 레거시 브랜치와 혼동하지 않는다.
 
-정책 SSOT는 [active 배포 runbook §21](../../docs/migration/oioi-bwg-architecture-clean-v1/12-deployment-migration-runbook.md#21-cicd)이다.
+정책 SSOT는 [active 배포 runbook §21](../../docs/architecture/12-deployment-migration-runbook.md#21-cicd)이다.
 일반 작업은 최신 `main`에서 분기하여 PR/squash로 통합한다. 배포는 별도 `main → production`
 Promotion PR만 사용한다. main/production 정책과 host의 Vault/DB/rollback 경계는 변경하지 않는다.
 
@@ -288,7 +288,7 @@ Web readiness·DNS/일반 outbound, container 재생성·Docker/VM 재시작·�
 ## 8. P06-B0 권한 probe
 
 > **완료된 과거 절차 — 2026-10-21 자동 실행 경로 폐기.** 아래는 B0 당시의 실행 이력 설명이다.
-> 실제 통과 증거는 [B0 결과](../../docs/migration/implementation/console-guide-editor/P06-B0-2-RESULT.md)가 소유한다.
+> 실제 통과 증거는 [B0 결과](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/console-guide-editor/P06-B0-2-RESULT.md)가 소유한다.
 > `B0 publish probe` job과 `p06-b0-command` workflow는 제거했으므로 label을 추가해 재실행하지 않는다.
 > 현재 release는 이 문서 §3·§6의 정상 Promotion을 따른다. helper와 기존 증거는 보존한다.
 
@@ -387,7 +387,7 @@ VM metadata/재시작 지속성의 실제 증거를 확인하기 전 B2 완료�
 ## 9. P06 최초 host 전환
 
 적용 기준은 `d95d368a425ca59991ac3834b421508b56447919`다. 현재 관찰은
-[B2-3 RESULT](../../docs/migration/implementation/console-guide-editor/P06-B2-3-RESULT.md#2026-10-17-병합-후-vm-읽기-조회),
+[B2-3 RESULT](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/console-guide-editor/P06-B2-3-RESULT.md#2026-10-17-병합-후-vm-읽기-조회),
 실행 승인 범위는 [P06 PLAN](https://github.com/goldmayo/oioi-bwg/blob/e93ae610169e4ce0e9b7f1a75a9a02cbf179d46f/docs/migration/implementation/console-guide-editor/P06-PLAN.md#2026-10-17-host-전환-준비)이 소유한다.
 아래는 **승인 후 실행할 제안**이며 이번 문서 갱신에서는 실행하지 않았다.
 
@@ -566,7 +566,7 @@ root 보호 경로에 백업한다. GA4를 지원하는 materializer와 두 입�
 | `disabled`                                         | 두 신규 항목 모두 생략                                                                            | 인증 중단. `/admin-login`은 중단 안내를 표시한다.                |
 | `better-auth`                                      | 공개 설정의 `CONSOLE_BETTER_AUTH_ORGANIZATION_ID`와 비밀 매핑의 `CONSOLE_BETTER_AUTH_SECRET` 필수 | Better Auth만 허용. `/admin-login`은 `/admin-access`로 이동한다. |
 
-각 모드 변경은 [정상 Promotion](../../docs/migration/oioi-bwg-architecture-clean-v1/12-deployment-migration-runbook.md#21-cicd)으로 진행한다.
+각 모드 변경은 [정상 Promotion](../../docs/architecture/12-deployment-migration-runbook.md#21-cicd)으로 진행한다.
 성공한 후보의 재실행은 현재 baseline과 맞지 않는다. 다음 단계는 직전 수용 근거와 다음 승인 조건을
 반영한 실제 변경을 main에서 검증한 뒤 새 후보를 준비한다. 두 앱의 digest는 계획이 허용할 때만 재사용한다.
 단계별로 source·tree, 두 digest와 build source, 직전 receipt와 후보 ID, 보호된 설정 버전, 성공 receipt를
@@ -577,7 +577,7 @@ root 보호 경로에 백업한다. GA4를 지원하는 materializer와 두 입�
    `CONSOLE_AUTH_SECRET`을 새 버전으로 교체한다. 이 배포의 스냅샷이 이후 자동 복귀 대상이다.
    기존 MFA 암호화 키를 보존한다. Console의 `/api/auth/session`과 `/admin-access`가 모두 503이고
    로그인 안내, Web과 Console의 health·readiness 및 smoke가 정상이어야 다음 단계로 진행한다.
-2. [이전·복구 절차](../../docs/migration/implementation/LOCAL-DEVELOPMENT-ENVIRONMENT.md#계정-이전-중단과-복구-리허설)와
+2. [이전·복구 절차](../../docs/guide/LOCAL-DEVELOPMENT.md#계정-이전-중단과-복구-리허설)와
    운영 계정 대조 후 §10.1의 `auth-cutover`를 `cutover`로 점검·승인·적용한다. 다시 점검해
    슈퍼 준비와 모든 조직의 세션·로그인 증명·Operator·활성 푸시 연결 회수 완료를 확인한다.
    새 서명 키와 기존 MFA 키는 전환·복귀 내내 유지한다. 과거 키를 다시 주입하지 않는다.
@@ -611,7 +611,7 @@ root 보호 경로에 백업한다. GA4를 지원하는 materializer와 두 입�
 모두 0인지 확인한다. 기존 전환 확인값을 재사용하지 않는다. 계정·MFA 버전·사용한 OTP·역할·감사와
 이전용 키는 보존한다. 원인 해결 후 다시 `cutover`부터 검증한다. DB 백업 복원으로 로그인 상태를 되살리지 않는다.
 
-초대 메일은 [Console 초대 메일 계약](../../docs/migration/oioi-bwg-architecture-clean-v1/11-content-i18n-assets-runtime-architecture.md#console-관리자-초대-메일)에
+초대 메일은 [Console 초대 메일 계약](../../docs/architecture/11-content-i18n-assets-runtime-architecture.md#console-관리자-초대-메일)에
 따라 별도 승인 후 운영 HTTPS Console에서만 활성화한다. 호스트가 Instance Principal로 Vault를 읽고
 Console은 전용 OCI 사용자의 서명 키로 제출한다. [Instance Principal 인증](https://docs.oracle.com/en-us/iaas/tools/python/latest/api/signing.html)은
 인스턴스 메타데이터에 의존하므로 컨테이너에서는 사용하지 않는다. 두 앱의 IMDS 차단을 유지한다.
@@ -651,7 +651,7 @@ Console은 전용 OCI 사용자의 서명 키로 제출한다. [Instance Princip
    SELECT created_at, hash FROM drizzle.__drizzle_migrations ORDER BY id;
    ```
 
-2. [기존 백업 절차](../../docs/migration/oioi-bwg-architecture-clean-v1/12-deployment-migration-runbook.md#18-backup--restore)를
+2. [기존 백업 절차](../../docs/architecture/12-deployment-migration-runbook.md#18-backup--restore)를
    따라 변경 전 덤프 시각·체크섬·업로드와 목록을 확인한다. 승인된 빈 격리 PostgreSQL 17에
    실제 복원하고 소유권·권한을 별도 재구성한다. 이력·스키마·제약과 계정·자격·MFA·Operator 건수를
    동일 시점 기준으로 대조하고 소요 시간과 복구 가능 시점을 기록한다. 외부 발송·작업자를 차단하고
@@ -732,10 +732,10 @@ Console은 전용 OCI 사용자의 서명 키로 제출한다. [Instance Princip
 ## 10. Console 운영자 CLI (P06-D)
 
 공통 계약은 [P06 계획 §6](https://github.com/goldmayo/oioi-bwg/blob/e93ae610169e4ce0e9b7f1a75a9a02cbf179d46f/docs/migration/implementation/console-guide-editor/P06-PLAN.md#6-https등록운영자-경계)과
-[AUTH-009](../../docs/migration/DOMAIN_SPECIFICATION.md#auth-009-console-mfa-등록과-회수)를 따른다.
+[AUTH-009](../../docs/domain/DOMAIN_SPECIFICATION.md#auth-009-console-mfa-등록과-회수)를 따른다.
 기존 `pnpm console:mfa`는 로컬 Compose 전용으로 유지한다.
 운영 경로는 개인 SSH 운영자가 검토한 요청을 sudo로 실행하며 배포·HTTP 경로에 연결하지 않는다.
-실제 설치·실물 MFA 회수/재등록·HTTPS 복구 증거는 [P06-D 결과](../../docs/migration/implementation/console-guide-editor/P06-D1-RESULT.md)를 따른다.
+실제 설치·실물 MFA 회수/재등록·HTTPS 복구 증거는 [P06-D 결과](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/console-guide-editor/P06-D1-RESULT.md)를 따른다.
 
 2026-10-26 UUID 전환 이후 account-id는 UUIDv7 문자열이며 version은 정수다. 구버전 bundle과 이전
 release에 봉인한 설정을 그대로 재사용하지 않고 아래 source 대조·설치·봉인 절차를 수행한다.
@@ -837,7 +837,7 @@ MFA reset은 암호문을 폐기하므로 새 등록이 필요하다. 이전 JWT
 | `accept-first`, `accept-recovery` | `apply: true`, 본인 전용 `recipientUid`, 해당 링크 토큰의 첫 점 앞 UUIDv7인 `grantId`만 승인한다. 링크 전체나 서명을 요청에 넣지 않는다.                                                                                                                                                                                                                                                                               |
 | `prepare-role`                    | `apply: true`, `recipientUid`, `role`, `permission`으로 위임 역할 하나를 만든다. 예를 들어 `editor`에 `{"HomeCarousel":["read","update"]}`를 부여한다.                                                                                                                                                                                                                                                                 |
 | `admin-recovery`                  | 사전 본인 확인과 증빙 확보 후 `apply: true`, `identityVerified: true`, `accountId`, `expectedVersion`, 증빙 UUIDv7 `requestId`를 준다. 대상 UUID를 터미널에서 재확인한다.                                                                                                                                                                                                                                              |
-| `admin-transfer`                  | [배정표](../../docs/migration/implementation/LOCAL-DEVELOPMENT-ENVIRONMENT.md#console-관리자-계정-이전-점검과-실행)를 `plan`으로 넣고 `apply: false`로 점검한다. [최초 본인 지정](../../docs/migration/oioi-bwg-architecture-clean-v1/06-server-data-access-architecture.md#solo-registration)은 한 명만 별도로 점검한다. 명단 대조 후 같은 계획에 `apply: true`, 점검 결과의 `confirm`을 넣고 운영자 인증을 진행한다. |
+| `admin-transfer`                  | [배정표](../../docs/guide/LOCAL-DEVELOPMENT.md#console-관리자-계정-이전-점검과-실행)를 `plan`으로 넣고 `apply: false`로 점검한다. [최초 본인 지정](../../docs/architecture/06-server-data-access-architecture.md#solo-registration)은 한 명만 별도로 점검한다. 명단 대조 후 같은 계획에 `apply: true`, 점검 결과의 `confirm`을 넣고 운영자 인증을 진행한다. |
 | `auth-cutover`                    | `mode`는 `cutover` 또는 `abort`다. `apply: false`로 점검하고 전체 조직 회수 범위와 건수를 대조한다. 적용 요청에는 `apply: true`, `allConsole: true`, 같은 모드에서 받은 `confirm`이 모두 필요하다.                                                                                                                                                                                                                     |
 
 점검은 §10의 고정 호출에서 `--apply`를 `--check`로 바꾼다. 실제 변경에는 요청의 적용 표시와
@@ -995,7 +995,7 @@ Caddy reload, Vault 조회, 새 Promotion, Runner 시작을 수행했다는 증�
 
 ### 11.5. 로컬 JSON 등록 전환과 VM 실행 구성 회수 — 2026-10-31
 
-로컬 생성/등록 사용법은 [로컬 개발 안내](../../docs/migration/implementation/LOCAL-DEVELOPMENT-ENVIRONMENT.md#로컬-파형-json-생성관리자-등록-2026-10-31), 현재 계약·보존 범위는 [DESIGN §6.5](../../docs/migration/implementation/console-guide-editor/DESIGN.md#65-로컬-분석json-등록-2026-10-31-개정)가 소유한다. 실제 변경 source/artifact·승인·hash·수용 결과는 [Promotion #360](https://github.com/goldmayo/oioi-bwg/pull/360) 본문에 둔다.
+로컬 생성/등록 사용법은 [로컬 개발 안내](../../docs/guide/LOCAL-DEVELOPMENT.md#로컬-파형-json-생성관리자-등록-2026-10-31), 현재 계약·보존 범위는 [DESIGN §6.5](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/console-guide-editor/DESIGN.md#65-로컬-분석json-등록-2026-10-31-개정)가 소유한다. 실제 변경 source/artifact·승인·hash·수용 결과는 [Promotion #360](https://github.com/goldmayo/oioi-bwg/pull/360) 본문에 둔다.
 
 전환 순서는 deployment lock 안에서 root 전용 설정 백업 → Runner/생성 flag false·빈 영상 목록·socket GID 해제·Runner token 매핑 제거 → 정상 Promotion → 새 pair healthy/ready·Console mount/GID 없음·관리자 JSON 등록/Job/알림 확인 → 전용 VM 구성 회수다. 현재 앱 env와 과거 pair snapshot을 직접 수정하지 않는다. root 설정 변경은 다음 정상 배포가 적용한다.
 
