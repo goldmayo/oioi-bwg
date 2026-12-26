@@ -15,6 +15,19 @@ const organizationId = createEntityId();
 const target = createEntityId();
 const other = createEntityId();
 const admin = { channel: "console", accountId: id };
+
+it("조직이 없는 로그인은 Auth.js에서만 기록한다", () => {
+  const event = {
+    id,
+    organizationId: null,
+    actor: admin,
+    action: action.loginSucceeded,
+    details: { method: "authJs" },
+    outcome: "success",
+  };
+  expect(consoleEventSchema.parse(event)).toEqual(event);
+  expect(consoleEventSchema.safeParse({ ...event, organizationId }).success).toBe(false);
+});
 const host = { channel: "host", uid: 0 };
 const operator = { channel: "operator", accountId: id };
 const worker = { channel: "worker" };
@@ -93,7 +106,11 @@ describe("감사 저장 허용 목록", () => {
           ...event,
           organizationId: scope === null ? organizationId : null,
         }).success,
-      ).toBe([...contentActions, ...operatorActions].some((a) => a === name));
+      ).toBe(
+        [...contentActions, ...operatorActions, action.authLimited, action.accessDenied].some(
+          (a) => a === name,
+        ),
+      );
       const secret = "private@example.invalid";
       for (const extra of [
         { createdAt: new Date() },

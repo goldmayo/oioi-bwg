@@ -27,7 +27,7 @@ import {
   storeWaveform,
   updateWaveformJob,
 } from "../repositories/waveform-repository";
-import { recordConsoleAudit, waveformAuditScope } from "./console-audit";
+import { recordConsoleAudit, authenticatedAuditScope } from "./console-audit";
 import { recordWaveformNotification } from "./notification-service";
 function admin(ctx: RequestContext) {
   requireUser(ctx);
@@ -97,7 +97,7 @@ export async function importSongWaveform(
 ) {
   requireUser(ctx);
   if (!waveformPolicy.canRegister(ctx.ability)) throw new AppError("FORBIDDEN");
-  const scope = waveformAuditScope(ctx);
+  const scope = authenticatedAuditScope(ctx);
   const accountId = ctx.user.id;
   return getDatabase().transaction(async (tx) => {
     const song = await lockWaveformSong(tx, songId);

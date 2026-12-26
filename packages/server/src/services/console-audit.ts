@@ -29,8 +29,8 @@ export function consoleAuditScope(ctx: AuthenticatedRequestContext) {
   } as const;
 }
 
-/** 동일한 파형 등록 서비스에 진입한 서버 인증 경로를 사용한다. */
-export function waveformAuditScope(ctx: AuthenticatedRequestContext) {
+/** Console과 Operator 양쪽에서 진입하는 업무는 서버가 인증한 경로를 사용한다. */
+export function authenticatedAuditScope(ctx: AuthenticatedRequestContext) {
   if (ctx.channel !== "operator") return consoleAuditScope(ctx);
   if (ctx.organizationId === undefined) throw new AppError("FORBIDDEN");
   return {

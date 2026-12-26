@@ -12,7 +12,16 @@ import {
   waveformJob,
 } from "../../src/db/schema";
 import { recordConsoleAudit } from "../../src/services/console-audit";
-import { buildSuperAdminAbility } from "../../src/auth/console-ability";
+import {
+  buildSuperAdminAbility,
+  buildDelegatedConsoleAbility,
+} from "../../src/auth/console-ability";
+import { AppError } from "../../src/errors/app-error";
+import {
+  readAuditedPage,
+  recordAuthLimit,
+  recordSensitiveDenial,
+} from "../../src/services/console-access-audit";
 import * as audit from "../../src/repositories/console-audit-repository";
 import { storeConsoleImage } from "../../src/services/console-image-storage";
 import {
@@ -48,6 +57,8 @@ function scope() {
 
 test("조직 없는 계정 작업의 주체가 다르거나 전체 세션 회수인 경우 DB가 거부한다", async () => {
   for (const source of [
+    { channel: "console", actorId: createEntityId(), action: auditAction.loginSucceeded },
+    { channel: "console", actorId: createEntityId(), action: auditAction.adminListResponse },
     { channel: "console", actorId: createEntityId(), action: auditAction.mfaReset },
     { channel: "host", operatorUid: 1000, action: auditAction.sessionsRevoked },
   ] as const) {
@@ -62,6 +73,73 @@ test("조직 없는 계정 작업의 주체가 다르거나 전체 세션 회수
     ).rejects.toMatchObject({
       cause: { code: "23514", constraint_name: "console_audit_event_scope" },
     });
+  }
+});
+
+test("감사 조회는 조직의 슈퍼만 호출하고 검증된 응답의 범위와 건수만 기록한다", async () => {
+  const { actor, organizationId } = scope();
+  const ctx = { organizationId, user: { id: actor.accountId }, ability: buildSuperAdminAbility() };
+  const query = { scope: "content", source: "retry" } as const;
+  const page = { items: [{ id: createEntityId() }], nextCursor: "private" };
+  const read = vi.fn(async () => page);
+  await expect(
+    readAuditedPage({ ...ctx, ability: buildDelegatedConsoleAbility({}) }, query, read),
+  ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  expect(read).not.toHaveBeenCalled();
+  await expect(readAuditedPage(ctx, query, read)).resolves.toBe(page);
+  expect(read).toHaveBeenCalledWith(expect.anything(), organizationId);
+  const insert = vi.spyOn(audit, "insertConsoleAudit").mockRejectedValueOnce(new Error("storage"));
+  try {
+    await expect(readAuditedPage(ctx, query, read)).rejects.toThrow("storage");
+  } finally {
+    insert.mockRestore();
+  }
+  const events = await db
+    .select({ action: consoleAuditEvent.action, details: consoleAuditEvent.details })
+    .from(consoleAuditEvent)
+    .where(eq(consoleAuditEvent.organizationId, organizationId));
+  expect(events).toHaveLength(2);
+  expect(events).toEqual(
+    expect.arrayContaining([
+      { action: auditAction.accessDenied, details: { operation: "audit", code: "FORBIDDEN" } },
+      { action: auditAction.auditResponse, details: { ...query, count: 1 } },
+    ]),
+  );
+});
+
+test("민감 업무 거절은 주체를 확인한 경우만 기록하며 장애 시 원문을 남기지 않는다", async () => {
+  const { actor } = scope();
+  const ctx = {
+    organizationId: null,
+    user: { id: actor.accountId },
+    ability: buildSuperAdminAbility(),
+  };
+  const forbidden = new AppError("FORBIDDEN");
+  await recordSensitiveDenial(forbidden, undefined, "content");
+  await recordSensitiveDenial(forbidden, { ...ctx, organizationId: undefined }, "content");
+  await recordSensitiveDenial(new AppError("UNAUTHENTICATED"), ctx, "content");
+  await recordSensitiveDenial(forbidden, ctx, "content");
+  const events = await db
+    .select()
+    .from(consoleAuditEvent)
+    .where(eq(consoleAuditEvent.actorId, actor.accountId));
+  expect(events).toMatchObject([
+    { action: auditAction.accessDenied, organizationId: null, details: { operation: "content" } },
+  ]);
+  const insert = vi
+    .spyOn(audit, "insertConsoleAudit")
+    .mockRejectedValue(new Error("private@example.invalid"));
+  const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    await recordSensitiveDenial(forbidden, ctx, "content");
+    await recordAuthLimit(null, "mfa");
+    expect(warning.mock.calls).toEqual([
+      ["CONSOLE_AUDIT_WRITE_FAILED", auditAction.accessDenied],
+      ["CONSOLE_AUDIT_WRITE_FAILED", auditAction.authLimited],
+    ]);
+  } finally {
+    insert.mockRestore();
+    warning.mockRestore();
   }
 });
 

@@ -85,6 +85,9 @@ export const adminCommandResultSchema = z.strictObject({
   targetId: id,
   delivery: z.enum(["submitted", "failed"]).optional(),
 });
+// 요청을 시작한 경로에 대한 클라이언트의 힌트다. 열람이나 인가의 증거가 아니다.
+export const consoleQuerySourceSchema = z.enum(["direct", "automatic", "retry"]);
+export type ConsoleQuerySource = z.infer<typeof consoleQuerySourceSchema>;
 const maskedEmail = z.union([
   z.literal("***"),
   z.string().regex(/^(?:[a-zA-Z0-9]{2})?\*{3}@[a-zA-Z0-9]\*{3}$/),
