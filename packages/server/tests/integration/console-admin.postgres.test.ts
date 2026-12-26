@@ -295,39 +295,47 @@ test("재발급·전달 실패·만료·버전 불일치로 폐기된 복구 승
   const { config, accountId, run } = await management();
   await expect(recovery(config, accountId, 2)).rejects.toMatchObject(denied);
   const previous = await recovery(config, accountId);
+  const approval = {
+    accountId,
+    expectedVersion: 1,
+    requestId: createEntityId(),
+    operatorUid: 1000,
+  };
   let failed = "";
   await expect(
-    issueAdminRecovery(
-      config,
-      { accountId, expectedVersion: 1, requestId: createEntityId(), operatorUid: 1000 },
-      async (token) => {
-        failed = token;
-        throw new Error(token);
-      },
-    ),
+    issueAdminRecovery(config, approval, async (token) => {
+      failed = token;
+      throw new Error(token);
+    }),
   ).rejects.toThrow(/^CONSOLE_RECOVERY_DELIVERY_FAILED$/);
   const failure = (await auditRows(config.organizationId)).find(
     (row) => row.action === auditAction.recoveryDeliveryFailed,
   );
-  const issued = await db
-    .select()
-    .from(consoleAdminEvent)
-    .where(eq(consoleAdminEvent.targetId, accountId));
-  const handoff = issued
-    .filter((row) => row.action === "issueRecovery")
-    .find((row) => row.recoveryRequestId !== previous.requestId);
-  expect(handoff).toBeDefined();
+  const issuance = () =>
+    db
+      .select()
+      .from(consoleAdminEvent)
+      .where(eq(consoleAdminEvent.recoveryRequestId, approval.requestId));
+  const issued = await issuance();
+  expect(issued).toMatchObject([{ action: "issueRecovery", targetId: accountId }]);
   expect(failure).toMatchObject({
     action: auditAction.recoveryDeliveryFailed,
     operatorUid: 1000,
     actorId: null,
     outcome: "failed",
-    details: { adminEventId: handoff!.id, proofDiscarded: true },
+    details: { adminEventId: issued[0]!.id, proofDiscarded: true },
   });
   expect(JSON.stringify(failure)).not.toContain(failed);
   for (const token of [previous.token, failed])
     await expect(beginAdminRecovery(config, token, password)).rejects.toMatchObject(denied);
   const { token } = await recovery(config, accountId);
+  // 전달 실패로 증명이 사라져도 발급 원장이 같은 요청의 재전달과 새 증명 교체를 막는다.
+  const redeliver = vi.fn(async () => undefined);
+  await expect(issueAdminRecovery(config, approval, redeliver)).rejects.toThrow(
+    /^CONSOLE_ADMIN_OPERATION_FAILED$/,
+  );
+  expect(redeliver).not.toHaveBeenCalled();
+  expect(await issuance()).toEqual(issued);
   const setup = await beginAdminRecovery(config, token, password);
   await db
     .update(auth.verification)

@@ -151,7 +151,7 @@ export function evidenceNote(entry: AuditEntry) {
     case "guide.unpublish":
       return "저장과 공개는 별도 기록입니다. 이관 당시 지정된 계정은 원작자와 다를 수 있습니다.";
     case "waveform.job":
-      return "작업 종료 시점의 결과입니다. 곡을 삭제하면 작업 기록도 사라집니다.";
+      return "작업 결과만으로 수행자를 알 수 없습니다. 등록자는 파형 등록 기록에서 확인합니다. 곡을 삭제하면 작업 기록도 사라집니다.";
     case "waveform.registered":
       return "공동 요청자를 등록자로 표시하지 않습니다. 곡을 삭제하면 작업 결과가 남지 않을 수 있습니다.";
     case "image.requested":

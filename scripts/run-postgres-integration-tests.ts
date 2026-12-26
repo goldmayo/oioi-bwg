@@ -20,6 +20,7 @@ function parseArguments() {
     ["--operator-smoke", "tests/ops/operator-integration-smoke.mjs"],
     ["--carousel-smoke", "tests/ops/carousel-integration-smoke.mjs"],
     ["--audit-smoke", "tests/ops/console-audit-integration-smoke.mjs"],
+    ["--audit-restore", "tests/ops/console-audit-restore.mjs"],
   ]);
   const workflows = arguments_.filter((arg) => arg !== "--local");
   if (workflows.some((arg) => !smokeScripts.has(arg))) {
@@ -28,7 +29,10 @@ function parseArguments() {
     );
   }
   if (workflows.length > 1) {
-    throw new Error("Choose one browser smoke workflow");
+    throw new Error("Choose one integration workflow");
+  }
+  if (workflows.includes("--audit-restore") && !arguments_.includes("--local")) {
+    throw new Error("Audit restore requires the local Docker Compose database");
   }
   return {
     smokeScript: workflows[0] ? smokeScripts.get(workflows[0]) : undefined,

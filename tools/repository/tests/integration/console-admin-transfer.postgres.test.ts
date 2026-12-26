@@ -13,6 +13,8 @@ import { createEntityId } from "@oioi-bwg/server/db/entity-id";
 import {
   account,
   adminMfa,
+  consoleAdminEvent,
+  consoleAdminRegistration,
   passwordCredential,
   consoleAuthTransfer,
   consoleAuthSchema as auth,
@@ -166,7 +168,7 @@ test("실제 CLI는 전체 사전 점검·승인 확인·운영자 MFA 후에만
   expect((await check()).output).toContain("INVALID_CREDENTIAL");
 }, 60000);
 
-test("최초 슈퍼 지정은 단독 배정만 승인하고 본인 인증 후 같은 요청은 건너뛴다", async () => {
+test("최초 슈퍼 지정은 단독 배정만 승인하고 원장과 일치하는 요청만 건너뛴다", async () => {
   const { actor, row, plan, check, approval } = await fixture();
   const owner = { ...row, roleId: null, role: "super_admin" };
   file("plan", { ...plan, assignments: [owner, { ...row, accountId: createEntityId() }] });
@@ -180,6 +182,36 @@ test("최초 슈퍼 지정은 단독 배정만 승인하고 본인 인증 후 �
   expect(result.output).toContain('"transferred":1');
   const retry = await runInTerminal(apply, []);
   expect(JSON.parse(retry.output)).toMatchObject({ success: true, skipped: 1, transferred: 0 });
+
+  // 같은 대상이어도 요청 ID에 대응하는 최초 지정 증거가 없으면 재지정·건너뛰기 모두 금지한다.
+  file("plan", { ...plan, requestId: createEntityId(), assignments: [owner] });
+  const conflict = JSON.parse((await check()).output);
+  expect(conflict).toMatchObject({
+    success: false,
+    skipped: 0,
+    ready: 0,
+    transferred: 0,
+    issues: { TRANSFER_CONFLICT: 1 },
+  });
+  expect(conflict).not.toHaveProperty("confirm");
+  const events = await db
+    .select()
+    .from(consoleAdminEvent)
+    .where(eq(consoleAdminEvent.organizationId, row.organizationId));
+  expect(events).toMatchObject([
+    {
+      id: plan.requestId,
+      action: "bootstrap",
+      actorId: actor.id,
+      targetId: actor.id,
+      role: owner.role,
+    },
+  ]);
+  const registrations = await db
+    .select()
+    .from(consoleAdminRegistration)
+    .where(eq(consoleAdminRegistration.organizationId, row.organizationId));
+  expect(registrations).toMatchObject([{ accountId: actor.id, invitationId: null }]);
 }, 60000);
 
 test("실행 중 두 번째 역할이 무효화되면 첫 계정만 보존하고 재승인 후 누락 없이 이어간다", async () => {
