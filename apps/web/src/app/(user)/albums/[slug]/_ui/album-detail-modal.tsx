@@ -116,12 +116,12 @@ export function AlbumDetailModal({ album, onClose }: AlbumDetailModalProps) {
           ref={setModalElement}
           className="bg-card border-border pointer-events-auto relative flex h-full w-full flex-col overflow-hidden rounded-2xl border shadow-2xl md:flex-row"
         >
-          {/* 좌측: 앨범 커버 */}
+          {/* 정사각형 표지가 object-cover로 채워야 하는 가로와 세로 중 긴 쪽에 맞춘다. */}
           <div className="border-border/50 relative h-[35vh] w-full shrink-0 overflow-hidden border-b md:h-full md:w-[45%] md:border-r md:border-b-0">
             <AlbumCover
               src={album.imgUrl}
               alt={album.name}
-              sizes="(min-width: 69rem) 28.8rem, (min-width: 48rem) calc(45vw - 2.25rem), calc(100vw - 2rem)"
+              sizes="(min-width: 48rem) max(85vh, min(28.8rem, 45vw - 2.25rem)), max(35vh, 100vw - 2rem)"
               loading="eager"
             />
             <div className="absolute inset-0 bg-linear-to-t from-black/80 via-black/20 to-transparent md:bg-linear-to-r md:from-transparent md:to-black/20" />

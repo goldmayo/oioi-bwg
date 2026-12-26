@@ -44,6 +44,17 @@ it("직접 URL의 서버 HTML에 앨범과 곡 링크를 포함한다", () => {
   expect(html).toContain('loading="eager"');
 });
 
+it("모달의 서버 HTML은 모바일과 데스크톱에서 표지 높이까지 고려한다", () => {
+  const imgUrl =
+    "https://assets.oioibawige.com/images/albums/v1/a5601566-5fb0-4b82-83aa-a662ca7bd072/96-192-384-768/1536.webp";
+  const html = renderToString(<AlbumDetailModal album={{ ...album, imgUrl }} />);
+  const image = new DOMParser().parseFromString(html, "text/html").images[0];
+  expect(image.getAttribute("srcset")).toContain(`${imgUrl} 1536w`);
+  expect(image.getAttribute("sizes")).toBe(
+    "(min-width: 48rem) max(85vh, min(28.8rem, 45vw - 2.25rem)), max(35vh, 100vw - 2rem)",
+  );
+});
+
 it("앨범 이름과 곡 링크를 유지하고 Escape 중복 요청도 퇴장 완료 후 한 번만 닫는다", async () => {
   const onClose = vi.fn();
   render(<AlbumDetailModal album={album} onClose={onClose} />);

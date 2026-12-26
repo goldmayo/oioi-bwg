@@ -5,6 +5,7 @@ import {
   type AdminCommand,
   adminCommandResultSchema,
   adminOverviewSchema,
+  type ConsoleQuerySource,
   enrollmentSchema,
   recoverySetupSchema,
 } from "@oioi-bwg/contracts/console-admin";
@@ -62,13 +63,17 @@ export async function logoutAdmin() {
   announceSessionChange();
 }
 
-export function adminOverviewOptions(revision: number) {
+export function adminOverviewOptions(revision: number, nextSource: () => ConsoleQuerySource) {
   return queryOptions({
     queryKey: [...queryKey, revision] as const,
     queryFn: async ({ signal }) =>
       parseClientResponse(
         adminOverviewSchema,
-        await http.get(accounts, { signal, cache: "no-store" }),
+        await http.get(accounts, {
+          signal,
+          cache: "no-store",
+          headers: { "X-Console-Query-Source": nextSource() },
+        }),
       ),
     // 탭 복귀 시 세션 확인이 끝난 뒤 새 키로 한 번만 조회한다.
     refetchOnWindowFocus: false,

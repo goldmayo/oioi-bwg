@@ -23,6 +23,13 @@ import {
   type PgTableExtraConfigValue,
 } from "drizzle-orm/pg-core";
 
+import {
+  accountActions,
+  contentActions,
+  auditAction,
+  type AuditAction,
+} from "../audit/console-actions";
+
 export const ACCOUNT_ROLES = ["USER", "REVIEWER", "ADMIN"] as const;
 export const ACCOUNT_STATUSES = ["PENDING_VERIFICATION", "ACTIVE", "SUSPENDED", "DELETED"] as const;
 
@@ -359,6 +366,74 @@ export const consoleAdminEvent = pgTable(
     ),
   ],
 );
+
+// 대상 계정·콘텐츠·연결을 삭제해도 당시의 식별자는 유지한다. 시간은 DB만 결정한다.
+export const consoleAuditEvent = pgTable(
+  "console_audit_event",
+  {
+    id: uuid().primaryKey(),
+    organizationId: uuid("organization_id"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .default(sql`clock_timestamp()`),
+    channel: text().notNull(),
+    actorId: uuid("actor_id"),
+    operatorUid: integer("operator_uid"),
+    action: text().$type<AuditAction>().notNull(),
+    outcome: text().notNull(),
+    details: jsonb().notNull(),
+  },
+  (t) => [
+    index("console_audit_event_org_time").on(t.organizationId, t.createdAt, t.id),
+    check(
+      "console_audit_event_action",
+      sql`${t.action} in (${auditActionList(Object.values(auditAction))})`,
+    ),
+    check(
+      "console_audit_event_scope",
+      sql`${t.organizationId} is not null
+        or (${t.channel} = 'anonymous' and ${t.action} in (${auditActionList([auditAction.authLimited])}))
+        or (${t.channel} = 'console' and ${t.action} in (${auditActionList([auditAction.loginSucceeded])}) and ${t.details}->>'method' is not distinct from 'authJs')
+        or (${t.channel} in ('console', 'operator') and ${t.action} in (${auditActionList([auditAction.accessDenied])}))
+        or (${t.channel} = 'host' and ${t.action} in (${auditActionList([...accountActions, auditAction.guidesTransferred, auditAction.operatorRevoked])}))
+        or (${t.channel} = 'console' and ${t.action} in (${auditActionList([...contentActions, auditAction.operatorApproved, auditAction.operatorRevoked, auditAction.waveformRegistered])}))
+        or (${t.channel} = 'operator' and ${t.action} in (${auditActionList([auditAction.operatorExchanged, auditAction.operatorReleased, auditAction.waveformRegistered])}))
+        or (${t.channel} = 'worker' and ${t.action} in (${auditActionList([auditAction.operatorRevoked, auditAction.waveformRegistered])}))`,
+    ),
+    check(
+      "console_audit_event_actor",
+      sql`case
+      when ${t.channel} in ('console','operator') then ${t.actorId} is not null and ${t.operatorUid} is null
+      when ${t.channel} = 'host' then ${t.actorId} is null and ${t.operatorUid} is not null and ${t.operatorUid} >= 0
+      when ${t.channel} in ('worker','anonymous') then ${t.actorId} is null and ${t.operatorUid} is null
+      else false end`,
+    ),
+    check(
+      "console_audit_event_outcome",
+      sql`${t.outcome} in ('success','requested','submitted','failed','responded','limited','denied')`,
+    ),
+    check(
+      "console_audit_event_details",
+      sql`jsonb_typeof(${t.details}) = 'object' and octet_length(${t.details}::text) <= 8192`,
+    ),
+    uniqueIndex("console_audit_event_admin_link")
+      .on(t.action, sql`(${t.details}->>'adminEventId')`)
+      .where(sql`${t.details} ? 'adminEventId'`),
+    uniqueIndex("console_audit_event_request_link")
+      .on(sql`(${t.details}->>'requestId')`)
+      .where(sql`${t.details} ? 'requestId'`),
+    uniqueIndex("console_audit_event_job_link")
+      .on(t.action, sql`(${t.details}->>'jobId')`)
+      .where(sql`${t.details} ? 'jobId'`),
+  ],
+);
+
+function auditActionList(actions: readonly AuditAction[]) {
+  return sql.join(
+    actions.map((value) => sql.raw(`'${value}'`)),
+    sql`, `,
+  );
+}
 
 export const profile = pgTable(
   "profile",

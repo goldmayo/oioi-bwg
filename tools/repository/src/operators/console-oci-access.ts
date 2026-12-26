@@ -102,6 +102,7 @@ export async function executeAccess(
     if (targetKey !== undefined) throw new OperatorError("INVALID_REQUEST");
     return consoleAuthCutover(db, {
       organizationId,
+      operatorUid,
       mode: action.mode,
       database: target,
       confirmation: action.apply ? action.confirm : undefined,

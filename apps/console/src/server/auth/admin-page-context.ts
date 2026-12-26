@@ -2,6 +2,7 @@ import "server-only";
 
 import { consolePolicy, homeCarouselPolicy } from "@oioi-bwg/authorization";
 import { AppError } from "@oioi-bwg/server/errors/app-error";
+import { recordSensitiveDenial } from "@oioi-bwg/server/services/console-access-audit";
 import { forbidden, redirect } from "next/navigation";
 
 import { logAuthRejection } from "@/server/observability/auth-rejection-logger";
@@ -26,6 +27,7 @@ const pagePolicies = {
   workspace: consolePolicy.canEnterWorkspace,
   homeCarousel: homeCarouselPolicy.canView,
   admin: consolePolicy.canManage,
+  accounts: consolePolicy.canManage,
 };
 
 function requestLogin(authorization?: RequestAuthorization): never {
@@ -39,6 +41,8 @@ async function authorizePage(page: keyof typeof pagePolicies) {
   const context = authorization.context;
   if (!context.user) requestLogin(authorization);
   if (!pagePolicies[page](context.ability)) {
+    if (page === "accounts")
+      await recordSensitiveDenial(new AppError("FORBIDDEN"), context, "admin");
     logAuthRejection(authorization, "access_denied_requested", "admin-rsc");
     forbidden();
   }
@@ -49,7 +53,9 @@ export function getAdminWorkspaceAuthorization() {
   return authorizePage("workspace");
 }
 
-export async function getAdminPageContext(page: "homeCarousel" | "admin" = "admin") {
+export async function getAdminPageContext(
+  page: Exclude<keyof typeof pagePolicies, "workspace"> = "admin",
+) {
   return (await authorizePage(page)).context;
 }
 

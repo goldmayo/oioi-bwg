@@ -3,6 +3,7 @@ import {
   adminHomeCarouselSchema,
   homeCarouselVersionInputSchema,
 } from "@oioi-bwg/contracts/home-carousel";
+import { recordSensitiveDenial } from "@oioi-bwg/server/services/console-access-audit";
 import { unpublishAdminHomeCarousel } from "@oioi-bwg/server/services/home-carousel-service";
 
 import type { RequestAuthorization } from "@/server/auth/request-context";
@@ -21,6 +22,7 @@ export async function POST(request: Request) {
       await unpublishAdminHomeCarousel(authorization.context, input),
     );
   } catch (error) {
+    await recordSensitiveDenial(error, authorization?.context, "content");
     return toErrorResponse(error, { route: "/api/admin/home-carousel/unpublish", authorization });
   }
 }

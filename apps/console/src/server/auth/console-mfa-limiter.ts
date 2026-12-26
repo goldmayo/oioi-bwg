@@ -3,6 +3,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { isIP } from "node:net";
 
+import { recordAuthLimit } from "@oioi-bwg/server/services/console-access-audit";
 import { RateLimiterMemory, RateLimiterRes } from "rate-limiter-flexible";
 
 import { getConsoleOrigin } from "@/shared/config/console-runtime";
@@ -74,8 +75,23 @@ function refundIp(key: string, window: Window) {
     return state.ip.reward(key, 1);
 }
 
+/** 예약 키와 헤더는 메모리 제한기에만 전달하고 감사에는 조직과 제한 종류만 보낸다. */
+export async function reserveConsoleMfaAttempt(
+  identifier: string,
+  headers: Headers,
+  organizationId: string | null,
+  kind: Parameters<typeof recordAuthLimit>[1],
+) {
+  try {
+    return await reserveAttempt(identifier, headers);
+  } catch (error) {
+    if (error instanceof ConsoleMfaRateLimited) await recordAuthLimit(organizationId, kind);
+    throw error;
+  }
+}
+
 /** 실패는 유지한다. 반환된 함수는 성공한 요청 자신의 예약만 한 번 환급한다. */
-export async function reserveConsoleMfaAttempt(email: string, headers?: Headers) {
+async function reserveAttempt(identifier: string, headers: Headers) {
   const now = Date.now();
   for (const [key, window] of state.ips) {
     if (window.expiresAt <= now) {
@@ -98,7 +114,7 @@ export async function reserveConsoleMfaAttempt(email: string, headers?: Headers)
     translateLimit(error);
   }
 
-  const key = createHash("sha256").update(email.trim().toLowerCase()).digest("hex");
+  const key = createHash("sha256").update(identifier.trim().toLowerCase()).digest("hex");
   try {
     for (const [expiredKey, window] of state.accounts) {
       if (window.expiresAt <= Date.now()) {

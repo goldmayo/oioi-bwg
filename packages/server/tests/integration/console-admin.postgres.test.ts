@@ -3,6 +3,10 @@ import { adminOverviewSchema, type AdminOverview } from "@oioi-bwg/contracts/con
 import { eq } from "drizzle-orm";
 import { generateSync } from "otplib";
 import { afterAll, afterEach, expect, test, vi } from "vitest";
+import { auditAction } from "../../src/audit/console-actions";
+import { InvitationSubmissionRejected } from "../../src/errors/invitation-submission-rejected";
+import * as audit from "../../src/repositories/console-audit-repository";
+import * as roles from "../../src/repositories/console-role-repository";
 import { manageConsoleAdmins } from "../../src/services/console-admin-management";
 import {
   issueAdminRecovery,
@@ -25,6 +29,8 @@ import {
   account,
   adminMfa,
   consoleAdminEvent,
+  consoleAdminRegistration,
+  consoleAuditEvent,
   consoleAuthSchema as auth,
   passwordCredential,
 } from "../../src/db/schema";
@@ -153,9 +159,21 @@ async function management() {
   const deliver = async (_email: string, token: string) => {
     deliveries.push(token);
   };
-  const run = (cmd: Parameters<typeof manageConsoleAdmins>[2], session = cookie, send = deliver) =>
-    manageConsoleAdmins(config, session, cmd, send);
+  const run = (
+    cmd: Parameters<typeof manageConsoleAdmins>[2],
+    session = cookie,
+    send = deliver,
+    channel: "mail" | "local" = "mail",
+  ) => manageConsoleAdmins(config, session, cmd, { channel, deliver: send });
   return { config, accountId, run, login, deliveries, cookie, recipient };
+}
+
+function auditRows(organizationId: string) {
+  return db
+    .select()
+    .from(consoleAuditEvent)
+    .where(eq(consoleAuditEvent.organizationId, organizationId))
+    .orderBy(consoleAuditEvent.createdAt, consoleAuditEvent.id);
 }
 
 async function recovery(
@@ -234,6 +252,16 @@ test("마지막 슈퍼는 본인 확인 후 새 인증기로만 로그인하며 
   await expect(finish()).rejects.toMatchObject(denied);
   await expect(run({ action: "list" })).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
   await linked.expectRevoked();
+  const recovered = (await auditRows(config.organizationId)).filter(
+    (row) => row.action === auditAction.operatorRevoked,
+  );
+  expect(recovered).toHaveLength(2);
+  for (const row of recovered)
+    expect(row).toMatchObject({
+      channel: "console",
+      actorId: accountId,
+      details: { approvedBy: accountId, reason: "recovery" },
+    });
   await expect(completeConsoleLogin(config, pending, input.otp)).rejects.toMatchObject({
     code: "UNAUTHENTICATED",
   });
@@ -267,20 +295,47 @@ test("재발급·전달 실패·만료·버전 불일치로 폐기된 복구 승
   const { config, accountId, run } = await management();
   await expect(recovery(config, accountId, 2)).rejects.toMatchObject(denied);
   const previous = await recovery(config, accountId);
+  const approval = {
+    accountId,
+    expectedVersion: 1,
+    requestId: createEntityId(),
+    operatorUid: 1000,
+  };
   let failed = "";
   await expect(
-    issueAdminRecovery(
-      config,
-      { accountId, expectedVersion: 1, requestId: createEntityId(), operatorUid: 1000 },
-      async (token) => {
-        failed = token;
-        throw new Error(token);
-      },
-    ),
+    issueAdminRecovery(config, approval, async (token) => {
+      failed = token;
+      throw new Error(token);
+    }),
   ).rejects.toThrow(/^CONSOLE_RECOVERY_DELIVERY_FAILED$/);
+  const failure = (await auditRows(config.organizationId)).find(
+    (row) => row.action === auditAction.recoveryDeliveryFailed,
+  );
+  const issuance = () =>
+    db
+      .select()
+      .from(consoleAdminEvent)
+      .where(eq(consoleAdminEvent.recoveryRequestId, approval.requestId));
+  const issued = await issuance();
+  expect(issued).toMatchObject([{ action: "issueRecovery", targetId: accountId }]);
+  expect(failure).toMatchObject({
+    action: auditAction.recoveryDeliveryFailed,
+    operatorUid: 1000,
+    actorId: null,
+    outcome: "failed",
+    details: { adminEventId: issued[0]!.id, proofDiscarded: true },
+  });
+  expect(JSON.stringify(failure)).not.toContain(failed);
   for (const token of [previous.token, failed])
     await expect(beginAdminRecovery(config, token, password)).rejects.toMatchObject(denied);
   const { token } = await recovery(config, accountId);
+  // 전달 실패로 증명이 사라져도 발급 원장이 같은 요청의 재전달과 새 증명 교체를 막는다.
+  const redeliver = vi.fn(async () => undefined);
+  await expect(issueAdminRecovery(config, approval, redeliver)).rejects.toThrow(
+    /^CONSOLE_ADMIN_OPERATION_FAILED$/,
+  );
+  expect(redeliver).not.toHaveBeenCalled();
+  expect(await issuance()).toEqual(issued);
   const setup = await beginAdminRecovery(config, token, password);
   await db
     .update(auth.verification)
@@ -299,7 +354,69 @@ const create = {
   permission: { HomeCarousel: ["read"] },
 } satisfies Parameters<typeof manageConsoleAdmins>[2];
 
-test("조회한 복합 권한을 그대로 저장하고 감사 이력에서 두 리소스의 조회를 구분한다", async () => {
+test("복구 실패 감사에 장애가 나도 전달되지 않은 인증 증명을 폐기한다", async () => {
+  const { config, accountId } = await management();
+  let token = "";
+  vi.spyOn(audit, "insertConsoleAudit").mockRejectedValueOnce(new Error("private"));
+  await expect(
+    issueAdminRecovery(
+      config,
+      { accountId, expectedVersion: 1, requestId: createEntityId(), operatorUid: 1000 },
+      async (value) => {
+        token = value;
+        throw new Error(value);
+      },
+    ),
+  ).rejects.toThrow(/^CONSOLE_RECOVERY_CLEANUP_FAILED$/);
+  expect(token).not.toBe("");
+  await expect(beginAdminRecovery(config, token, password)).rejects.toMatchObject(denied);
+});
+
+test("관리자·초대 응답은 요청마다 한 건에 가림 여부와 반환 건수·요청 경로만 남긴다", async () => {
+  const { config, accountId, run } = await management();
+  await run(create);
+  await run({ action: "invite", role, email: address() }, undefined, undefined, "local");
+  const before = await auditRows(config.organizationId);
+  const sources = ["direct", "automatic", "retry"] as const;
+  for (const source of sources) {
+    const overview = adminOverviewSchema.parse(
+      await run(source === "direct" ? { action: "list" } : { action: "list", source }),
+    );
+    expect(overview.members).toHaveLength(1);
+    expect(overview.invitations).toHaveLength(1);
+  }
+  const records = (await auditRows(config.organizationId)).slice(before.length);
+  expect(records).toMatchObject(
+    sources.map(() => ({
+      actorId: accountId,
+      channel: "console",
+      action: auditAction.adminListResponse,
+      outcome: "responded",
+    })),
+  );
+  expect(records.map((row) => row.details)).toEqual(
+    sources.map((source) => ({ source, masked: true, memberCount: 1, invitationCount: 1 })),
+  );
+});
+
+test("마스킹 검증이나 기록이 실패하면 목록과 성공 이력을 남기지 않고 재시도하지 않는다", async () => {
+  const { config, accountId, recipient, run } = await management();
+  const before = await auditRows(config.organizationId);
+  const write = vi.spyOn(audit, "insertConsoleAudit");
+  vi.spyOn(roles, "managementOverview").mockResolvedValueOnce({
+    members: [{ userId: accountId, role: "super_admin", email: recipient }],
+    invitations: [],
+    roles: [],
+  });
+  await expect(run({ action: "list" })).rejects.toThrow(/^CONSOLE_ADMIN_OPERATION_FAILED$/);
+  expect(write).not.toHaveBeenCalled();
+  write.mockRejectedValueOnce(new Error(recipient));
+  await expect(run({ action: "list" })).rejects.toThrow(/^CONSOLE_ADMIN_OPERATION_FAILED$/);
+  expect(write).toHaveBeenCalledOnce();
+  expect(await auditRows(config.organizationId)).toEqual(before);
+});
+
+test("동일한 복합 권한의 재저장·순서 변경은 이력을 늘리지 않고 실제 변경만 기록한다", async () => {
   const { run } = await management();
   const permission = {
     HomeCarousel: ["read", "upload"],
@@ -311,7 +428,13 @@ test("조회한 복합 권한을 그대로 저장하고 감사 이력에서 두 
   if (!saved) throw new Error("Missing role");
   expect(saved.permission).toEqual(permission);
   await run({ action: "updateRole", role: saved.role, permission: saved.permission });
+  await run({
+    action: "updateRole",
+    role: saved.role,
+    permission: { ...permission, HomeCarousel: ["upload", "read"] },
+  });
   expect(await list()).toEqual([saved]);
+  await run({ ...create, action: "updateRole" });
   const events = await db
     .select({ action: consoleAdminEvent.action, actions: consoleAdminEvent.actions })
     .from(consoleAdminEvent)
@@ -322,16 +445,17 @@ test("조회한 복합 권한을 그대로 저장하고 감사 이력에서 두 
     "WaveformSource:read",
     "WaveformSource:register",
   ];
+  expect(events).toHaveLength(2);
   expect(events).toEqual(
     expect.arrayContaining([
       { action: "createRole", actions },
-      { action: "updateRole", actions },
+      { action: "updateRole", actions: ["HomeCarousel:read"] },
     ]),
   );
 });
 
 test("파형 전용 역할은 감사 실패 시 연결을 유지하고 권한 재부여 후에도 회수한 승인은 살아나지 않는다", async () => {
-  const { config, run, login, deliveries } = await management();
+  const { config, accountId, run, login, deliveries } = await management();
   const email = address();
   const permission = { WaveformSource: ["read", "register"] } satisfies Permission;
   await run({ ...create, permission });
@@ -353,21 +477,38 @@ test("파형 전용 역할은 감사 실패 시 연결을 유지하고 권한 �
   expect(context.ability.can("manage", "all")).toBe(false);
   await expect(run({ action: "list" }, cookie)).rejects.toMatchObject(denied);
   const linked = await connections(config, cookie);
+  const revoked = async () =>
+    (await auditRows(config.organizationId)).filter(
+      (row) => row.action === auditAction.operatorRevoked,
+    );
   const remove = () => run({ ...create, action: "updateRole" });
   vi.spyOn(repo, "recordAdminEvent").mockRejectedValueOnce(new Error("private"));
   await expect(remove()).rejects.toThrow("CONSOLE_ADMIN_OPERATION_FAILED");
+  expect(await revoked()).toEqual([]);
   expect((await linked.use()).context.ability.can("register", "WaveformSource")).toBe(true);
   await remove();
   expect((await authorize(cookie)).context.ability.can("register", "WaveformSource")).toBe(false);
   await run({ action: "updateRole", role, permission });
   await linked.expectRevoked();
   const active = await connections(config, cookie);
+  vi.spyOn(audit, "insertConsoleAudit").mockRejectedValueOnce(new Error("private"));
+  await expect(run({ action: "revoke", userId })).rejects.toThrow("CONSOLE_ADMIN_OPERATION_FAILED");
+  expect((await active.use()).context.ability.can("register", "WaveformSource")).toBe(true);
   await run({ action: "revoke", userId });
   await active.expectRevoked();
   await run({ action: "assign", userId, role });
   await expect(authorize(cookie)).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
   await active.expectRevoked();
   const next = await login(email, enrollment.secret);
+  const previous = await connections(config, next);
+  await run({ action: "assign", userId, role });
+  expect((await previous.use()).context).toMatchObject({
+    channel: "operator",
+    organizationId: config.organizationId,
+  });
+  await run({ ...create, role: "replacement", permission });
+  await run({ action: "assign", userId, role: "replacement" });
+  await previous.expectRevoked();
   const restored = await connections(config, next);
   await changeConsoleAccountAccess(
     userId,
@@ -375,6 +516,32 @@ test("파형 전용 역할은 감사 실패 시 연결을 유지하고 권한 �
     { role: "ADMIN", status: "SUSPENDED" },
   );
   await restored.expectRevoked();
+  const rows = await revoked();
+  expect(rows).toHaveLength(8);
+  for (const row of rows.slice(0, 4))
+    expect(row).toMatchObject({
+      channel: "console",
+      actorId: accountId,
+      details: { approvedBy: userId, reason: "roleRevoked" },
+    });
+  for (const row of rows.slice(4, 6))
+    expect(row).toMatchObject({
+      channel: "console",
+      actorId: accountId,
+      details: { approvedBy: userId, reason: "roleReplaced" },
+    });
+  for (const row of rows.slice(6))
+    expect(row).toMatchObject({
+      channel: "host",
+      operatorUid: process.getuid?.(),
+      details: { approvedBy: userId, reason: "suspension" },
+    });
+  const approved = (await auditRows(config.organizationId)).filter(
+    (row) => row.action === auditAction.operatorApproved,
+  );
+  const ids = (events: typeof rows) =>
+    events.map((e) => (e.details as { connectionId: string }).connectionId).sort();
+  expect(ids(rows)).toEqual(ids(approved));
 });
 
 test("슈퍼 인증 후 초대 수락, 역할 변경, 배정, 회수와 삭제를 검증한다", async () => {
@@ -400,6 +567,15 @@ test("슈퍼 인증 후 초대 수락, 역할 변경, 배정, 회수와 삭제�
   expect(context.ability.can("upload", "HomeCarousel")).toBe(false);
   await expect(run({ action: "list" }, cookie)).rejects.toMatchObject(denied);
   await expect(run({ action: "deleteRole", role })).rejects.toMatchObject(denied);
+  // 본인 회수·위임 관리자의 목록 접근은 인가 거절이다. 사용 중인 역할 삭제는 업무 충돌이다.
+  const denials = (await auditRows(config.organizationId)).filter(
+    (row) => row.action === auditAction.accessDenied,
+  );
+  expect(denials).toMatchObject([
+    { actorId: accountId, channel: "console", outcome: "denied" },
+    { actorId: userId, channel: "console", outcome: "denied" },
+  ]);
+  for (const row of denials) expect(row.details).toEqual({ operation: "admin", code: "FORBIDDEN" });
   await run({ ...create, action: "updateRole" });
   expect(
     (await createConsoleRequestAuthorization(config)(cookie)).context.ability.can(
@@ -408,6 +584,10 @@ test("슈퍼 인증 후 초대 수락, 역할 변경, 배정, 회수와 삭제�
     ),
   ).toBe(false);
   await run({ ...create, role: "admin" });
+  const { roles: definitions } = adminOverviewSchema.parse(await run({ action: "list" }));
+  const previousRoleId = definitions.find((item) => item.role === role)!.id;
+  const nextRoleId = definitions.find((item) => item.role === "admin")!.id;
+  await run({ action: "assign", userId, role: "admin" });
   await run({ action: "assign", userId, role: "admin" });
   await run({ action: "deleteRole", role });
   await run({ action: "revoke", userId });
@@ -421,6 +601,39 @@ test("슈퍼 인증 후 초대 수락, 역할 변경, 배정, 회수와 삭제�
     invitations: [],
   });
   expect(JSON.stringify(list)).not.toContain(email);
+  const history = await db
+    .select()
+    .from(consoleAdminEvent)
+    .where(eq(consoleAdminEvent.organizationId, config.organizationId));
+  const [accepted] = history.filter((e) => e.action === "accept");
+  const [registration] = await db
+    .select()
+    .from(consoleAdminRegistration)
+    .where(eq(consoleAdminRegistration.accountId, userId));
+  expect(accepted).toMatchObject({ actorId: accountId, targetId: userId });
+  expect(registration?.invitationId).toBe(history.find((e) => e.action === "invite")!.targetId);
+  const assigns = history.filter((e) => e.action === "assign");
+  expect(assigns).toHaveLength(2);
+  const changes = (await auditRows(config.organizationId)).filter(
+    (e) => e.action === auditAction.roleReplaced || e.action === auditAction.roleRevoked,
+  );
+  expect(changes).toHaveLength(2);
+  expect(changes[0]).toMatchObject({
+    actorId: accountId,
+    action: auditAction.roleReplaced,
+    details: { adminEventId: expect.stringMatching(/.+/), previousRoleId, nextRoleId },
+  });
+  expect(assigns.map((e) => e.id)).toContain(
+    (changes[0]!.details as { adminEventId: string }).adminEventId,
+  );
+  expect(changes[1]).toMatchObject({
+    actorId: accountId,
+    action: auditAction.roleRevoked,
+    details: {
+      adminEventId: history.find((e) => e.action === "revoke")!.id,
+      previousRoleId: nextRoleId,
+    },
+  });
 });
 
 test("일반 관리자 복구는 기존 역할과 계정을 보존하고 멤버십이 바뀐 이전 증명을 거절한다", async () => {
@@ -483,6 +696,9 @@ test("최근 MFA 시간이 지나면 조회만 허용하고 로그아웃 후에�
   await expect(run({ action: "list" })).resolves.toMatchObject({ roles: [] });
   await logoutConsoleAdmin(config, cookie);
   await linked.expectRevoked();
+  expect(
+    (await auditRows(config.organizationId)).some((e) => e.action === auditAction.operatorRevoked),
+  ).toBe(false);
   await expect(run({ action: "list" })).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
 });
 
@@ -493,7 +709,9 @@ test("초대자의 MFA가 회수되면 남은 초대와 기존 관리 세션을 
   const token = deliveries[0]!;
   const enrollment = await beginAdminEnrollment(config, token);
   await db.update(adminMfa).set({ version: 2 }).where(eq(adminMfa.accountId, accountId));
+  const before = await auditRows(config.organizationId);
   await expect(run({ action: "list" })).rejects.toMatchObject(denied);
+  expect(await auditRows(config.organizationId)).toEqual(before);
   await expect(
     completeAdminEnrollment(config, token, {
       ...enrollment,
@@ -501,6 +719,47 @@ test("초대자의 MFA가 회수되면 남은 초대와 기존 관리 세션을 
       otp: generateSync({ secret: enrollment.secret }),
     }),
   ).rejects.toMatchObject(denied);
+});
+
+test("제출 요청은 초대와 함께 커밋하고 확정되지 않은 결과를 재시도하거나 성공으로 기록하지 않는다", async () => {
+  const { config, run, deliveries } = await management();
+  const before = await auditRows(config.organizationId);
+  await run(create);
+  const invite = { action: "invite", role, email: address() } as const;
+  const fail = () =>
+    vi.spyOn(audit, "insertConsoleAudit").mockRejectedValueOnce(new Error("private"));
+  fail();
+  await expect(run(invite)).rejects.toThrow(/^CONSOLE_ADMIN_OPERATION_FAILED$/);
+  expect(deliveries).toHaveLength(0);
+  expect(await auditRows(config.organizationId)).toEqual(before);
+  const unconfirmed = await run(invite, undefined, async () => {
+    throw new Error("timeout");
+  });
+  expect(unconfirmed).toMatchObject({ delivery: "failed" });
+  if (!("targetId" in unconfirmed) || !unconfirmed.targetId) throw new Error("Missing invitation");
+  const resend = { action: "resend", invitationId: unconfirmed.targetId } as const;
+  fail();
+  await expect(run(resend)).rejects.toThrow(/^CONSOLE_ADMIN_OPERATION_FAILED$/);
+  const submit = vi.fn(async () => {
+    fail();
+  });
+  await expect(run(resend, undefined, submit)).rejects.toThrow(/^CONSOLE_ADMIN_OPERATION_FAILED$/);
+  expect(submit).toHaveBeenCalledOnce();
+  expect(
+    (await auditRows(config.organizationId)).slice(before.length).map((row) => row.action),
+  ).toEqual([auditAction.mailRequested, auditAction.invitationResent, auditAction.mailRequested]);
+  expect(
+    await db.$count(consoleAdminEvent, eq(consoleAdminEvent.targetId, resend.invitationId)),
+  ).toBe(2);
+});
+
+test("보호 파일에 쓰는 로컬 초대는 메일 제출로 기록하지 않는다", async () => {
+  const { config, run, deliveries } = await management();
+  const before = await auditRows(config.organizationId);
+  await run(create);
+  await run({ action: "invite", role, email: address() }, undefined, undefined, "local");
+  expect(deliveries).toHaveLength(1);
+  expect(await auditRows(config.organizationId)).toEqual(before);
 });
 
 test("역할 및 초대 감사 실패를 롤백하고 취소된 등록을 차단한다", async () => {
@@ -514,13 +773,33 @@ test("역할 및 초대 감사 실패를 롤백하고 취소된 등록을 차단
   await expect(run(invite)).rejects.toThrow("CONSOLE_ADMIN_OPERATION_FAILED");
   expect(deliveries).toHaveLength(0);
   const failed = await run(invite, undefined, async () => {
-    throw new Error("mail failed");
+    throw new InvitationSubmissionRejected();
   });
   expect(failed).toMatchObject({ delivery: "failed" });
   if (!("targetId" in failed) || !failed.targetId) throw new Error("missing invitation");
   const result = await run({ action: "resend", invitationId: failed.targetId });
   if (!("targetId" in result) || !result.targetId) throw new Error("missing invitation");
   await run({ action: "resend", invitationId: failed.targetId });
+  const records = await auditRows(config.organizationId);
+  const invites = await db
+    .select()
+    .from(consoleAdminEvent)
+    .where(eq(consoleAdminEvent.targetId, failed.targetId))
+    .orderBy(consoleAdminEvent.createdAt, consoleAdminEvent.id);
+  expect(invites).toHaveLength(3);
+  const requests = records.filter((e) => e.action === auditAction.mailRequested);
+  expect(requests.map((e) => e.details)).toEqual(invites.map((e) => ({ adminEventId: e.id })));
+  expect(
+    records.filter((e) => e.action === auditAction.invitationResent).map((e) => e.details),
+  ).toEqual(invites.slice(1).map((e) => ({ adminEventId: e.id })));
+  expect(records.filter((e) => e.action === auditAction.mailSubmission)).toMatchObject(
+    requests.map((e, i) => ({
+      details: { requestId: e.id },
+      outcome: i === 0 ? "failed" : "submitted",
+    })),
+  );
+  for (const secret of [invite.email, ...deliveries, password])
+    expect(JSON.stringify(records)).not.toContain(secret);
   await expect(beginAdminEnrollment(config, deliveries[0]!)).rejects.toMatchObject(denied);
   const token = deliveries[1]!;
   const enrollment = await beginAdminEnrollment(config, token);

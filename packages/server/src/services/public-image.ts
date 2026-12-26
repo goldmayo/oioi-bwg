@@ -78,8 +78,7 @@ export async function normalizePublicImage(input: unknown, output: "album" | "we
     return {
       variants: output === "album" ? await encodeVariants(oriented, info) : [],
       body: data,
-      contentType: `image/${format}`,
-      extension: format === "jpeg" ? "jpg" : format,
+      format,
       width: info.width,
       height: info.height,
     };

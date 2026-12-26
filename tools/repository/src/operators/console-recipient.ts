@@ -76,7 +76,7 @@ export async function executeRecipient(
         config,
         cookie,
         { action: "createRole", role: action.role, permission: action.permission },
-        async () => reject(),
+        { channel: "local", deliver: async () => reject() },
       );
       if (!("targetId" in result)) reject();
       return { success: true, roleId: result.targetId };

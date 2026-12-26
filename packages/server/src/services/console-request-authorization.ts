@@ -40,7 +40,7 @@ async function authorize(
   if (!facts?.emailVerified || !isCurrentConsoleMfa(facts)) throw new AppError("UNAUTHENTICATED");
   if (facts.organizationId !== organizationId) throw new AppError("FORBIDDEN");
   const ability = requireMemberAbility(facts, userId);
-  const context: AuthenticatedRequestContext = { user: { id: userId }, ability };
+  const context: AuthenticatedRequestContext = { user: { id: userId }, ability, organizationId };
   return { context, mfaVersion: facts.version, consoleSession: { id, organizationId } };
 }
 
@@ -55,7 +55,7 @@ export async function authorizeOperatorAccount(
   if (current.mfaVersion !== mfaVersion) throw new AppError("UNAUTHENTICATED");
   const { ability } = current.context;
   if (!waveformPolicy.canApproveOperator(ability)) throw new AppError("FORBIDDEN");
-  return createOperatorContext(accountId);
+  return createOperatorContext(accountId, organizationId);
 }
 
 // 서버 설정으로 조직을 고정한다. Auth.js의 ADMIN 규칙과 합산하거나 실패 시 대체 인증하지 않는다.

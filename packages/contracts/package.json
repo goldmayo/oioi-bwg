@@ -13,6 +13,7 @@
     "./authorization": "./src/authorization.ts",
     "./console-mfa": "./src/console-mfa.ts",
     "./console-admin": "./src/console-admin.ts",
+    "./console-audit": "./src/console-audit.ts",
     "./error": "./src/error.ts",
     "./signup": "./src/signup.ts",
     "./song": "./src/song.ts",

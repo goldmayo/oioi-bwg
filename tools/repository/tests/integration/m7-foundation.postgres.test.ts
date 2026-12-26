@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { RequestContext } from "@oioi-bwg/server/auth/request-context";
 import { buildAbility } from "@oioi-bwg/server/auth/ability";
 import { getDatabase } from "@oioi-bwg/server/db";
+import { createEntityId } from "@oioi-bwg/server/db/entity-id";
 import { emailVerificationChallenge, song } from "@oioi-bwg/server/db/schema";
 import { toErrorResponse } from "@/server/http/api-response";
 import * as identity from "@oioi-bwg/server/repositories/auth-repository";
@@ -67,9 +68,11 @@ const migratorSql = postgres(migratorUrl, {
   max: 1,
   connection: { statement_timeout: 10_000 },
 });
+const accountId = createEntityId();
 const admin: RequestContext = {
-  user: { id: "1" },
-  ability: buildAbility({ accountId: "1", role: "ADMIN" }),
+  user: { id: accountId },
+  organizationId: createEntityId(),
+  ability: buildAbility({ accountId, role: "ADMIN" }),
 };
 
 function albumInput(slug: string): SaveAdminAlbum {
@@ -436,6 +439,7 @@ describe.sequential("M7 content, authorization, and persistence PostgreSQL regre
       "console_auth_transfer",
       "console_admin_registration",
       "console_admin_event",
+      "console_audit_event",
       "profile",
       "password_credential",
       "email_verification_challenge",
@@ -455,12 +459,14 @@ describe.sequential("M7 content, authorization, and persistence PostgreSQL regre
       "console_auth_transfer",
       "console_admin_registration",
       "console_admin_event",
+      "console_audit_event",
     ]) {
       const name = "public." + table;
       const [access] = await verificationSql`
         select has_table_privilege(${runtimeAppRole}, ${name}, 'SELECT') as readable,
                has_table_privilege(${runtimeAppRole}, ${name}, 'INSERT') as writable,
-               has_table_privilege(${runtimeAppRole}, ${name}, 'UPDATE, DELETE, TRUNCATE') as mutable
+               has_table_privilege(${runtimeAppRole}, ${name}, 'DELETE, TRUNCATE, TRIGGER')
+                 or has_any_column_privilege(${runtimeAppRole}, ${name}, 'UPDATE') as mutable
       `;
       expect(access).toEqual({ readable: true, writable: true, mutable: false });
     }
@@ -523,7 +529,7 @@ describe.sequential("M7 content, authorization, and persistence PostgreSQL regre
     });
   });
 
-  test("applies tracked migrations 0000 through 0018 with exact hashes", async () => {
+  test("applies tracked migrations 0000 through 0025 with exact hashes", async () => {
     const journal = JSON.parse(readFileSync("drizzle/meta/_journal.json", "utf8")) as {
       entries: { tag: string }[];
     };
@@ -553,6 +559,11 @@ describe.sequential("M7 content, authorization, and persistence PostgreSQL regre
       "0018_console_admin_access",
       "0019_console_admin_recovery",
       "0020_operator_console_session",
+      "0021_console_audit_event",
+      "0022_console_host_audit",
+      "0023_console_content_scope",
+      "0024_console_operator_scope",
+      "0025_console_access_scope",
     ]);
     expect(rows.map(({ hash }) => hash)).toEqual(
       journal.entries.map(({ tag }) =>

@@ -2,6 +2,7 @@ import {
   adminCommandResultSchema,
   adminCommandSchema,
   adminOverviewSchema,
+  consoleQuerySourceSchema,
 } from "@oioi-bwg/contracts/console-admin";
 import { AppError } from "@oioi-bwg/server/errors/app-error";
 import { manageConsoleAdmins } from "@oioi-bwg/server/services/console-admin-management";
@@ -20,7 +21,12 @@ async function handle(request: Request) {
   const cookie = request.headers.get("cookie");
   if (!cookie) throw new AppError("UNAUTHENTICATED");
   const input = read
-    ? { action: "list" as const }
+    ? {
+        action: "list" as const,
+        source: consoleQuerySourceSchema.parse(
+          request.headers.get("X-Console-Query-Source") ?? "direct",
+        ),
+      }
     : adminCommandSchema.parse(await readBoundedJsonBody(request, 4096));
   const result = await manageConsoleAdmins(
     config,

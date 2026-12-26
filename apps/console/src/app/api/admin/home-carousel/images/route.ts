@@ -1,5 +1,6 @@
 import { homeCarouselPolicy } from "@oioi-bwg/authorization";
 import { homeCarouselImageSchema } from "@oioi-bwg/contracts/home-carousel";
+import { recordSensitiveDenial } from "@oioi-bwg/server/services/console-access-audit";
 import { uploadHomeCarouselImage } from "@oioi-bwg/server/services/home-carousel-image-service";
 
 import type { RequestAuthorization } from "@/server/auth/request-context";
@@ -21,6 +22,7 @@ export async function POST(request: Request) {
       { status: 201 },
     );
   } catch (error) {
+    await recordSensitiveDenial(error, authorization?.context, "content");
     if (error instanceof ImageFormError)
       return Response.json(
         { code: "VALIDATION_ERROR", message: error.message },

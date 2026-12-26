@@ -1,13 +1,16 @@
 import { createHash, randomBytes } from "node:crypto";
 import { drizzle } from "drizzle-orm/postgres-js";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { buildAbility } from "../../src/auth/ability";
+import { auditAction } from "../../src/audit/console-actions";
 import * as auth from "../../src/services/operator-auth-service";
+import { resetConsoleMfa } from "../../src/services/console-mfa-revocation-service";
 import { createEntityId } from "../../src/db/entity-id";
 import * as schema from "../../src/db/schema";
 import * as sessions from "../../src/repositories/operator-session-repository";
+import * as audit from "../../src/repositories/console-audit-repository";
 
 vi.mock("../../src/db", () => ({ getDatabase: () => db }));
 const url = new URL(process.env.DATABASE_URL ?? "http://invalid");
@@ -150,6 +153,7 @@ test("grant 만료만으로 활성 token을 정리하지 않으며 보존 기한
 const context = (role: "ADMIN" | "USER" = "ADMIN") => ({
   user: { id: accountId },
   ability: buildAbility({ accountId, role }),
+  organizationId: null,
 });
 const time = new Date(now);
 beforeEach(async () => {
@@ -192,6 +196,16 @@ async function token() {
   if (exchange.status !== "authorized") throw Error("Expected authorized exchange");
   return exchange.accessToken;
 }
+
+function history(connectionId: string) {
+  const e = schema.consoleAuditEvent;
+  return db
+    .select()
+    .from(e)
+    .where(sql`${e.details} ->> 'connectionId' = ${connectionId}`)
+    .orderBy(e.createdAt, e.id);
+}
+
 test("실제 서비스는 비밀 해시만 저장하고 10분 승인·8시간 token으로 연결한다", async () => {
   const { result, row } = await grant();
   expect(row.deviceHash).not.toBe(result.deviceCode);
@@ -199,6 +213,7 @@ test("실제 서비스는 비밀 해시만 저장하고 10분 승인·8시간 to
   expect(JSON.stringify(row)).not.toContain(result.userCode);
   expect(Date.parse(result.expiresAt) - time.getTime()).toBe(600000);
   expect(await auth.exchangeOperatorGrant(result.deviceCode, time)).toEqual({ status: "pending" });
+  expect(await history(row.id)).toEqual([]);
   await auth.approveOperatorGrant(context(), 1, result.userCode, time);
   const exchanged = await auth.exchangeOperatorGrant(result.deviceCode, time);
   expect(exchanged.status).toBe("authorized");
@@ -213,6 +228,7 @@ test("실제 서비스는 비밀 해시만 저장하고 10분 승인·8시간 to
 
   const authorized = await auth.authorizeOperatorToken(exchanged.accessToken, time);
   expect(authorized.accountId).toBe(accountId);
+  expect(authorized.context).toMatchObject({ channel: "operator", organizationId: null });
   expect(authorized.context.ability.can("read", "WaveformSource")).toBe(true);
   expect(authorized.context.ability.can("register", "WaveformSource")).toBe(true);
   expect(authorized.context.ability.can("manage", "all")).toBe(false);
@@ -228,10 +244,118 @@ test("실제 서비스는 비밀 해시만 저장하고 10분 승인·8시간 to
   await expect(auth.authorizeOperatorToken(exchanged.accessToken, time)).rejects.toMatchObject({
     code: "UNAUTHENTICATED",
   });
+  await db.delete(schema.operatorSession).where(eq(schema.operatorSession.id, row.id));
+  const entries = await history(row.id);
+  expect(entries.map(({ action, channel }) => [action, channel])).toEqual([
+    [auditAction.operatorApproved, "console"],
+    [auditAction.operatorExchanged, "operator"],
+    [auditAction.operatorReleased, "operator"],
+  ]);
+  for (const entry of entries) {
+    expect(entry).toMatchObject({
+      organizationId: null,
+      actorId: accountId,
+      operatorUid: null,
+      outcome: "success",
+    });
+    expect(entry.details).toEqual({ connectionId: row.id });
+  }
+  const serialized = JSON.stringify(entries);
+  for (const value of [
+    result.userCode,
+    result.deviceCode,
+    exchanged.accessToken,
+    row.deviceHash,
+    row.userCodeHash,
+    stored!.tokenHash!,
+  ])
+    expect(serialized).not.toContain(value);
+});
+
+test("동시에 같은 연결을 승인·교환·해제하면 상태별 한 요청만 성공하고 감사도 한 번만 남는다", async () => {
+  const { result, row } = await grant();
+  async function race<T>(call: () => Promise<T>) {
+    const results = await Promise.allSettled([call(), call()]);
+    const winner = results.find((r) => r.status === "fulfilled");
+    expect(results.find((r) => r.status === "rejected")).toMatchObject({
+      reason: { code: "UNAUTHENTICATED" },
+    });
+    if (winner?.status !== "fulfilled") throw new Error("Expected one successful transition");
+    return winner.value;
+  }
+  await race(() => auth.approveOperatorGrant(context(), 1, result.userCode, time));
+  const exchange = await race(() => auth.exchangeOperatorGrant(result.deviceCode, time));
+  if (exchange.status !== "authorized") throw new Error("Expected authorized exchange");
+  await race(() => auth.revokeOperatorToken(exchange.accessToken, time));
+  expect((await history(row.id)).map((e) => e.action)).toEqual([
+    auditAction.operatorApproved,
+    auditAction.operatorExchanged,
+    auditAction.operatorReleased,
+  ]);
+});
+
+test("승인 도중 호스트가 먼저 계정을 잠그고 MFA를 회수하면 옛 증명으로 승인한 이력이 남지 않는다", async () => {
+  const { row, result } = await grant();
+  const lock = sessions.lockOperatorAccount;
+  const concurrent = vi
+    .spyOn(sessions, "lockOperatorAccount")
+    .mockImplementationOnce(async (tx, id) => {
+      await db.transaction(async (host) => {
+        await lock(host, id);
+        await host
+          .update(schema.adminMfa)
+          .set({ version: 2 })
+          .where(eq(schema.adminMfa.accountId, id));
+      });
+      return lock(tx, id);
+    });
+  try {
+    await expect(
+      auth.approveOperatorGrant(context(), 1, result.userCode, time),
+    ).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
+    expect(concurrent).toHaveBeenCalledOnce();
+    expect(await auth.exchangeOperatorGrant(result.deviceCode, time)).toEqual({
+      status: "pending",
+    });
+    expect(await history(row.id)).toEqual([]);
+  } finally {
+    concurrent.mockRestore();
+  }
+});
+
+test("감사 저장이 실패한 승인·교환·해제는 상태를 되돌려 같은 증명을 다시 사용할 수 있다", async () => {
+  const { result, row } = await grant();
+  const approve = () => auth.approveOperatorGrant(context(), 1, result.userCode, time);
+  const exchange = () => auth.exchangeOperatorGrant(result.deviceCode, time);
+  const failure = new Error("audit failed");
+  const write = vi.spyOn(audit, "insertConsoleAudit");
+  try {
+    write.mockRejectedValueOnce(failure);
+    await expect(approve()).rejects.toBe(failure);
+    expect(await exchange()).toEqual({ status: "pending" });
+    expect(await history(row.id)).toHaveLength(0);
+    await approve();
+    write.mockRejectedValueOnce(failure);
+    await expect(exchange()).rejects.toBe(failure);
+    expect(await history(row.id)).toHaveLength(1);
+    const authorized = await exchange();
+    if (authorized.status !== "authorized") throw new Error("Expected authorized exchange");
+    write.mockRejectedValueOnce(failure);
+    await expect(auth.revokeOperatorToken(authorized.accessToken, time)).rejects.toBe(failure);
+    expect(await history(row.id)).toHaveLength(2);
+    await auth.revokeOperatorToken(authorized.accessToken, time);
+    expect(await history(row.id)).toHaveLength(3);
+  } finally {
+    write.mockRestore();
+  }
 });
 test("Auth.js에서 접수한 승인·교환·bearer를 Better Auth에서 재사용하지 않는다", async () => {
   const organizationId = createEntityId();
-  const { result } = await grant();
+  const { result, row } = await grant();
+  await expect(
+    auth.approveOperatorGrant({ ...context(), organizationId }, 1, result.userCode, time),
+  ).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
+  expect(await history(row.id)).toEqual([]);
   await expect(
     auth.exchangeOperatorGrant(result.deviceCode, time, organizationId),
   ).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
@@ -243,7 +367,7 @@ test("Auth.js에서 접수한 승인·교환·bearer를 Better Auth에서 재사
   await expect(auth.authorizeOperatorToken(bearer, time, organizationId)).rejects.toMatchObject({
     code: "UNAUTHENTICATED",
   });
-  await db.transaction((tx) => sessions.revokeOperatorConnections(tx, accountId));
+  await db.transaction((tx) => sessions.revokeOperatorConnections(tx, { accountId }));
   await expect(auth.authorizeOperatorToken(bearer, time)).rejects.toMatchObject({
     code: "UNAUTHENTICATED",
   });
@@ -315,6 +439,61 @@ test("승인 뒤 MFA를 회수했거나 grant가 만료되면 token을 교환하
   await expect(
     auth.exchangeOperatorGrant(result.deviceCode, new Date(result.expiresAt)),
   ).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
+});
+
+test("MFA 초기화는 미교환 승인과 유효한 토큰만 회수하고 감사 실패 시 기존 버전을 유지한다", async () => {
+  const base = Date.now();
+  const instant = (offset: number) => new Date(base + offset).toISOString();
+  const create = async (ttl: number) => {
+    const row = await sessions.insertOperatorSession(db, {
+      deviceHash: hash(),
+      userCodeHash: hash(),
+      createdAt: instant(-600000),
+      expiresAt: instant(ttl),
+    });
+    ids.push(row.id);
+    await sessions.approveOperatorSession(
+      db,
+      row.userCodeHash,
+      { accountId, mfaVersion: 1 },
+      instant(-500000),
+    );
+    return row;
+  };
+  const live = await create(300000);
+  const expired = await create(-100000);
+  const released = await create(300000);
+  const exchanged = await create(-100000);
+  for (const row of [released, exchanged]) {
+    const tokenHash = hash();
+    await sessions.exchangeOperatorSession(
+      db,
+      row.deviceHash,
+      { tokenHash, tokenExpiresAt: instant(3600000) },
+      instant(-200000),
+    );
+    if (row === released) await sessions.revokeOperatorSession(db, tokenHash, instant(-50000));
+  }
+  const failure = vi
+    .spyOn(audit, "insertConsoleAudit")
+    .mockRejectedValueOnce(new Error("audit failed"));
+  try {
+    await expect(resetConsoleMfa(accountId, 1)).rejects.toThrow("audit failed");
+  } finally {
+    failure.mockRestore();
+  }
+  await resetConsoleMfa(accountId, 1);
+  for (const row of [expired, released]) expect(await history(row.id)).toEqual([]);
+  for (const row of [live, exchanged])
+    expect(await history(row.id)).toMatchObject([
+      {
+        action: auditAction.operatorRevoked,
+        channel: "host",
+        organizationId: null,
+        operatorUid: process.getuid?.(),
+        details: { approvedBy: accountId, reason: "mfaReset", connectionId: row.id },
+      },
+    ]);
 });
 
 test("연결 코드 충돌만 재할당 대상으로 분류하고 다른 SQL 제약 오류는 보존한다", async () => {

@@ -53,7 +53,7 @@ function show(permission: Permission = { HomeCarousel: ["read"] }) {
   send.mockResolvedValue({ targetId: id });
   ability.mockResolvedValue(initial);
   vi.spyOn(http, "get").mockImplementation((path, options) =>
-    path === "/api/auth/ability" ? ability() : load(options?.signal),
+    path === "/api/auth/ability" ? ability() : load(options?.signal, options?.headers),
   );
   render(
     <ConsoleSessionBoundary linked initial={initial}>
@@ -199,6 +199,19 @@ it("조회가 거절되면 관리 동작을 표시하지 않는다", async () =>
   expect(screen.queryByRole("tablist")).toBeNull();
 });
 
+it("조회 실패를 자동 재시도하지 않고 버튼으로 다시 요청한 경우에만 retry로 구분한다", async () => {
+  load.mockRejectedValueOnce(new Error("unavailable"));
+  show();
+  const retry = await screen.findByRole("button", { name: "다시 시도" });
+  expect(load).toHaveBeenCalledOnce();
+  fireEvent.click(retry);
+  await screen.findByText("보호됨");
+  expect(load.mock.calls.map(([, headers]) => headers)).toEqual([
+    { "X-Console-Query-Source": "direct" },
+    { "X-Console-Query-Source": "retry" },
+  ]);
+});
+
 it("페이지를 떠나면 초대 입력과 목록을 지우고 복원 시 세션 확인 후 한 번만 다시 읽는다", async () => {
   const check = Promise.withResolvers<typeof initial>();
   ability.mockReturnValueOnce(check.promise);
@@ -214,7 +227,10 @@ it("페이지를 떠나면 초대 입력과 목록을 지우고 복원 시 세�
   await act(async () => check.resolve(initial));
   fireEvent.click(await screen.findByRole("button", { name: "관리자 초대" }));
   expect(screen.getByLabelText("이메일")).toHaveProperty("value", "");
-  expect(load).toHaveBeenCalledTimes(2);
+  expect(load.mock.calls.map(([, headers]) => headers)).toEqual([
+    { "X-Console-Query-Source": "direct" },
+    { "X-Console-Query-Source": "automatic" },
+  ]);
   expect(send).not.toHaveBeenCalled();
 });
 

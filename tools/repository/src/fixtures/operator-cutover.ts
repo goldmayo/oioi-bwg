@@ -66,7 +66,7 @@ try {
   async function approveLegacy() {
     const device = await createOperatorGrant();
     const ability = buildAbility({ accountId: id, role: "ADMIN" });
-    await approveOperatorGrant({ user: { id }, ability }, 1, device.userCode);
+    await approveOperatorGrant({ user: { id }, ability, organizationId: null }, 1, device.userCode);
     return device.deviceCode;
   }
   const legacy = await exchangeOperatorGrant(await approveLegacy());

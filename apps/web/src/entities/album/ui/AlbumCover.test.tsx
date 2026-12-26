@@ -1,5 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 
+import { renderToString } from "react-dom/server";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 
@@ -11,6 +12,33 @@ const directory = `${upload}/96-192-384-768`;
 const src = `${directory}/1200.jpg`;
 
 afterEach(cleanup);
+
+it.each([
+  { complete: true, naturalWidth: 0, fallback: true },
+  { complete: true, naturalWidth: 384, fallback: false },
+  { complete: false, naturalWidth: 0, fallback: false },
+])(
+  "hydration 전 이미 실패한 파생본만 정본으로 바꾼다 (%o)",
+  ({ complete, naturalWidth, fallback }) => {
+    const cover = <AlbumCover src={src} alt="표지" sizes="72px" loading="eager" />;
+    const container = document.body.appendChild(document.createElement("div"));
+    container.innerHTML = renderToString(cover);
+    const image = container.querySelector("img");
+    if (!image) throw new Error("서버 HTML에 표지가 없습니다.");
+    const candidates = image.getAttribute("srcset");
+    expect(candidates).toContain("/384.webp 384w");
+    Object.defineProperties(image, {
+      complete: { value: complete },
+      naturalWidth: { value: naturalWidth },
+      currentSrc: { value: `${directory}/384.webp` },
+    });
+
+    render(cover, { container, hydrate: true });
+    expect(screen.getByRole("img")).toBe(image);
+    expect(image.getAttribute("srcset")).toBe(fallback ? null : candidates);
+    expect(image).toHaveAttribute("src", src);
+  },
+);
 
 it("파생본과 정본의 실제 폭을 지정하고 파생본 오류 후 정본만 남긴다", () => {
   const { rerender } = render(<AlbumCover src={src} alt="표지" sizes="72px" />);

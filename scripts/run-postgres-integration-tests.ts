@@ -15,29 +15,28 @@ let interruptedBy: NodeJS.Signals | undefined;
 
 function parseArguments() {
   const arguments_ = process.argv.slice(2);
-
-  if (
-    arguments_.some(
-      (argument) =>
-        !["--local", "--admin-smoke", "--operator-smoke", "--carousel-smoke"].includes(argument),
-    )
-  ) {
+  const smokeScripts = new Map([
+    ["--admin-smoke", "tests/ops/admin-migration-smoke.mjs"],
+    ["--operator-smoke", "tests/ops/operator-integration-smoke.mjs"],
+    ["--carousel-smoke", "tests/ops/carousel-integration-smoke.mjs"],
+    ["--audit-smoke", "tests/ops/console-audit-integration-smoke.mjs"],
+    ["--audit-restore", "tests/ops/console-audit-restore.mjs"],
+  ]);
+  const workflows = arguments_.filter((arg) => arg !== "--local");
+  if (workflows.some((arg) => !smokeScripts.has(arg))) {
     throw new Error(
-      "Usage: run-postgres-integration-tests.ts [--local] [--admin-smoke | --operator-smoke | --carousel-smoke]",
+      `Usage: run-postgres-integration-tests.ts [--local] [${[...smokeScripts.keys()].join(" | ")}]`,
     );
   }
-  if (
-    arguments_.filter((arg) =>
-      ["--admin-smoke", "--operator-smoke", "--carousel-smoke"].includes(arg),
-    ).length > 1
-  ) {
-    throw new Error("Choose one browser smoke workflow");
+  if (workflows.length > 1) {
+    throw new Error("Choose one integration workflow");
+  }
+  if (workflows.includes("--audit-restore") && !arguments_.includes("--local")) {
+    throw new Error("Audit restore requires the local Docker Compose database");
   }
   return {
-    carouselSmoke: arguments_.includes("--carousel-smoke"),
-    operatorSmoke: arguments_.includes("--operator-smoke"),
+    smokeScript: workflows[0] ? smokeScripts.get(workflows[0]) : undefined,
     local: arguments_.includes("--local"),
-    adminSmoke: arguments_.includes("--admin-smoke"),
   };
 }
 
@@ -107,7 +106,7 @@ function quoteIdentifier(identifier: string) {
 }
 
 async function main() {
-  const { local, adminSmoke, operatorSmoke, carouselSmoke } = parseArguments();
+  const { local, smokeScript } = parseArguments();
   const adminUrl = resolveAdminUrl(local);
   assertSafeAdminUrl(adminUrl);
 
@@ -213,20 +212,16 @@ async function main() {
     });
     await runCommand(
       packageManager,
-      operatorSmoke
-        ? ["exec", "node", "tests/ops/operator-integration-smoke.mjs"]
-        : carouselSmoke
-          ? ["exec", "node", "tests/ops/carousel-integration-smoke.mjs"]
-          : adminSmoke
-            ? ["exec", "node", "tests/ops/admin-migration-smoke.mjs"]
-            : [
-                "exec",
-                "vitest",
-                "run",
-                "--config",
-                "tests/integration/vitest.config.ts",
-                "--reporter=verbose",
-              ],
+      smokeScript
+        ? ["exec", "node", smokeScript]
+        : [
+            "exec",
+            "vitest",
+            "run",
+            "--config",
+            "tests/integration/vitest.config.ts",
+            "--reporter=verbose",
+          ],
       childEnvironment,
     );
   } catch (error) {

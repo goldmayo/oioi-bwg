@@ -119,6 +119,7 @@ describe("getRequestContext", () => {
     const context = await getRequestContext();
 
     expect(context.user).toEqual({ id: "019a0170-0000-7000-8000-00000000002a" });
+    expect(context).toHaveProperty("organizationId", null);
     expect(mockedFindFacts).toHaveBeenCalledWith(
       expect.anything(),
       "019a0170-0000-7000-8000-00000000002a",

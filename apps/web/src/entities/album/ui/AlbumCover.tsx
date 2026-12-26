@@ -42,10 +42,18 @@ export function AlbumCover({ src, alt, sizes, className, loading = "lazy" }: Alb
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const srcSet = failedSrc === src ? undefined : coverSrcSet(src);
 
+  // 서버 HTML의 파생본이 hydration 전에 실패하면 React의 onError로는 알 수 없다.
+  function checkInitialImage(image: HTMLImageElement | null) {
+    if (image?.complete && image.naturalWidth === 0 && image.currentSrc !== src) {
+      setFailedSrc(src);
+    }
+  }
+
   return (
     // oxlint-disable-next-line nextjs/no-img-element -- 서버에서 만든 파생본을 선택하고 실패하면 정본만 다시 요청한다.
     <img
       key={src}
+      ref={srcSet ? checkInitialImage : undefined}
       alt={alt}
       className={cn("absolute inset-0 h-full w-full object-cover", className)}
       loading={loading}
