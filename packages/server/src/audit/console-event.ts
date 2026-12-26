@@ -1,3 +1,4 @@
+import { auditScopeSchema, revocationReasonSchema } from "@oioi-bwg/contracts/console-audit";
 import { consoleQuerySourceSchema as querySource } from "@oioi-bwg/contracts/console-admin";
 import { entityIdSchema as id } from "@oioi-bwg/contracts/entity-id";
 import { z } from "zod";
@@ -53,17 +54,6 @@ function accountEvent<A extends (typeof accountActions)[number], D extends z.Zod
   return event(name, host, details, success).extend({ organizationId: z.null() });
 }
 const requestLink = z.strictObject({ requestId: id });
-const reason = z.enum([
-  "suspension",
-  "roleReplaced",
-  "accessChanged",
-  "roleRevoked",
-  "mfaReset",
-  "recovery",
-  "manual",
-  "cutover",
-  "abort",
-]);
 const connection = z.strictObject({ connectionId: id });
 // 전환 전 연결과 자동 실행에는 Better Auth 조직이 없다.
 function operatorEvent<
@@ -258,7 +248,7 @@ export const consoleEventSchema = z.discriminatedUnion("action", [
   operatorEvent(
     action.operatorRevoked,
     z.union([consoleActor, host, worker]),
-    connection.extend({ approvedBy: id, reason }),
+    connection.extend({ approvedBy: id, reason: revocationReasonSchema }),
   ),
   operatorEvent(
     action.waveformRegistered,
@@ -281,7 +271,8 @@ export const consoleEventSchema = z.discriminatedUnion("action", [
     consoleActor,
     z.strictObject({
       source: querySource,
-      scope: z.enum(["all", "admin", "content", "operator", "access"]),
+      scope: auditScopeSchema,
+      includedReads: z.boolean().optional(),
       count,
     }),
     responded,

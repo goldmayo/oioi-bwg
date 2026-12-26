@@ -43,6 +43,7 @@ export const config = {
     "/admin-invite",
     "/admin-recover",
     "/admin-accounts",
+    "/admin-audit",
     "/admin/:path*",
     "/admin-login",
     "/operator-connect",

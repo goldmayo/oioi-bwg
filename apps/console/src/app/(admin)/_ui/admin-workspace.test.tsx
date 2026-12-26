@@ -35,19 +35,21 @@ it("홈 이미지 담당자에게 대시보드 링크나 알림을 제공하지 
       .every((link) => link.getAttribute("href") === "/admin/home-carousel"),
   ).toBe(true);
   expect(menu.queryByRole("link", { name: "관리자 계정" })).toBeNull();
+  expect(menu.queryByRole("link", { name: "감사 이력" })).toBeNull();
 });
 
-it("새 인증으로 로그인한 슈퍼 관리자에게만 관리자 계정 링크를 제공한다", () => {
-  route.pathname = "/admin-accounts";
+it.each([
+  ["관리자 계정", "/admin-accounts"],
+  ["감사 이력", "/admin-audit"],
+])("새 인증으로 로그인한 슈퍼 관리자에게만 %s 링크를 제공한다", (name, href) => {
+  route.pathname = href;
   const { rerender } = render(<AdminWorkspace access={legacy}>대시보드</AdminWorkspace>);
-  expect(screen.queryByRole("link", { name: "관리자 계정" })).toBeNull();
+  expect(screen.queryByRole("link", { name })).toBeNull();
   rerender(<AdminWorkspace access={{ ...legacy, consoleSession: true }}>대시보드</AdminWorkspace>);
-  const link = screen.getByRole("link", { name: "관리자 계정" });
-  expect(link.getAttribute("href")).toBe("/admin-accounts");
+  const link = screen.getByRole("link", { name });
+  expect(link.getAttribute("href")).toBe(href);
   expect(link.getAttribute("aria-current")).toBe("page");
-  expect(screen.getByRole("navigation", { name: "현재 위치" }).textContent).toContain(
-    "관리자 계정",
-  );
+  expect(screen.getByRole("navigation", { name: "현재 위치" }).textContent).toContain(name);
   expect(screen.queryByRole("link", { name: "Operator 연결" })).toBeNull();
   expect(screen.getByRole("button", { name: "알림" })).toBeTruthy();
 });
