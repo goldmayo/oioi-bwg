@@ -392,8 +392,10 @@ export const consoleAuditEvent = pgTable(
     check(
       "console_audit_event_scope",
       sql`${t.organizationId} is not null
-        or (${t.channel} = 'host' and ${t.action} in (${auditActionList([...accountActions, auditAction.guidesTransferred])}))
-        or (${t.channel} = 'console' and ${t.action} in (${auditActionList(contentActions)}))`,
+        or (${t.channel} = 'host' and ${t.action} in (${auditActionList([...accountActions, auditAction.guidesTransferred, auditAction.operatorRevoked])}))
+        or (${t.channel} = 'console' and ${t.action} in (${auditActionList([...contentActions, auditAction.operatorApproved, auditAction.operatorRevoked, auditAction.waveformRegistered])}))
+        or (${t.channel} = 'operator' and ${t.action} in (${auditActionList([auditAction.operatorExchanged, auditAction.operatorReleased, auditAction.waveformRegistered])}))
+        or (${t.channel} = 'worker' and ${t.action} in (${auditActionList([auditAction.operatorRevoked, auditAction.waveformRegistered])}))`,
     ),
     check(
       "console_audit_event_actor",

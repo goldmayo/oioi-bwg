@@ -39,6 +39,14 @@ export const auditAction = {
 
 export type AuditAction = (typeof auditAction)[keyof typeof auditAction];
 
+export const operatorActions = [
+  auditAction.operatorApproved,
+  auditAction.operatorExchanged,
+  auditAction.operatorReleased,
+  auditAction.operatorRevoked,
+  auditAction.waveformRegistered,
+] as const;
+
 // 조직이 없는 Auth.js 기반 Console도 같은 콘텐츠를 편집한다.
 export const contentActions = [
   auditAction.songCreated,

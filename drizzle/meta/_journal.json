@@ -169,6 +169,13 @@
       "when": 1798287260527,
       "tag": "0023_console_content_scope",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798287992457,
+      "tag": "0024_console_operator_scope",
+      "breakpoints": true
     }
   ]
 }
