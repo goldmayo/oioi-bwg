@@ -40,7 +40,7 @@ async function authorize(
   if (!facts?.emailVerified || !isCurrentConsoleMfa(facts)) throw new AppError("UNAUTHENTICATED");
   if (facts.organizationId !== organizationId) throw new AppError("FORBIDDEN");
   const ability = requireMemberAbility(facts, userId);
-  const context: AuthenticatedRequestContext = { user: { id: userId }, ability };
+  const context: AuthenticatedRequestContext = { user: { id: userId }, ability, organizationId };
   return { context, mfaVersion: facts.version, consoleSession: { id, organizationId } };
 }
 

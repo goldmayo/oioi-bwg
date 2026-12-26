@@ -23,7 +23,12 @@ import {
   type PgTableExtraConfigValue,
 } from "drizzle-orm/pg-core";
 
-import { accountActions, auditAction, type AuditAction } from "../audit/console-actions";
+import {
+  accountActions,
+  contentActions,
+  auditAction,
+  type AuditAction,
+} from "../audit/console-actions";
 
 export const ACCOUNT_ROLES = ["USER", "REVIEWER", "ADMIN"] as const;
 export const ACCOUNT_STATUSES = ["PENDING_VERIFICATION", "ACTIVE", "SUSPENDED", "DELETED"] as const;
@@ -386,7 +391,9 @@ export const consoleAuditEvent = pgTable(
     ),
     check(
       "console_audit_event_scope",
-      sql`${t.organizationId} is not null or (${t.channel} = 'host' and ${t.action} in (${auditActionList(accountActions)}))`,
+      sql`${t.organizationId} is not null
+        or (${t.channel} = 'host' and ${t.action} in (${auditActionList([...accountActions, auditAction.guidesTransferred])}))
+        or (${t.channel} = 'console' and ${t.action} in (${auditActionList(contentActions)}))`,
     ),
     check(
       "console_audit_event_actor",

@@ -2,7 +2,12 @@ import { entityIdSchema as id } from "@oioi-bwg/contracts/entity-id";
 import { z } from "zod";
 
 import { ACCOUNT_ROLES } from "../db/schema";
-import { type accountActions, auditAction as action, type AuditAction } from "./console-actions";
+import {
+  type accountActions,
+  type contentActions,
+  auditAction as action,
+  type AuditAction,
+} from "./console-actions";
 
 const count = z.int32().nonnegative();
 const consoleActor = z.strictObject({ channel: z.literal("console"), accountId: id });
@@ -31,6 +36,13 @@ function event<
 }
 
 const adminLink = z.strictObject({ adminEventId: id });
+function contentEvent<
+  A extends (typeof contentActions)[number],
+  D extends z.ZodType,
+  O extends z.ZodType,
+>(name: A, details: D, outcome: O) {
+  return event(name, consoleActor, details, outcome).extend({ organizationId: id.nullable() });
+}
 const account = z.strictObject({ accountId: id });
 function accountEvent<A extends (typeof accountActions)[number], D extends z.ZodType>(
   name: A,
@@ -79,25 +91,38 @@ function distinct<T extends z.ZodType>(item: T) {
 }
 
 // 쓰기 DTO에 필드가 추가되어도 감사 허용 범위는 자동으로 늘어나지 않는다.
+export const albumAuditFields = [
+  "name",
+  "slug",
+  "imgUrl",
+  "color",
+  "releaseDate",
+  "isVisible",
+] as const;
+export const songAuditFields = [
+  "title",
+  "albumId",
+  "slug",
+  "youtubeId",
+  "hasOfficialCheer",
+  "isTitle",
+  "order",
+  "isVisible",
+  "lyrics",
+] as const;
+const waveformsDeleted = {
+  waveformCount: count,
+  waveformJobCount: count,
+  waveformRequesterCount: count,
+};
 const album = z.strictObject({
   albumId: id,
-  fields: distinct(z.enum(["name", "slug", "imgUrl", "color", "releaseDate", "isVisible"])),
+  fields: distinct(z.enum(albumAuditFields)),
 });
 const song = z.strictObject({
   songId: id,
   albumId: id,
-  fields: distinct(
-    z.enum([
-      "title",
-      "albumId",
-      "slug",
-      "youtubeId",
-      "hasOfficialCheer",
-      "isTitle",
-      "order",
-      "isVisible",
-    ]),
-  ),
+  fields: distinct(z.enum(songAuditFields)),
 });
 const visibility = z
   .strictObject({ before: z.boolean(), after: z.boolean() })
@@ -166,37 +191,32 @@ export const consoleEventSchema = z.discriminatedUnion("action", [
     requestLink,
     z.enum(["submitted", "failed"]),
   ),
-  event(action.songCreated, consoleActor, song.extend({ isVisible: z.boolean() }), success),
-  event(
+  contentEvent(action.songCreated, song.extend({ isVisible: z.boolean() }), success),
+  contentEvent(
     action.songUpdated,
-    consoleActor,
     song.extend({ visibility: visibility.optional() }).refine(matchesVisibility),
     success,
   ),
-  event(
+  contentEvent(
     action.songDeleted,
-    consoleActor,
-    z.strictObject({ songId: id, albumId: id, guideCount: count }),
+    z.strictObject({ songId: id, albumId: id, ...waveformsDeleted }),
     success,
   ),
-  event(action.albumCreated, consoleActor, album.extend({ isVisible: z.boolean() }), success),
-  event(
+  contentEvent(action.albumCreated, album.extend({ isVisible: z.boolean() }), success),
+  contentEvent(
     action.albumUpdated,
-    consoleActor,
     album.extend({ visibility: visibility.optional() }).refine(matchesVisibility),
     success,
   ),
-  event(
+  contentEvent(
     action.albumDeleted,
-    consoleActor,
-    z.strictObject({ albumId: id, songCount: count, guideCount: count }),
+    z.strictObject({ albumId: id, songCount: count, ...waveformsDeleted }),
     success,
   ),
-  event(action.imageRequested, consoleActor, asset, requested),
-  event(action.imageStored, consoleActor, requestLink, z.enum(["success", "failed"])),
-  event(
+  contentEvent(action.imageRequested, asset, requested),
+  contentEvent(action.imageStored, requestLink, z.enum(["success", "failed"])),
+  contentEvent(
     action.draftSaved,
-    consoleActor,
     carousel.extend({
       changes: z
         .array(slideChange)
@@ -208,30 +228,19 @@ export const consoleEventSchema = z.discriminatedUnion("action", [
     }),
     success,
   ),
-  event(
+  contentEvent(
     action.carouselPublished,
-    consoleActor,
-    carousel.extend({ publishedCount: count.min(1).max(10) }),
+    carousel.extend({ publishedCount: count.max(10) }),
     success,
   ),
-  event(
-    action.carouselHidden,
-    consoleActor,
-    carousel.extend({ publishedCount: z.literal(0) }),
-    success,
-  ),
-  event(
-    action.emptyGuideDeleted,
-    consoleActor,
-    z.strictObject({ guideId: id, songId: id }),
-    success,
-  ),
+  contentEvent(action.carouselHidden, carousel.extend({ publishedCount: z.literal(0) }), success),
+  contentEvent(action.emptyGuideDeleted, z.strictObject({ guideId: id, songId: id }), success),
   event(
     action.guidesTransferred,
     host,
-    z.strictObject({ jobId: id, count: count.positive() }),
+    z.strictObject({ batchId: id, jobId: id, count: z.literal(1) }),
     success,
-  ),
+  ).extend({ organizationId: z.null() }),
   event(action.operatorApproved, consoleActor, connection, success),
   event(action.operatorExchanged, operator, connection, success),
   event(action.operatorReleased, operator, connection, success),
