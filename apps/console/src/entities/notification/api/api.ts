@@ -9,6 +9,7 @@ import {
 import { http } from "@/shared/api/http-client";
 import { parseClientResponse } from "@/shared/api/http-errors";
 const base = "/api/admin/notifications";
+const installations = "/api/admin/push-installations";
 export async function getNotificationHistory(
   input: NotificationHistoryInput,
   signal?: AbortSignal,
@@ -42,11 +43,8 @@ export async function readAllNotifications() {
   await http.postVoid(`${base}/read-all`);
 }
 export async function registerPushInstallation(fid: string) {
-  return parseClientResponse(
-    pushInstallationSchema,
-    await http.put("/api/admin/push-installations", { json: { fid } }),
-  );
+  parseClientResponse(pushInstallationSchema, await http.put(installations, { json: { fid } }));
 }
-export async function unregisterPushInstallation(id: string) {
-  await http.delete(`/api/admin/push-installations/${id}`);
+export async function unregisterPushInstallation() {
+  await http.delete(installations);
 }

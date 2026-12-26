@@ -26,7 +26,8 @@ const context = createContext<{
   disable: () => Promise<void>;
 } | null>(null);
 const preference = "oioi:push-disabled:v1";
-const installationKey = "oioi:push-installation:v1";
+const legacyInstallationKey = "oioi:push-installation:v1";
+const registeredKey = "oioi:push-registered:v1";
 function stored(key: string) {
   try {
     return localStorage.getItem(key);
@@ -57,12 +58,33 @@ export function NotificationProvider({
   const router = useRouter();
   const confirmNavigation = useConfirmNavigation();
   const queryClient = useQueryClient();
-  const { mutateAsync: bind } = useMutation({ mutationFn: registerPushInstallation });
-  const { mutateAsync: unbind } = useMutation({ mutationFn: unregisterPushInstallation });
+  const { mutateAsync: bind, reset: forgetRegistration } = useMutation({
+    mutationFn: registerPushInstallation,
+    gcTime: 0,
+    networkMode: "always",
+  });
+  const { mutateAsync: unbind } = useMutation({
+    mutationFn: unregisterPushInstallation,
+    networkMode: "always",
+  });
   const { mutateAsync: read } = useMutation({ mutationFn: readNotification });
   const [pushState, setPushState] = useState<PushState>(config ? "loading" : "unavailable");
   const controller = useRef<AbortController | null>(null);
+  const registration = useRef<Promise<void> | null>(null);
+  const removal = useRef<Promise<void> | null>(null);
   const seen = useRef(new Set<string>());
+  const release = useCallback(() => {
+    if (removal.current) return removal.current;
+    const remove = async () => {
+      await registration.current?.catch(() => {});
+      await unbind();
+      save(registeredKey);
+    };
+    removal.current = remove().finally(() => {
+      removal.current = null;
+    });
+    return removal.current;
+  }, [unbind]);
   const start = useCallback(async () => {
     if (!config) return;
     controller.current?.abort();
@@ -124,8 +146,15 @@ export function NotificationProvider({
             void receive(payload);
           },
           onRegistered: async (fid) => {
-            const result = await bind(fid);
-            if (!current.signal.aborted) save(installationKey, result.id);
+            await removal.current?.catch(() => {});
+            if (current.signal.aborted) return;
+            registration.current = bind(fid).then(() => save(registeredKey, "true"));
+            try {
+              await registration.current;
+            } finally {
+              registration.current = null;
+              forgetRegistration();
+            }
           },
           onError: () => {
             if (!current.signal.aborted) setPushState("disabled");
@@ -142,19 +171,17 @@ export function NotificationProvider({
             : "disabled",
         );
     }
-  }, [accountId, bind, config, confirmNavigation, queryClient, read, router]);
+  }, [accountId, bind, config, confirmNavigation, forgetRegistration, queryClient, read, router]);
   const disable = useCallback(async () => {
     save(preference, "true");
     controller.current?.abort();
     setPushState("disabled");
-    const id = stored(installationKey);
     try {
-      if (id) await unbind(id);
-      save(installationKey);
+      await release();
     } finally {
       await disconnectPush().catch(() => {});
     }
-  }, [unbind]);
+  }, [release]);
   const enable = async () => {
     if (
       !("Notification" in window) ||
@@ -176,6 +203,10 @@ export function NotificationProvider({
     await start();
   };
   useEffect(() => {
+    if (stored(legacyInstallationKey) !== null) {
+      save(registeredKey, "true");
+      save(legacyInstallationKey);
+    }
     if (!config) return;
     let active = true;
     const refresh = async () => {
@@ -189,25 +220,12 @@ export function NotificationProvider({
         setPushState("unsupported");
         return;
       }
-      if (Notification.permission === "denied") {
+      const denied = Notification.permission === "denied";
+      if (denied || stored(preference) === "true") {
         controller.current?.abort();
-        setPushState("denied");
-        const id = stored(installationKey);
-        if (id) {
-          await unbind(id)
-            .then(() => save(installationKey))
-            .catch(() => {});
-        }
-        return;
-      }
-      if (stored(preference) === "true") {
-        controller.current?.abort();
-        setPushState("disabled");
-        const id = stored(installationKey);
-        if (id)
-          await unbind(id)
-            .then(() => save(installationKey))
-            .catch(() => {});
+        setPushState(denied ? "denied" : "disabled");
+        if (registration.current || stored(registeredKey) === "true")
+          await release().catch(() => {});
         return;
       }
       if (Notification.permission === "granted") await start();
@@ -225,7 +243,7 @@ export function NotificationProvider({
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("online", onFocus);
     };
-  }, [config, start, unbind]);
+  }, [config, release, start]);
   return (
     <context.Provider value={{ accountId, pushState, enable, disable }}>
       {children}

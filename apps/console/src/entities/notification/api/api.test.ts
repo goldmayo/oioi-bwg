@@ -56,15 +56,16 @@ it("본문 없는 읽음·해제 응답과 설치 등록 JSON을 실제 HTTP로 
       bodies.push(await request.json());
       return HttpResponse.json({ id });
     }),
-    http.delete(
-      "*/api/admin/push-installations/:id",
-      () => new HttpResponse(null, { status: 204 }),
-    ),
+    http.delete("*/api/admin/push-installations", () => new HttpResponse(null, { status: 204 })),
   );
   await expect(readAllNotifications()).resolves.toBeUndefined();
-  await expect(registerPushInstallation("fixture-installation")).resolves.toEqual({ id });
-  await expect(unregisterPushInstallation(id)).resolves.toBeUndefined();
+  await expect(registerPushInstallation("fixture-installation")).resolves.toBeUndefined();
+  await expect(unregisterPushInstallation()).resolves.toBeUndefined();
   expect(bodies).toEqual([{ fid: "fixture-installation" }]);
+  server.use(http.put("*/api/admin/push-installations", () => HttpResponse.json({ id: "bad" })));
+  await expect(registerPushInstallation("fixture-installation")).rejects.toBeInstanceOf(
+    ClientContractError,
+  );
 });
 
 it("깨진 성공 payload와 권한 오류를 구분하고 취소 signal을 전달한다", async () => {

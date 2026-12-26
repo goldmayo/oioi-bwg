@@ -17,6 +17,7 @@ import { account, adminMfa, consoleAuthSchema as tables } from "../../src/db/sch
 import { getDatabase } from "../../src/db";
 import { encryptAdminMfaSecret } from "../../src/auth/admin-mfa-crypto";
 import * as sessions from "../../src/repositories/console-auth-session-repository";
+import { managementOverview } from "../../src/repositories/console-role-repository";
 import { createConsoleRequestAuthorization } from "../../src/services/console-request-authorization";
 import {
   getAdminHomeCarousel,
@@ -112,6 +113,39 @@ afterEach(async () => {
   await db.delete(account).where(eq(account.id, id));
 });
 afterAll(() => db.$client.end());
+
+test("관리자와 대기 초대는 SQL 조회 단계에서 동일한 규칙으로 주소를 가린다", async () => {
+  await db.transaction(async (tx) => {
+    const invitationId = createEntityId();
+    await tx.insert(tables.invitation).values({
+      id: invitationId,
+      organizationId,
+      inviterId: id,
+      email,
+      role: "editor",
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+    for (const [raw, masked] of [
+      ["admin+test@example.invalid", "ad***@e***"],
+      ["a@example.invalid", "***@e***"],
+      ["ab@example.invalid", "***@e***"],
+      ["a@b", "***"],
+      ["not-an-address", "***"],
+      ["admin@@example.invalid", "***"],
+      ["ad***@example.invalid", "***"],
+      ["ad***@e***", "***"],
+    ] as const) {
+      await tx.update(tables.user).set({ email: raw }).where(eq(tables.user.id, id));
+      await tx
+        .update(tables.invitation)
+        .set({ email: raw })
+        .where(eq(tables.invitation.id, invitationId));
+      const result = await managementOverview(tx, organizationId);
+      expect(result.members).toMatchObject([{ userId: id, email: masked }]);
+      expect(result.invitations).toMatchObject([{ id: invitationId, email: masked }]);
+    }
+  });
+});
 
 function requestHeaders(response: Headers) {
   return new Headers({

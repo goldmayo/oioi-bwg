@@ -85,12 +85,15 @@ export const adminCommandResultSchema = z.strictObject({
   targetId: id,
   delivery: z.enum(["submitted", "failed"]).optional(),
 });
-const email = z.string().includes("***");
+const maskedEmail = z.union([
+  z.literal("***"),
+  z.string().regex(/^(?:[a-zA-Z0-9]{2})?\*{3}@[a-zA-Z0-9]\*{3}$/),
+]);
 export const adminOverviewSchema = z.strictObject({
   roles: z.array(z.strictObject({ id, role: storedRoleName, permission: delegatedPermissions })),
-  members: z.array(z.strictObject({ userId: id, email, role: z.string().nullable() })),
+  members: z.array(z.strictObject({ userId: id, email: maskedEmail, role: z.string().nullable() })),
   invitations: z.array(
-    z.strictObject({ id, email, role: z.string(), expiresAt: z.iso.datetime() }),
+    z.strictObject({ id, email: maskedEmail, role: z.string(), expiresAt: z.iso.datetime() }),
   ),
 });
 export type AdminOverview = z.infer<typeof adminOverviewSchema>;

@@ -200,6 +200,7 @@ function ActionForm({
               : "작업을 완료하지 못했습니다. 목록을 확인한 후 다시 시도해 주세요.",
       });
     } finally {
+      mutation.reset();
       setBusy(false);
     }
   }
