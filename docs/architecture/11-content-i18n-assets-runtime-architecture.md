@@ -1,7 +1,7 @@
 ---
 title: "Content / i18n / Assets / Runtime Architecture"
 document_id: "11"
-version: "1.16"
+version: "1.17"
 status: "active"
 authority: "architecture"
 updated_at: "2026-12-26"
@@ -145,6 +145,14 @@ Cloudflare R2 + assets.oioibawige.com custom domain
 방향을 픽셀에 반영한 뒤 같은 형식으로 다시 인코딩해 원본 EXIF·XMP 등의 복사를 막는다.
 재인코딩은 화질과 크기를 바꿀 수 있다. 파일명만 바꾸거나 변환 실패 시 원본을 대신 저장하지 않는다.
 이 규칙은 기존 자산이나 직접 입력한 URL을 일괄 변경하지 않는다.
+
+2026-12-26 [#539](https://github.com/goldmayo/oioi-bwg/issues/539)부터 새 표지는 비율을 유지하고 확대하지 않는다.
+기본 파일의 긴 변은 최대 1,536px이다. 기본 파일보다 폭이 작은 96·192·384·768px WebP를 같은 입력에서
+각각 만들고 부가 정보 제거와 출력 합계 5 MiB 제한을 적용한다. 모든 파일의 변환을 마친 뒤 파생본부터 저장하고
+마지막에 기본 URL 한 개만 반환한다. 저장 실패 시 이미 쓰인 파일이 남을 수 있으나 미완성 묶음은 반환하지 않는다.
+파생본이 있으면 `images/albums/v1/<UUID>/<실제 파생 폭을 -로 연결>/<기본 폭>.<확장자>`와 같은 디렉터리에
+`<폭>.webp`를 둔다. Web은 허용된 자산 호스트의 이 형식에서만 `srcset`을 구성한다. 그 외 주소와 공유 메타데이터,
+파생본 오류 시에는 기본 URL을 사용한다. 새 규격은 경로 버전으로 구별한다.
 
 2026-11-29 홈 이미지 CMS의 구현 계약도 같은 서버 R2 업로드 경계를 사용한다. Console multipart Route Handler에서
 인증·MFA·Origin과 본문 상한을 확인하고 전용 image service가 실제 디코딩·정규화 후 새 object를 저장한다.

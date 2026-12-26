@@ -11,9 +11,22 @@ import { normalizePublicImage } from "./public-image";
 export async function uploadAlbumImage(ctx: RequestContext, rawFile: unknown) {
   requireUser(ctx);
   if (!consolePolicy.canManage(ctx.ability)) throw new AppError("FORBIDDEN");
-  const { extension, body, contentType } = await normalizePublicImage(rawFile, "source");
+  const { extension, body, contentType, width, variants } = await normalizePublicImage(
+    rawFile,
+    "album",
+  );
+  const id = crypto.randomUUID();
+  const widths = variants.map((item) => item.width).join("-");
+  const directory = `images/albums/v1/${id}/${widths}`;
+  for (const variant of variants) {
+    await uploadPublicAsset({
+      objectKey: `${directory}/${variant.width}.webp`,
+      body: variant.body,
+      contentType: "image/webp",
+    });
+  }
   return uploadPublicAsset({
-    objectKey: `images/albums/${crypto.randomUUID()}.${extension}`,
+    objectKey: widths ? `${directory}/${width}.${extension}` : `images/albums/${id}.${extension}`,
     body,
     contentType,
   });

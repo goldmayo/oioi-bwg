@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import sharp from "sharp";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -147,5 +148,62 @@ describe("uploadAlbumImage validation", () => {
     const error = new Error("storage unavailable");
     uploadPublicAsset.mockRejectedValueOnce(error);
     await expect(upload(await fixture().png().toBuffer(), "image/png")).rejects.toBe(error);
+  });
+
+  it("방향을 보정한 같은 구도의 파생본과 기본 표지를 실제 폭으로 저장한다", async () => {
+    const bytes = await sharp({
+      create: { width: 1000, height: 2000, channels: 3, background: "#224466" },
+    })
+      .withMetadata({ orientation: 6 })
+      .withXmp('<x:xmpmeta xmlns:x="adobe:ns:meta/">synthetic-xmp</x:xmpmeta>')
+      .jpeg()
+      .toBuffer();
+    uploadPublicAsset.mockImplementation(async ({ objectKey }) => ({ url: "/" + objectKey }));
+    const result = await upload(bytes, "image/jpeg");
+    expect(result.url).toMatch(/^\/images\/albums\/v1\/[0-9a-f-]{36}\/96-192-384-768\/1536\.jpg$/);
+    const directory = result.url.slice(1, result.url.lastIndexOf("/"));
+    const files = uploadPublicAsset.mock.calls.map(([asset]) => asset);
+    expect(files).toHaveLength(5);
+    for (const [index, width] of [96, 192, 384, 768, 1536].entries()) {
+      const { objectKey, body, contentType } = files[index];
+      const metadata = await sharp(body).metadata();
+      expect(objectKey).toBe(`${directory}/${width}.${index === 4 ? "jpg" : "webp"}`);
+      expect(contentType).toBe(index === 4 ? "image/jpeg" : "image/webp");
+      expect(metadata.format).toBe(contentType.split("/")[1]);
+      expect([metadata.width, metadata.height]).toEqual([width, width / 2]);
+      expect(metadata.exif).toBeUndefined();
+      expect(metadata.xmp).toBeUndefined();
+    }
+  });
+
+  it("작은 표지는 확대하거나 같은 폭의 파생본을 만들지 않는다", async () => {
+    const bytes = await fixture().resize(192, 288, { fit: "fill" }).webp().toBuffer();
+    await upload(bytes, "image/webp");
+    expect(uploadPublicAsset.mock.calls.map(([file]) => file.objectKey)).toEqual([
+      expect.stringMatching(/\/96\/96.webp$/),
+      expect.stringMatching(/\/96\/192.webp$/),
+    ]);
+  });
+
+  it("파생본을 합쳐 5 MiB를 넘으면 저장을 시작하지 않는다", async () => {
+    const width = 1300;
+    const bytes = await sharp(randomBytes(width * width * 3), {
+      raw: { width, height: width, channels: 3 },
+    })
+      .png()
+      .toBuffer();
+    expect(bytes.length).toBeLessThan(MAX_IMAGE_SIZE);
+    await expect(upload(bytes, "image/png")).rejects.toThrow("변환한 이미지 크기");
+    expect(uploadPublicAsset).not.toHaveBeenCalled();
+  });
+
+  it("파생본 저장 실패 시 기본 URL을 발행하지 않는다", async () => {
+    uploadPublicAsset
+      .mockResolvedValueOnce({ url })
+      .mockRejectedValueOnce(new Error("storage unavailable"));
+    await expect(upload(await fixture().resize(512).png().toBuffer(), "image/png")).rejects.toThrow(
+      "storage unavailable",
+    );
+    expect(uploadPublicAsset).toHaveBeenCalledTimes(2);
   });
 });

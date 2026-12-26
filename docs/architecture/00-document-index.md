@@ -1,7 +1,7 @@
 ---
 title: "Architecture Document Index"
 document_id: "00"
-version: "1.82"
+version: "1.83"
 status: "active"
 authority: "index"
 updated_at: "2026-12-26"
@@ -62,14 +62,14 @@ tags:
 | 08 | [Form / Client State Architecture](08-form-state-architecture.md) | 1.0 | active | form / URL / local client state ownership |
 | 09 | [Error UX / Observability Architecture](09-error-ux-observability.md) | 1.5 | active | query/mutation error UX / logging / Sentry |
 | 10 | [Testing Architecture](10-testing-architecture.md) | 1.32 | active | unit / integration / component / E2E strategy, 테스트 추가·생략 기준, 로컬 영향 범위와 테스트 환경 분리 |
-| 11 | [Content / i18n / Assets / Runtime Architecture](11-content-i18n-assets-runtime-architecture.md) | 1.16 | active | locale / content / assets / env / runtime |
+| 11 | [Content / i18n / Assets / Runtime Architecture](11-content-i18n-assets-runtime-architecture.md) | 1.17 | active | locale / content / assets / env / runtime |
 | 12 | [Deployment / Migration Runbook](12-deployment-migration-runbook.md) | 1.40 | active | migration phases / test infra / Docker / OCI / rollback / 최초 관리자 이전과 전환 실패 복구 |
 
 ---
 
 2026-12-26 [#518](https://github.com/goldmayo/oioi-bwg/issues/518)에서 [#516](https://github.com/goldmayo/oioi-bwg/pull/516) 병합 시 본문에 반영된 인가 계약과 문서 버전을 맞췄다. 헌법 2.25는 공통 인가 패키지의 경계, Frontend 1.14는 화면의 판정 함수 사용, Auth 1.20은 §30.1의 권한 정의와 서버 집행을 가리킨다. 업무 범위는 [Domain §4.5](../domain/DOMAIN_SPECIFICATION.md#45-p12-console-역할과-권한-2026-12-13)에서 확인한다.
 
-2026-12-26 [#530](https://github.com/goldmayo/oioi-bwg/issues/530)에서 공개 앨범 표지의 부가 정보 제거와 재인코딩 기준을 [11 §8](11-content-i18n-assets-runtime-architecture.md#8-uploaded--mutable-assets)에 추가했다.
+2026-12-26 [#530](https://github.com/goldmayo/oioi-bwg/issues/530)과 [#539](https://github.com/goldmayo/oioi-bwg/issues/539)에서 공개 앨범 표지의 부가 정보 제거, 재인코딩과 크기별 전달 기준을 [11 §8](11-content-i18n-assets-runtime-architecture.md#8-uploaded--mutable-assets)에 추가했다.
 
 ### 2026-12-26 · 계약과 이력 분리
 

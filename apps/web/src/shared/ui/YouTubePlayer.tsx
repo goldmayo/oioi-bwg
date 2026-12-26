@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Play } from "lucide-react";
 import Image from "next/image";
 
@@ -10,7 +10,7 @@ import { YouTubeEvent, YouTubePlayerInstance } from "@/shared/model/youtube";
 interface YouTubePlayerProps {
   videoId: string;
   className?: string;
-  posterUrl?: string;
+  poster?: ReactNode;
   onTimeUpdate: (time: number) => void;
   onStateChange?: (state: number) => void;
   // 광고 감지 로직 연동을 위해 플레이어 인스턴스를 부모에게 전달하는 콜백 추가
@@ -32,7 +32,7 @@ export function YouTubePlayer({
   onStateChange,
   onPlayerReady,
   className,
-  posterUrl,
+  poster,
 }: YouTubePlayerProps) {
   const playerRef = useRef<YouTubePlayerInstance | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -141,13 +141,15 @@ export function YouTubePlayer({
     >
       {showPoster && (
         <div className="absolute inset-0 z-10 bg-black">
-          <Image
-            src={posterUrl || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`}
-            alt=""
-            fill
-            unoptimized
-            className="object-cover"
-          />
+          {poster ?? (
+            <Image
+              src={`https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`}
+              alt=""
+              fill
+              unoptimized
+              className="object-cover"
+            />
+          )}
           <button
             type="button"
             aria-label="영상 재생"

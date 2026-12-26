@@ -20,9 +20,6 @@ const { push, timeline, complete } = vi.hoisted(() => {
   };
 });
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
-vi.mock("next/image", () => ({
-  default: ({ alt }: { alt: string }) => <span role="img" aria-label={alt} />,
-}));
 vi.mock("@gsap/react", () => ({
   useGSAP: () => ({ contextSafe: (callback: () => void) => callback }),
 }));
@@ -43,6 +40,8 @@ it("직접 URL의 서버 HTML에 앨범과 곡 링크를 포함한다", () => {
   expect(html).toContain(album.name);
   expect(html).toContain('href="/songs/fixture"');
   expect(html).toContain('role="dialog"');
+  expect(html).toContain(`src="${album.imgUrl}"`);
+  expect(html).toContain('loading="eager"');
 });
 
 it("앨범 이름과 곡 링크를 유지하고 Escape 중복 요청도 퇴장 완료 후 한 번만 닫는다", async () => {
