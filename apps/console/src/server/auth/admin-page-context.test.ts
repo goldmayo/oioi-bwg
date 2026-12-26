@@ -2,12 +2,16 @@
 
 import { buildAbility } from "@oioi-bwg/server/auth/ability";
 import { AppError } from "@oioi-bwg/server/errors/app-error";
+import { recordSensitiveDenial } from "@oioi-bwg/server/services/console-access-audit";
 import { forbidden, redirect } from "next/navigation";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getAdminPageContext, rethrowAdminPageError } from "./admin-page-context";
 import { getRequestContext, type RequestContext } from "./request-context";
 
+vi.mock("@oioi-bwg/server/services/console-access-audit", () => ({
+  recordSensitiveDenial: vi.fn(),
+}));
 vi.mock("./request-context", () => {
   const getRequestContext = vi.fn();
   return {
@@ -51,6 +55,13 @@ describe("admin page context", () => {
       ability: buildAbility({ accountId: "019a0170-0000-7000-8000-00000000002a", role: "USER" }),
     });
     await expect(getAdminPageContext()).rejects.toBe(forbiddenSignal);
+    expect(recordSensitiveDenial).not.toHaveBeenCalled();
+    await expect(getAdminPageContext("accounts")).rejects.toBe(forbiddenSignal);
+    expect(recordSensitiveDenial).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ code: "FORBIDDEN" }),
+      expect.objectContaining({ user: expect.anything() }),
+      "admin",
+    );
     expect(redirect).not.toHaveBeenCalled();
   });
 

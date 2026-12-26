@@ -9,6 +9,6 @@ import { AdminAccounts } from "./_ui/AdminAccounts";
 export default async function AdminAccountsPage() {
   await connection();
   if (!adminAccessEnabled()) notFound();
-  await getAdminPageContext();
+  await getAdminPageContext("accounts");
   return <AdminAccounts />;
 }
