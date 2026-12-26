@@ -4,6 +4,7 @@ import { adminSongInformationSchema, adminSongListSchema } from "@oioi-bwg/contr
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AppError } from "../errors/app-error";
+import { createEntityId } from "../db/entity-id";
 import { SongSlugConflictError, CheerGuideReferenceError } from "../repositories/repository-error";
 
 const removeSong = vi.hoisted(() => vi.fn());
@@ -24,13 +25,18 @@ vi.mock("../auth/request-context", () => ({
 }));
 const lockSongForGuideWrite = vi.hoisted(() => vi.fn());
 const writeLegacyGuide = vi.hoisted(() => vi.fn());
+const insertAudit = vi.hoisted(() => vi.fn());
+vi.mock("../repositories/console-audit-repository", () => ({ insertConsoleAudit: insertAudit }));
 vi.mock("../db", () => ({
   getDatabase: () => ({ transaction: (work: (tx: object) => unknown) => work({}) }),
 }));
 vi.mock("../repositories/cheer-guide-repository", () => ({ lockSongForGuideWrite }));
 vi.mock("./cheer-guide-write-service", () => ({ writeLegacyGuide }));
 beforeEach(() => {
-  lockSongForGuideWrite.mockResolvedValue({ id: "019a0170-0000-7000-8000-000000000002" });
+  lockSongForGuideWrite.mockResolvedValue({
+    id: "019a0170-0000-7000-8000-000000000002",
+    isVisible: true,
+  });
   writeLegacyGuide.mockResolvedValue(undefined);
 });
 vi.mock("../repositories/song-repository", () => ({
@@ -40,6 +46,7 @@ vi.mock("../repositories/song-repository", () => ({
   findSongsWithAlbum,
   findVisibleSongs,
   insertSong,
+  lockSongDeletionImpact: vi.fn(async () => ({ songCount: 1 })),
   removeSong,
   updateSong,
   updateSongWithSlugPolicy,
@@ -58,6 +65,7 @@ import {
 } from "./song-service";
 
 const context = {
+  organizationId: createEntityId(),
   user: { id: "019a0170-0000-7000-8000-000000000001" },
   ability: buildSuperAdminAbility(),
 };
@@ -262,6 +270,28 @@ describe("song-service LRC boundary", () => {
         youtubeId: "youtube-id",
       }),
     ).rejects.toMatchObject({ code: "SONG_NOT_FOUND" });
+  });
+
+  it("기존 응원법 저장이 남긴 스냅샷과 공개 이력에 가사 변경을 중복 기록하지 않는다", async () => {
+    const id = createEntityId();
+    const guideWrite = { guideId: createEntityId(), lockVersion: 1 };
+    lockSongForGuideWrite.mockResolvedValueOnce({ id, ...input, lyrics: [] });
+    writeLegacyGuide.mockResolvedValueOnce({ ...guideWrite, lockVersion: 2 });
+    updateSong.mockResolvedValueOnce([{ id }]);
+    await saveSongLyrics(context, id, {
+      youtubeId: input.youtubeId,
+      guideWrite,
+      lyrics: [
+        {
+          startTime: 0,
+          isExtra: false,
+          segments: [{ text: "본문", isCheer: false, isEcho: false }],
+        },
+      ],
+    });
+    expect(writeLegacyGuide).toHaveBeenCalledOnce();
+    expect(updateSong).toHaveBeenCalledOnce();
+    expect(insertAudit).not.toHaveBeenCalled();
   });
 });
 
