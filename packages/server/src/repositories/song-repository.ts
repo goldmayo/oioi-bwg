@@ -1,10 +1,18 @@
 import "server-only";
 
-import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, asc, count, countDistinct, eq, inArray, isNull, or } from "drizzle-orm";
 
 import type { DbExecutor } from "../db";
 import { isPostgresForeignKeyViolation, isPostgresUniqueViolation } from "../db/postgres-error";
-import { album, cheerGuide, type InsertSongRow, song } from "../db/schema";
+import {
+  album,
+  cheerGuide,
+  type InsertSongRow,
+  song,
+  waveform,
+  waveformJob,
+  waveformJobRequester,
+} from "../db/schema";
 
 import {
   guideHasHistory,
@@ -172,9 +180,38 @@ export async function updateSongWithSlugPolicy(
   }
 }
 
+/** 앨범 삭제 시 부모를 먼저 잠근다. 파형 쓰기도 곡을 먼저 잠그므로 그 뒤의 별도 조회에서 건수를 확정한다. */
+export async function lockSongDeletionImpact(
+  executor: DbExecutor,
+  target: { albumId: string } | { songId: string },
+) {
+  const where = "albumId" in target ? eq(song.albumId, target.albumId) : eq(song.id, target.songId);
+  const songs = await executor
+    .select({ id: song.id })
+    .from(song)
+    .where(where)
+    .orderBy(asc(song.id))
+    .for("update");
+  const [impact] = await executor
+    .select({
+      waveformCount: countDistinct(waveform.id),
+      waveformJobCount: countDistinct(waveformJob.id),
+      waveformRequesterCount: count(waveformJobRequester.jobId),
+    })
+    .from(song)
+    .leftJoin(waveform, eq(waveform.songId, song.id))
+    .leftJoin(waveformJob, eq(waveformJob.songId, song.id))
+    .leftJoin(waveformJobRequester, eq(waveformJobRequester.jobId, waveformJob.id))
+    .where(where);
+  return { songCount: songs.length, waveforms: impact! };
+}
+
 export async function removeSong(executor: DbExecutor, id: string) {
   try {
-    return await executor.delete(song).where(eq(song.id, id)).returning({ id: song.id });
+    return await executor
+      .delete(song)
+      .where(eq(song.id, id))
+      .returning({ id: song.id, albumId: song.albumId });
   } catch (error) {
     if (isPostgresForeignKeyViolation(error, "cheer_guide_song_id_fkey")) {
       throw new CheerGuideReferenceError();

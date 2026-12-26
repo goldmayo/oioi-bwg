@@ -4,8 +4,10 @@ import "server-only";
 import type { AdminCheerGuideList, CreateAdminCheerGuide } from "@oioi-bwg/contracts/cheer-guide";
 import { lyricsDataSchema } from "@oioi-bwg/contracts/song";
 
+import { auditAction } from "../audit/console-actions";
 import { type RequestContext, requireUser } from "../auth/request-context";
 import { getDatabase } from "../db";
+import { createEntityId } from "../db/entity-id";
 import { AppError } from "../errors/app-error";
 import { CheerGuideReferenceError } from "../repositories/repository-error";
 import {
@@ -17,6 +19,7 @@ import {
   insertNextGuideSnapshot,
   setGuideWorkingSnapshot,
 } from "../repositories/cheer-guide-repository";
+import { consoleAuditScope, recordConsoleAudit } from "./console-audit";
 
 /** 공개 조치 없이 Guide와 불변 첫 작업본을 함께 저장한다. */
 export async function createAdminCheerGuide(ctx: RequestContext, input: CreateAdminCheerGuide) {
@@ -80,13 +83,22 @@ export async function listAdminCheerGuides(ctx: RequestContext): Promise<AdminCh
 export async function deleteEmptyCheerGuide(ctx: RequestContext, id: string) {
   requireUser(ctx);
   if (!consolePolicy.canManage(ctx.ability)) throw new AppError("FORBIDDEN");
-  const database = getDatabase();
-  try {
-    if (await removeEmptyCheerGuide(database, id)) return;
-  } catch (error) {
-    if (error instanceof CheerGuideReferenceError) throw new AppError("CHEER_GUIDE_HAS_HISTORY");
-    throw error;
-  }
-  if (await findCheerGuideIdentity(database, id)) throw new AppError("CHEER_GUIDE_HAS_HISTORY");
-  throw new AppError("CHEER_GUIDE_NOT_FOUND");
+  const scope = consoleAuditScope(ctx);
+  await getDatabase().transaction(async (tx) => {
+    const deleted = await removeEmptyCheerGuide(tx, id).catch((error: unknown) => {
+      if (error instanceof CheerGuideReferenceError) throw new AppError("CHEER_GUIDE_HAS_HISTORY");
+      throw error;
+    });
+    if (!deleted) {
+      if (await findCheerGuideIdentity(tx, id)) throw new AppError("CHEER_GUIDE_HAS_HISTORY");
+      throw new AppError("CHEER_GUIDE_NOT_FOUND");
+    }
+    await recordConsoleAudit(tx, {
+      ...scope,
+      id: createEntityId(),
+      action: auditAction.emptyGuideDeleted,
+      outcome: "success",
+      details: { guideId: deleted.id, songId: deleted.songId },
+    });
+  });
 }

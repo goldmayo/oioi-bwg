@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { RequestContext } from "@oioi-bwg/server/auth/request-context";
 import { buildAbility } from "@oioi-bwg/server/auth/ability";
 import { getDatabase } from "@oioi-bwg/server/db";
+import { createEntityId } from "@oioi-bwg/server/db/entity-id";
 import { emailVerificationChallenge, song } from "@oioi-bwg/server/db/schema";
 import { toErrorResponse } from "@/server/http/api-response";
 import * as identity from "@oioi-bwg/server/repositories/auth-repository";
@@ -67,9 +68,11 @@ const migratorSql = postgres(migratorUrl, {
   max: 1,
   connection: { statement_timeout: 10_000 },
 });
+const accountId = createEntityId();
 const admin: RequestContext = {
-  user: { id: "1" },
-  ability: buildAbility({ accountId: "1", role: "ADMIN" }),
+  user: { id: accountId },
+  organizationId: createEntityId(),
+  ability: buildAbility({ accountId, role: "ADMIN" }),
 };
 
 function albumInput(slug: string): SaveAdminAlbum {
@@ -526,7 +529,7 @@ describe.sequential("M7 content, authorization, and persistence PostgreSQL regre
     });
   });
 
-  test("applies tracked migrations 0000 through 0022 with exact hashes", async () => {
+  test("applies tracked migrations 0000 through 0023 with exact hashes", async () => {
     const journal = JSON.parse(readFileSync("drizzle/meta/_journal.json", "utf8")) as {
       entries: { tag: string }[];
     };
@@ -558,6 +561,7 @@ describe.sequential("M7 content, authorization, and persistence PostgreSQL regre
       "0020_operator_console_session",
       "0021_console_audit_event",
       "0022_console_host_audit",
+      "0023_console_content_scope",
     ]);
     expect(rows.map(({ hash }) => hash)).toEqual(
       journal.entries.map(({ tag }) =>

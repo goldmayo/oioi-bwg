@@ -103,7 +103,11 @@ async function loadRequestAuthorization(): Promise<RequestAuthorization> {
   };
 
   return {
-    context: { user: { id: account.id.toString() }, ability: buildAbility(facts) },
+    context: {
+      user: { id: account.id.toString() },
+      ability: buildAbility(facts),
+      organizationId: null,
+    },
     observation,
     decision: "authorized",
     mfaVersion: account.version,

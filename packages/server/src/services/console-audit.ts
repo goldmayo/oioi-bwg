@@ -2,16 +2,28 @@ import "server-only";
 
 import { auditAction } from "../audit/console-actions";
 import { consoleEventSchema, type ConsoleEvent } from "../audit/console-event";
+import type { AuthenticatedRequestContext } from "../auth/request-context";
+import { AppError } from "../errors/app-error";
 import type { Transaction } from "../db";
 import {
   findAdminEvidence,
   findExternalRequest,
   hasCompletedWaveformJob,
+  hasInitialGuidePublication,
   insertConsoleAudit,
 } from "../repositories/console-audit-repository";
 
 function invalidLink(): never {
   throw new Error("CONSOLE_AUDIT_LINK_INVALID");
+}
+
+/** 조직이 없는 Auth.js 요청과 Console 인증을 거치지 않은 요청을 구별한다. */
+export function consoleAuditScope(ctx: AuthenticatedRequestContext) {
+  if (ctx.organizationId === undefined) throw new AppError("FORBIDDEN");
+  return {
+    organizationId: ctx.organizationId,
+    actor: { channel: "console", accountId: ctx.user.id },
+  } as const;
 }
 
 function adminSource(event: ConsoleEvent) {
@@ -32,8 +44,8 @@ function adminSource(event: ConsoleEvent) {
 
 async function verifyEvidence(tx: Transaction, event: ConsoleEvent) {
   const { actor, action, details, organizationId } = event;
-  if (organizationId === null) return;
   if ("adminEventId" in details) {
+    if (organizationId === null) invalidLink();
     const row = await findAdminEvidence(tx, organizationId, details.adminEventId);
     if (row?.action !== adminSource(event)) invalidLink();
     if (actor.channel === "host" && actor.uid !== row.operatorUid) invalidLink();
@@ -47,6 +59,11 @@ async function verifyEvidence(tx: Transaction, event: ConsoleEvent) {
     if ("accountId" in actor && actor.accountId !== row.actorId) invalidLink();
     if (actor.channel === "host" && actor.uid !== row.operatorUid) invalidLink();
   }
+  if (
+    action === auditAction.guidesTransferred &&
+    !(await hasInitialGuidePublication(tx, details.jobId))
+  )
+    invalidLink();
   if (
     action === auditAction.waveformRegistered &&
     !(await hasCompletedWaveformJob(tx, details.jobId))

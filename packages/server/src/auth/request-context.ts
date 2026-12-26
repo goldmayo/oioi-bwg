@@ -6,6 +6,8 @@ import type { AppAbility } from "./ability";
 export type AuthenticatedRequestContext = {
   user: { id: string };
   ability: AppAbility;
+  /** Console에서 확인한 조직. 전환 전 Auth.js는 null, 그 외 경로는 미지정이다. */
+  organizationId?: string | null;
 };
 
 export type GuestRequestContext = {

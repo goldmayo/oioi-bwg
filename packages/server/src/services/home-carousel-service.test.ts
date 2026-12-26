@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { buildAbility } from "../auth/ability";
 import { buildDelegatedConsoleAbility } from "../auth/console-ability";
 import type { RequestContext } from "../auth/request-context";
+import { createEntityId } from "../db/entity-id";
 
 const repository = vi.hoisted(() => ({
   findHomeCarousel: vi.fn(),
@@ -11,7 +12,9 @@ const repository = vi.hoisted(() => ({
   setHomeCarouselPublication: vi.fn(),
 }));
 const database = vi.hoisted(() => vi.fn());
+const insertAudit = vi.hoisted(() => vi.fn());
 vi.mock("../db", () => ({ getDatabase: database }));
+vi.mock("../repositories/console-audit-repository", () => ({ insertConsoleAudit: insertAudit }));
 vi.mock("../repositories/home-carousel-repository", () => repository);
 vi.mock("../storage/upload-public-asset", () => ({
   getPublicAssetBaseUrl: () => "https://assets.example.test",
@@ -24,8 +27,13 @@ import {
   unpublishAdminHomeCarousel,
 } from "./home-carousel-service";
 
-beforeEach(() => vi.resetAllMocks());
+const tx = {};
+beforeEach(() => {
+  vi.resetAllMocks();
+  database.mockReturnValue({ transaction: (work: (tx: object) => unknown) => work(tx) });
+});
 
+const organizationId = createEntityId();
 const user = { id: "019a0170-0000-7000-8000-000000000001" };
 const slide = {
   id: "019a0170-0000-7000-8000-000000000002",
@@ -48,7 +56,11 @@ const current = {
 };
 
 it("전환 전 ADMIN의 공개와 전체 숨김은 기존 버전 검사를 유지한다", async () => {
-  const ctx = { user, ability: buildAbility({ accountId: user.id, role: "ADMIN" }) };
+  const ctx = {
+    organizationId: null,
+    user,
+    ability: buildAbility({ accountId: user.id, role: "ADMIN" }),
+  };
   const stale = { expectedLockVersion: 1 };
   for (const change of [publishAdminHomeCarousel, unpublishAdminHomeCarousel]) {
     await expect(change(ctx, stale)).rejects.toMatchObject({ code: "HOME_CAROUSEL_CONFLICT" });
@@ -70,7 +82,11 @@ it.each([{ HomeCarousel: ["read"] }, { HomeCarousel: ["read", "upload"] }])(
 );
 
 it("업로드 권한이 없어도 항목마다 원래 이미지를 유지하면 순서를 바꾸고 삭제할 수 있다", async () => {
-  const ctx = { user, ability: buildDelegatedConsoleAbility({ HomeCarousel: ["read", "update"] }) };
+  const ctx = {
+    organizationId,
+    user,
+    ability: buildDelegatedConsoleAbility({ HomeCarousel: ["read", "update"] }),
+  };
   const second = {
     ...slide,
     id: "019a0170-0000-7000-8000-000000000004",
@@ -94,10 +110,26 @@ it("업로드 권한이 없어도 항목마다 원래 이미지를 유지하면 
       saveAdminHomeCarouselDraft(ctx, { expectedLockVersion: 1, items }),
     ).resolves.toMatchObject({ draftSlides: items });
   }
+  expect(insertAudit).toHaveBeenCalledTimes(2);
+  expect(insertAudit).toHaveBeenNthCalledWith(
+    2,
+    tx,
+    expect.objectContaining({
+      details: {
+        carouselId: current.id,
+        version: 2,
+        changes: [{ slideId: slide.id, kind: "removed" }],
+      },
+    }),
+  );
 });
 
 it("초안 편집자는 기존 항목을 편집하되 업로드 권한 없이 이미지나 치수를 바꿀 수 없다", async () => {
-  const ctx = { user, ability: buildDelegatedConsoleAbility({ HomeCarousel: ["read", "update"] }) };
+  const ctx = {
+    organizationId,
+    user,
+    ability: buildDelegatedConsoleAbility({ HomeCarousel: ["read", "update"] }),
+  };
   repository.findHomeCarousel.mockResolvedValue(current);
   const { image } = slide;
   for (const item of [
@@ -121,11 +153,12 @@ it("초안 편집자는 기존 항목을 편집하되 업로드 권한 없이 �
     saveAdminHomeCarouselDraft(ctx, { expectedLockVersion: 1, items }),
   ).resolves.toMatchObject({ draftSlides: items });
   expect(repository.saveHomeCarouselDraft).toHaveBeenCalledOnce();
+  expect(insertAudit).toHaveBeenCalledOnce();
 });
 
 it("조회·저장·업로드를 모두 위임받으면 이미지를 교체할 수 있지만 공개와 숨김은 거절한다", async () => {
   const ability = buildDelegatedConsoleAbility({ HomeCarousel: ["read", "update", "upload"] });
-  const ctx = { user, ability };
+  const ctx = { organizationId, user, ability };
   const version = { expectedLockVersion: 1 };
   const items = [
     { ...slide, image: { ...slide.image, url: slide.image.url.replace("webp", "png") } },
@@ -143,10 +176,25 @@ it("조회·저장·업로드를 모두 위임받으면 이미지를 교체할 �
     await expect(change(ctx, version)).rejects.toMatchObject({ code: "FORBIDDEN" });
   }
   expect(repository.setHomeCarouselPublication).not.toHaveBeenCalled();
+  expect(insertAudit).toHaveBeenCalledOnce();
+  expect(insertAudit).toHaveBeenCalledWith(
+    tx,
+    expect.objectContaining({
+      details: {
+        carouselId: current.id,
+        version: 2,
+        changes: [{ slideId: slide.id, kind: "edited" }],
+      },
+    }),
+  );
 });
 
 it("초안 편집자는 저장할 수 있지만 공개와 전체 숨김은 실행할 수 없다", async () => {
-  const ctx = { user, ability: buildDelegatedConsoleAbility({ HomeCarousel: ["read", "update"] }) };
+  const ctx = {
+    organizationId,
+    user,
+    ability: buildDelegatedConsoleAbility({ HomeCarousel: ["read", "update"] }),
+  };
   const version = { expectedLockVersion: 0 };
   await expect(publishAdminHomeCarousel(ctx, version)).rejects.toMatchObject({ code: "FORBIDDEN" });
   await expect(unpublishAdminHomeCarousel(ctx, version)).rejects.toMatchObject({
@@ -164,6 +212,7 @@ it("초안 편집자는 저장할 수 있지만 공개와 전체 숨김은 실�
     lockVersion: 1,
   });
   expect(repository.setHomeCarouselPublication).not.toHaveBeenCalled();
+  expect(insertAudit).not.toHaveBeenCalled();
 });
 
 it.each([

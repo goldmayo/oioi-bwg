@@ -2,9 +2,11 @@ import "server-only";
 
 import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 
+export class PublicAssetUploadRejected extends Error {}
+
 function requiredEnvironment(name: string) {
   const value = process.env[name];
-  if (!value?.trim()) throw new Error(`${name} is required`);
+  if (!value?.trim()) throw new PublicAssetUploadRejected(`${name} is required`);
   return value;
 }
 
@@ -24,7 +26,9 @@ function requiredHttpsUrl(name: string) {
   } catch {
     // URL parser 오류에는 입력이 포함될 수 있으므로 설정 이름만 노출한다.
   }
-  throw new Error(`${name} must be an HTTPS URL without credentials, query or fragment`);
+  throw new PublicAssetUploadRejected(
+    `${name} must be an HTTPS URL without credentials, query or fragment`,
+  );
 }
 
 /** URL 정책 검증은 업로드 credential 없이도 같은 canonical base를 사용한다. */
@@ -57,17 +61,26 @@ export async function uploadPublicAsset({
   const client = new S3Client({
     endpoint: config.endpoint,
     region: "auto",
+    maxAttempts: 1,
     credentials: { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey },
   });
-  await client.send(
-    new PutObjectCommand({
-      Bucket: config.bucket,
-      Key: objectKey,
-      Body: body,
-      ContentType: contentType,
-      CacheControl: "public, max-age=31536000, immutable",
-    }),
-  );
+  try {
+    await client.send(
+      new PutObjectCommand({
+        Bucket: config.bucket,
+        Key: objectKey,
+        Body: body,
+        ContentType: contentType,
+        CacheControl: "public, max-age=31536000, immutable",
+      }),
+    );
+  } catch (error) {
+    const status = (error as { $metadata?: { httpStatusCode?: number } } | null)?.$metadata
+      ?.httpStatusCode;
+    if (typeof status === "number" && status >= 400 && status < 500 && status !== 408)
+      throw new PublicAssetUploadRejected("PUBLIC_ASSET_REJECTED");
+    throw new Error("PUBLIC_ASSET_UPLOAD_UNCONFIRMED");
+  }
 
   return { url: `${config.publicBaseUrl}/${objectKey}` };
 }

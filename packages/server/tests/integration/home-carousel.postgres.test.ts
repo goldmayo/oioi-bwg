@@ -1,10 +1,13 @@
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import { auditAction } from "../../src/audit/console-actions";
 import { buildAbility } from "../../src/auth/ability";
 import { createEntityId } from "../../src/db/entity-id";
 import * as schema from "../../src/db/schema";
+import * as audit from "../../src/repositories/console-audit-repository";
 import {
   getAdminHomeCarousel,
   getPublicHomeCarousel,
@@ -24,24 +27,40 @@ if (
 const sql = postgres(url.toString(), { max: 4 });
 const db = drizzle(sql, { schema });
 const carousel = schema.homeCarousel;
+let organizationId: string;
 const admin = (id = createEntityId()) => ({
+  organizationId,
   user: { id },
   ability: buildAbility({ accountId: id, role: "ADMIN" }),
 });
 const assetBase = "https://assets.example.test";
+const originalAssetId = createEntityId();
 const item = {
   name: "홈 안내",
   alt: "응원법 안내",
   href: null,
   isEnabled: false,
   image: {
-    url: `${assetBase}/images/home-carousel/${createEntityId()}.webp`,
+    url: `${assetBase}/images/home-carousel/${originalAssetId}.webp`,
     width: 1600,
     height: 600,
   },
 };
-beforeEach(() => vi.stubEnv("ASSETS_PUBLIC_BASE_URL", assetBase));
+function events() {
+  const e = schema.consoleAuditEvent;
+  return db
+    .select({ action: e.action, actorId: e.actorId, details: e.details })
+    .from(e)
+    .where(eq(e.organizationId, organizationId))
+    .orderBy(e.createdAt, e.id);
+}
+
+beforeEach(() => {
+  organizationId = createEntityId();
+  vi.stubEnv("ASSETS_PUBLIC_BASE_URL", assetBase);
+});
 afterEach(async () => {
+  vi.restoreAllMocks();
   await db.delete(carousel);
   vi.unstubAllEnvs();
 });
@@ -78,6 +97,96 @@ test("저장한 포함 항목만 순서대로 공개하고 초안 수정·제거
   });
   expect(empty.publishedSlides).toEqual([]);
   expect(await getPublicHomeCarousel()).toEqual({ items: [] });
+  const publications = (await events()).filter((event) => event.action !== auditAction.draftSaved);
+  expect(publications).toMatchObject([
+    {
+      action: auditAction.carouselPublished,
+      details: { carouselId: saved.id, version: 2, publishedCount: 2 },
+    },
+    {
+      action: auditAction.carouselPublished,
+      details: { carouselId: saved.id, version: 4, publishedCount: 0 },
+    },
+  ]);
+});
+
+test("한 저장의 순서·이미지·문구 변경을 묶고 동일 입력과 반복 공개·숨김은 이력을 늘리지 않는다", async () => {
+  const ctx = admin();
+  const saved = await saveAdminHomeCarouselDraft(ctx, {
+    expectedLockVersion: 0,
+    items: [item, item],
+  });
+  const first = saved.draftSlides[0]!;
+  const second = saved.draftSlides[1]!;
+  const replacement = createEntityId();
+  const edited = await saveAdminHomeCarouselDraft(ctx, {
+    expectedLockVersion: 1,
+    items: [
+      {
+        ...second,
+        alt: "교체",
+        isEnabled: true,
+        href: "/private",
+        image: { ...item.image, url: item.image.url.replace(originalAssetId, replacement) },
+      },
+      first,
+    ],
+  });
+  await saveAdminHomeCarouselDraft(ctx, { expectedLockVersion: 2, items: edited.draftSlides });
+  await publishAdminHomeCarousel(ctx, { expectedLockVersion: 3 });
+  await publishAdminHomeCarousel(ctx, { expectedLockVersion: 4 });
+  await unpublishAdminHomeCarousel(ctx, { expectedLockVersion: 5 });
+  await unpublishAdminHomeCarousel(ctx, { expectedLockVersion: 6 });
+  const base = { actorId: ctx.user.id, action: auditAction.draftSaved };
+  const carouselId = saved.id;
+  expect(await events()).toEqual([
+    {
+      ...base,
+      details: {
+        carouselId,
+        version: 1,
+        changes: saved.draftSlides.map(({ id }) => ({ slideId: id, kind: "added" })),
+      },
+    },
+    {
+      ...base,
+      details: {
+        carouselId,
+        version: 2,
+        changes: [
+          { slideId: second.id, kind: "moved" },
+          { slideId: second.id, kind: "image", before: originalAssetId, after: replacement },
+          { slideId: second.id, kind: "edited" },
+          { slideId: first.id, kind: "moved" },
+        ],
+      },
+    },
+    {
+      actorId: ctx.user.id,
+      action: auditAction.carouselPublished,
+      details: { carouselId, version: 4, publishedCount: 1 },
+    },
+    {
+      actorId: ctx.user.id,
+      action: auditAction.carouselHidden,
+      details: { carouselId, version: 6, publishedCount: 0 },
+    },
+  ]);
+});
+
+test("감사 저장 장애가 발생하면 초안과 공개본의 변경 및 버전 증가를 함께 취소한다", async () => {
+  const ctx = admin();
+  const insert = vi.spyOn(audit, "insertConsoleAudit");
+  const input = { expectedLockVersion: 0, items: [{ ...item, isEnabled: true }] };
+  const failure = new Error("audit unavailable");
+  insert.mockRejectedValueOnce(failure);
+  await expect(saveAdminHomeCarouselDraft(ctx, input)).rejects.toBe(failure);
+  expect(await db.select().from(carousel)).toEqual([]);
+  const saved = await saveAdminHomeCarouselDraft(ctx, input);
+  insert.mockRejectedValueOnce(failure);
+  await expect(publishAdminHomeCarousel(ctx, { expectedLockVersion: 1 })).rejects.toBe(failure);
+  expect(await getAdminHomeCarousel(ctx)).toEqual(saved);
+  expect(await events()).toHaveLength(1);
 });
 
 test("공개·초안 저장·전체 숨김이 같은 버전을 경쟁하면 한 요청만 반영하고 숨김은 초안을 보존한다", async () => {
@@ -152,6 +261,7 @@ test("CAROUSEL-002 두 관리자의 동시 최초 저장은 하나만 성공하�
     reason: { code: "HOME_CAROUSEL_CONFLICT" },
   });
   expect(await db.select().from(carousel)).toHaveLength(1);
+  expect(await events()).toHaveLength(1);
   const saved = await getAdminHomeCarousel(admin());
   expect(saved.lockVersion).toBe(1);
   expect(saved.draftSlides[0]!.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7/);
@@ -200,6 +310,7 @@ test("CAROUSEL-002 같은 버전의 동시 수정은 승자만 남기고 ID·순
     saveAdminHomeCarouselDraft(admin(), { expectedLockVersion: 1, items: [] }),
   ).rejects.toMatchObject({ code: "HOME_CAROUSEL_CONFLICT" });
   await expect(getAdminHomeCarousel(admin())).resolves.toEqual(current);
+  expect(await events()).toHaveLength(2);
 });
 
 test("CAROUSEL-001 임의 ID·다른 host·앨범 경로·비정상 object 이름은 저장을 바꾸지 않는다", async () => {
@@ -226,6 +337,7 @@ test("CAROUSEL-001 임의 ID·다른 host·앨범 경로·비정상 object 이�
     ).rejects.toMatchObject({ code: "HOME_CAROUSEL_IMAGE_INVALID" });
   }
   await expect(getAdminHomeCarousel(admin())).resolves.toEqual(saved);
+  expect(await events()).toHaveLength(1);
 });
 
 test("CAROUSEL-002 초안 편집은 공개본을 보존하고 잘못된 저장 내용을 빈 목록으로 숨기지 않는다", async () => {

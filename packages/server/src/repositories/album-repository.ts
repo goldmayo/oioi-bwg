@@ -59,6 +59,11 @@ export function findAllAlbums(executor: DbExecutor) {
   });
 }
 
+export async function lockAlbumForMutation(executor: DbExecutor, id: string) {
+  const [row] = await executor.select().from(album).where(eq(album.id, id)).for("update");
+  return row;
+}
+
 export async function insertAlbum(executor: DbExecutor, data: InsertAlbumRow) {
   try {
     return await executor.insert(album).values(data).returning();

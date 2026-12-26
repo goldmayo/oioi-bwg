@@ -1,16 +1,25 @@
 import "server-only";
 
+import { isDeepStrictEqual } from "node:util";
 import { homeCarouselPolicy } from "@oioi-bwg/authorization";
+import { entityIdSchema } from "@oioi-bwg/contracts/entity-id";
 import {
   adminHomeCarouselSchema,
   publicHomeCarouselSchema,
   type AdminHomeCarousel,
+  type HomeCarouselDraftSlide,
   type SaveHomeCarouselDraft,
   type HomeCarouselVersionInput,
   type HomeCarouselImage,
 } from "@oioi-bwg/contracts/home-carousel";
 
-import { requireUser, type RequestContext } from "../auth/request-context";
+import { auditAction } from "../audit/console-actions";
+import type { ConsoleEvent } from "../audit/console-event";
+import {
+  requireUser,
+  type AuthenticatedRequestContext,
+  type RequestContext,
+} from "../auth/request-context";
 import { getDatabase } from "../db";
 import { createEntityId } from "../db/entity-id";
 import { AppError } from "../errors/app-error";
@@ -21,11 +30,12 @@ import {
   setHomeCarouselPublication,
 } from "../repositories/home-carousel-repository";
 import { getPublicAssetBaseUrl } from "../storage/upload-public-asset";
+import { consoleAuditScope, recordConsoleAudit } from "./console-audit";
 
 function requireCarouselAccess(
   ctx: RequestContext,
   permits: (ability: RequestContext["ability"]) => boolean,
-) {
+): asserts ctx is AuthenticatedRequestContext {
   requireUser(ctx);
   if (!permits(ctx.ability)) throw new AppError("FORBIDDEN");
 }
@@ -36,10 +46,59 @@ function sameImage(original: HomeCarouselImage, next: HomeCarouselImage) {
   );
 }
 
+const objectName = /^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.(?:avif|jpg|png|webp)$/;
+
+function assetId(image: HomeCarouselImage) {
+  const filename = image.url.slice(image.url.lastIndexOf("/") + 1);
+  return entityIdSchema.safeParse(objectName.exec(filename)?.[1]).data;
+}
+
+type DraftChanges = Extract<
+  ConsoleEvent,
+  { action: typeof auditAction.draftSaved }
+>["details"]["changes"];
+
+function draftChanges(previous: HomeCarouselDraftSlide[], next: HomeCarouselDraftSlide[]) {
+  const changes: DraftChanges = [];
+  const nextIds = new Set(next.map(({ id }) => id));
+  const kept = previous.filter(({ id }) => nextIds.has(id));
+  for (const { id } of previous) {
+    if (!nextIds.has(id)) changes.push({ slideId: id, kind: "removed" });
+  }
+  // 추가·삭제로 배열 위치만 밀린 항목은 이동으로 세지 않는다.
+  let position = 0;
+  for (const slide of next) {
+    const slideId = slide.id;
+    const old = kept.find(({ id }) => id === slideId);
+    if (!old) {
+      changes.push({ slideId, kind: "added" });
+      continue;
+    }
+    if (kept[position]?.id !== slideId) changes.push({ slideId, kind: "moved" });
+    position++;
+    let edited =
+      old.name !== slide.name ||
+      old.alt !== slide.alt ||
+      old.href !== slide.href ||
+      old.isEnabled !== slide.isEnabled;
+    if (!sameImage(old.image, slide.image)) {
+      const before = assetId(old.image);
+      const after = assetId(slide.image);
+      if (before && after && before !== after) {
+        changes.push({ slideId, kind: "image", before, after });
+      } else {
+        // 동일 자산의 치수 변경과 ID를 확인할 수 없는 기존 키는 교체 ID를 추정하지 않는다.
+        edited = true;
+      }
+    }
+    if (edited) changes.push({ slideId, kind: "edited" });
+  }
+  return changes;
+}
+
 function validateImages(items: { image: HomeCarouselImage }[]) {
   if (!items.length) return;
   const prefix = `${getPublicAssetBaseUrl()}/images/home-carousel/`;
-  const objectName = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.(?:avif|jpg|png|webp)$/;
   if (
     items.some(
       ({ image }) =>
@@ -82,6 +141,7 @@ export async function saveAdminHomeCarouselDraft(
   input: SaveHomeCarouselDraft,
 ) {
   requireCarouselAccess(ctx, homeCarouselPolicy.canSaveDraft);
+  const scope = consoleAuditScope(ctx);
   const db = getDatabase();
   const current = mapAdmin(await findHomeCarousel(db));
   if (current.lockVersion !== input.expectedLockVersion)
@@ -96,9 +156,22 @@ export async function saveAdminHomeCarouselDraft(
   }
   validateImages(input.items);
   const slides = input.items.map((item) => ({ ...item, id: item.id ?? createEntityId() }));
-  const saved = await saveHomeCarouselDraft(db, input.expectedLockVersion, slides);
-  if (!saved) throw new AppError("HOME_CAROUSEL_CONFLICT");
-  return mapAdmin(saved);
+  return db.transaction(async (tx) => {
+    const saved = await saveHomeCarouselDraft(tx, input.expectedLockVersion, slides);
+    if (!saved) throw new AppError("HOME_CAROUSEL_CONFLICT");
+    const result = mapAdmin(saved);
+    const changes = draftChanges(current.draftSlides, result.draftSlides);
+    if (changes.length) {
+      await recordConsoleAudit(tx, {
+        ...scope,
+        id: createEntityId(),
+        action: auditAction.draftSaved,
+        outcome: "success",
+        details: { carouselId: saved.id, version: result.lockVersion, changes },
+      });
+    }
+    return result;
+  });
 }
 
 export async function publishAdminHomeCarousel(
@@ -106,16 +179,7 @@ export async function publishAdminHomeCarousel(
   input: HomeCarouselVersionInput,
 ) {
   requireCarouselAccess(ctx, homeCarouselPolicy.canPublish);
-  const db = getDatabase();
-  const current = mapAdmin(await findHomeCarousel(db));
-  if (current.lockVersion !== input.expectedLockVersion)
-    throw new AppError("HOME_CAROUSEL_CONFLICT");
-  const included = current.draftSlides.filter((slide) => slide.isEnabled);
-  validateImages(included);
-  const slides = included.map(({ id, image, alt, href }) => ({ id, image, alt, href }));
-  const saved = await setHomeCarouselPublication(db, input.expectedLockVersion, slides);
-  if (!saved) throw new AppError("HOME_CAROUSEL_CONFLICT");
-  return mapAdmin(saved);
+  return changePublication(ctx, input, auditAction.carouselPublished);
 }
 
 export async function unpublishAdminHomeCarousel(
@@ -123,11 +187,40 @@ export async function unpublishAdminHomeCarousel(
   input: HomeCarouselVersionInput,
 ) {
   requireCarouselAccess(ctx, homeCarouselPolicy.canUnpublish);
+  return changePublication(ctx, input, auditAction.carouselHidden);
+}
+
+async function changePublication(
+  ctx: AuthenticatedRequestContext,
+  input: HomeCarouselVersionInput,
+  action: typeof auditAction.carouselPublished | typeof auditAction.carouselHidden,
+) {
+  const scope = consoleAuditScope(ctx);
   const db = getDatabase();
   const current = mapAdmin(await findHomeCarousel(db));
   if (current.lockVersion !== input.expectedLockVersion)
     throw new AppError("HOME_CAROUSEL_CONFLICT");
-  const saved = await setHomeCarouselPublication(db, input.expectedLockVersion, []);
-  if (!saved) throw new AppError("HOME_CAROUSEL_CONFLICT");
-  return mapAdmin(saved);
+  const included =
+    action === auditAction.carouselPublished
+      ? current.draftSlides.filter((slide) => slide.isEnabled)
+      : [];
+  validateImages(included);
+  const slides = included.map(({ id, image, alt, href }) => ({ id, image, alt, href }));
+  return db.transaction(async (tx) => {
+    const saved = await setHomeCarouselPublication(tx, input.expectedLockVersion, slides);
+    if (!saved) throw new AppError("HOME_CAROUSEL_CONFLICT");
+    const result = mapAdmin(saved);
+    if (!isDeepStrictEqual(current.publishedSlides, result.publishedSlides)) {
+      const details = { carouselId: saved.id, version: result.lockVersion };
+      await recordConsoleAudit(tx, {
+        ...scope,
+        id: createEntityId(),
+        outcome: "success",
+        ...(action === auditAction.carouselPublished
+          ? { action, details: { ...details, publishedCount: result.publishedSlides.length } }
+          : { action, details: { ...details, publishedCount: 0 as const } }),
+      });
+    }
+    return result;
+  });
 }

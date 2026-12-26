@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createEntityId } from "../db/entity-id";
 import { recordConsoleAudit } from "../services/console-audit";
-import { accountActions, auditAction as action } from "./console-actions";
+import { accountActions, contentActions, auditAction as action } from "./console-actions";
 import { consoleEventSchema } from "./console-event";
 
 const id = createEntityId();
@@ -16,6 +16,7 @@ const worker = { channel: "worker" };
 const link = { adminEventId: target };
 const account = { accountId: target };
 const song = { songId: target, albumId: other };
+const waveformsDeleted = { waveformCount: 1, waveformJobCount: 2, waveformRequesterCount: 3 };
 const carousel = { carouselId: target, version: 1 };
 const connection = { connectionId: target };
 const visibility = { before: true, after: false };
@@ -46,10 +47,10 @@ const cases = {
   [action.mailSubmission]: [worker, { requestId: target }, "submitted"],
   [action.songCreated]: [admin, { ...song, fields: ["title"], isVisible: true }],
   [action.songUpdated]: [admin, { ...song, fields: ["isVisible"], visibility }],
-  [action.songDeleted]: [admin, { ...song, guideCount: 1 }],
+  [action.songDeleted]: [admin, { ...song, ...waveformsDeleted }],
   [action.albumCreated]: [admin, { albumId: target, fields: ["name"], isVisible: false }],
   [action.albumUpdated]: [admin, { albumId: target, fields: ["color"] }],
-  [action.albumDeleted]: [admin, { albumId: target, songCount: 1, guideCount: 0 }],
+  [action.albumDeleted]: [admin, { albumId: target, songCount: 1, ...waveformsDeleted }],
   [action.imageRequested]: [admin, asset, "requested"],
   [action.imageStored]: [admin, { requestId: other }, "success"],
   [action.draftSaved]: [
@@ -59,7 +60,7 @@ const cases = {
   [action.carouselPublished]: [admin, { ...carousel, publishedCount: 2 }],
   [action.carouselHidden]: [admin, { ...carousel, publishedCount: 0 }],
   [action.emptyGuideDeleted]: [admin, { songId: target, guideId: other }],
-  [action.guidesTransferred]: [host, { jobId: target, count: 1 }],
+  [action.guidesTransferred]: [host, { batchId: other, jobId: target, count: 1 }],
   [action.operatorApproved]: [admin, connection],
   [action.operatorExchanged]: [operator, connection],
   [action.operatorReleased]: [operator, connection],
@@ -76,9 +77,18 @@ describe("감사 저장 허용 목록", () => {
   it.each(Object.entries(cases))(
     "%s의 최소 정보만 허용한다",
     (name, [actor, details, outcome = "success"]) => {
-      const scope = accountActions.some((a) => a === name) ? null : organizationId;
+      const scope =
+        accountActions.some((a) => a === name) || name === action.guidesTransferred
+          ? null
+          : organizationId;
       const event = { id, organizationId: scope, actor, action: name, outcome, details };
       expect(consoleEventSchema.parse(event)).toEqual(event);
+      expect(
+        consoleEventSchema.safeParse({
+          ...event,
+          organizationId: scope === null ? organizationId : null,
+        }).success,
+      ).toBe(contentActions.some((a) => a === name));
       const secret = "private@example.invalid";
       for (const extra of [
         { createdAt: new Date() },
@@ -87,7 +97,7 @@ describe("감사 저장 허용 목록", () => {
         { details: { ...details, email: secret } },
         { details: { ...details, raw: secret } },
         { organizationId: secret },
-        { organizationId: scope === null ? organizationId : null },
+        { organizationId: undefined },
         { id: secret },
         { outcome: "received" },
         { outcome: "unknown" },

@@ -1,6 +1,7 @@
 import { consolePolicy } from "@oioi-bwg/authorization";
 import "server-only";
 
+import { isDeepStrictEqual } from "node:util";
 import {
   type AdminSongList,
   type AdminSongInformation,
@@ -13,12 +14,16 @@ import {
   type UpdateAdminSong,
 } from "@oioi-bwg/contracts/song";
 
+import { auditAction } from "../audit/console-actions";
+import { songAuditFields } from "../audit/console-event";
 import {
   type AuthenticatedRequestContext,
   type RequestContext,
   requireUser,
 } from "../auth/request-context";
-import { getDatabase } from "../db";
+import { getDatabase, type Transaction } from "../db";
+import { createEntityId } from "../db/entity-id";
+import type { SongRow } from "../db/schema";
 import { AppError } from "../errors/app-error";
 import { SongSlugConflictError, CheerGuideReferenceError } from "../repositories/repository-error";
 import {
@@ -28,6 +33,7 @@ import {
   findSongsWithAlbum,
   findVisibleSongs,
   insertSong,
+  lockSongDeletionImpact,
   removeSong,
   updateSong,
   updateSongWithSlugPolicy,
@@ -40,6 +46,7 @@ import {
   hasGuidePublication,
 } from "./cheer-guide-read";
 import { writeLegacyGuide } from "./cheer-guide-write-service";
+import { consoleAuditScope, recordConsoleAudit } from "./console-audit";
 
 function guideVersion(row: { guideId?: string | null; guideLockVersion?: number | null }) {
   return row.guideId && row.guideLockVersion
@@ -270,6 +277,7 @@ function mapAdminSongInformation(
 
 export function createSong(ctx: RequestContext, input: CreateAdminSong) {
   requireAdmin(ctx);
+  const scope = consoleAuditScope(ctx);
   const now = new Date().toISOString();
   const { lrcText, ...fields } = input;
   const row = {
@@ -279,9 +287,22 @@ export function createSong(ctx: RequestContext, input: CreateAdminSong) {
     updatedAt: now,
   };
 
-  return insertSong(getDatabase(), row)
-    .then(([song]) => {
+  return getDatabase()
+    .transaction(async (tx) => {
+      const [song] = await insertSong(tx, row);
       if (!song) throw new Error("Song was not created");
+      await recordConsoleAudit(tx, {
+        ...scope,
+        id: createEntityId(),
+        action: auditAction.songCreated,
+        outcome: "success",
+        details: {
+          songId: song.id,
+          albumId: row.albumId,
+          fields: [...songAuditFields],
+          isVisible: row.isVisible,
+        },
+      });
       return song;
     })
     .catch((error: unknown) => {
@@ -292,8 +313,39 @@ export function createSong(ctx: RequestContext, input: CreateAdminSong) {
     });
 }
 
+function changedSongFields(before: SongRow, changes: Partial<SongRow>) {
+  return songAuditFields.filter(
+    (field) => field in changes && !isDeepStrictEqual(before[field], changes[field]),
+  );
+}
+
+async function recordSongEdit(
+  tx: Transaction,
+  scope: ReturnType<typeof consoleAuditScope>,
+  before: SongRow,
+  changes: Partial<SongRow>,
+  fields: ReturnType<typeof changedSongFields>,
+) {
+  if (!fields.length) return;
+  await recordConsoleAudit(tx, {
+    ...scope,
+    id: createEntityId(),
+    action: auditAction.songUpdated,
+    outcome: "success",
+    details: {
+      songId: before.id,
+      albumId: changes.albumId ?? before.albumId,
+      fields,
+      ...(changes.isVisible !== undefined && changes.isVisible !== before.isVisible
+        ? { visibility: { before: before.isVisible, after: changes.isVisible } }
+        : {}),
+    },
+  });
+}
+
 export async function editSong(ctx: RequestContext, id: string, input: UpdateAdminSong) {
   requireAdmin(ctx);
+  const scope = consoleAuditScope(ctx);
   const { lrcText, slug, guideWrite, ...fields } = input;
   const row = {
     ...fields,
@@ -306,8 +358,18 @@ export async function editSong(ctx: RequestContext, id: string, input: UpdateAdm
       const existing = await lockSongForGuideWrite(tx, id);
       if (!existing) throw new AppError("SONG_NOT_FOUND");
       const next = await writeLegacyGuide(tx, existing, ctx.user.id, row, guideWrite);
+      const changed = changedSongFields(existing, { ...row, slug });
+      if (!changed.length) return { id, ...(next ? { guideWrite: next } : {}) };
       const [updated] = await updateSongWithSlugPolicy(tx, id, slug, row);
       if (!updated) throw new AppError("SONG_SLUG_IMMUTABLE");
+      // 기존 응원법에 반영된 가사는 스냅샷과 공개 이력으로 확인한다.
+      await recordSongEdit(
+        tx,
+        scope,
+        existing,
+        row,
+        next ? changed.filter((field) => field !== "lyrics") : changed,
+      );
       return { ...updated, ...(next ? { guideWrite: next } : {}) };
     });
   } catch (error) {
@@ -320,22 +382,38 @@ export async function editSong(ctx: RequestContext, id: string, input: UpdateAdm
 
 export async function saveSongLyrics(ctx: RequestContext, id: string, input: SaveAdminSongLyrics) {
   requireAdmin(ctx);
+  const scope = consoleAuditScope(ctx);
   const { guideWrite, ...changes } = input;
   return getDatabase().transaction(async (tx) => {
     const existing = await lockSongForGuideWrite(tx, id);
     if (!existing) throw new AppError("SONG_NOT_FOUND");
     const next = await writeLegacyGuide(tx, existing, ctx.user.id, changes, guideWrite);
+    const changed = changedSongFields(existing, changes);
+    if (!changed.length) return { id, ...(next ? { guideWrite: next } : {}) };
     const [song] = await updateSong(tx, id, { ...changes, updatedAt: new Date().toISOString() });
     if (!song) throw new AppError("SONG_NOT_FOUND");
+    if (!next) await recordSongEdit(tx, scope, existing, changes, changed);
     return { ...song, ...(next ? { guideWrite: next } : {}) };
   });
 }
 
 export async function deleteSong(ctx: RequestContext, id: string) {
   requireAdmin(ctx);
+  const scope = consoleAuditScope(ctx);
   try {
-    const [song] = await removeSong(getDatabase(), id);
-    if (!song) throw new AppError("SONG_NOT_FOUND");
+    await getDatabase().transaction(async (tx) => {
+      const { songCount, waveforms } = await lockSongDeletionImpact(tx, { songId: id });
+      if (!songCount) throw new AppError("SONG_NOT_FOUND");
+      const [song] = await removeSong(tx, id);
+      if (!song) throw new AppError("SONG_NOT_FOUND");
+      await recordConsoleAudit(tx, {
+        ...scope,
+        id: createEntityId(),
+        action: auditAction.songDeleted,
+        outcome: "success",
+        details: { songId: id, albumId: song.albumId, ...waveforms },
+      });
+    });
   } catch (error) {
     if (error instanceof CheerGuideReferenceError) throw new AppError("CONTENT_HAS_CHEER_GUIDE");
     throw error;

@@ -200,6 +200,7 @@ test("같은 세션의 다음 요청부터 위임 권한을 다시 읽고 공개
   const cookie = await delegatedSession();
   const { context, mfaVersion } = await authorize(cookie);
   expect(context.user.id).toBe(id);
+  expect(context.organizationId).toBe(organizationId);
   expect(mfaVersion).toBe(3);
   expect(context.ability.can("manage", "all")).toBe(false);
   expect(context.ability.can("update", "HomeCarousel")).toBe(true);
