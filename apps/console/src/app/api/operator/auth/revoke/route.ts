@@ -18,7 +18,7 @@ export async function POST(request: Request) {
   try {
     const token = getOperatorToken(request);
     const organizationId = operatorOrganizationId();
-    await authorizeOperatorToken(token, new Date(), organizationId);
+    await authorizeOperatorToken(token, new Date(), organizationId, "revoke");
     z.strictObject({}).parse(await readBoundedJsonBody(request, 1024));
     return operatorNoStore(
       jsonResponse(
