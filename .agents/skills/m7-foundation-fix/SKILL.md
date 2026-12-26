@@ -19,11 +19,11 @@ Accept both `DATA-001` and `M7-DATA-001` as finding identifiers. Reject identifi
 
 Read sources in this order:
 
-1. `docs/migration/implementation/M7-DATA-LAYER-ANALYSIS.md`
-2. The tracked `M7-POSTGRES-VERIFICATION.md`, or `.local/M7-POSTGRES-VERIFICATION.md` when that is the repository's actual verification artifact
+1. [M7 analysis and pinned source](../../../docs/archive/m7/RESULT.md#분석)
+2. [Final database checks and limits](../../../docs/archive/m7/RESULT.md#최종-검증-범위와-한계) and the original `.local/M7-POSTGRES-VERIFICATION.md` if available. Report missing evidence explicitly.
 3. Current source and tests directly related to the selected finding
-4. Relevant active documents under `docs/migration/oioi-bwg-architecture-clean-v1/`
-5. `docs/migration/DOMAIN_SPECIFICATION.md` only when a domain-policy decision is required
+4. Relevant active documents under `docs/architecture/`
+5. `docs/domain/DOMAIN_SPECIFICATION.md` only when a domain-policy decision is required
 
 Treat architecture documents as constraints, not proof of current behavior. Use the current code and actual PostgreSQL results as implementation evidence. Follow the repository's `AGENTS.md` and its rule priority.
 

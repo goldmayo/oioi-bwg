@@ -1,6 +1,6 @@
 # UI·UX 디자인 원칙
 
-어이어이바위게의 공개 웹과 Console에서 화면을 구성하고 움직임을 결정할 때 쓰는 기준이다. 제품 화면을 설계하거나 리뷰하는 사람이 관리한다. 검증을 거쳐 채택한 규칙과 예외가 바뀔 때 갱신한다. 서비스 태도와 말투는 [서비스 철학](PHILOSOPHY.md), 상태의 정의와 전이는 [도메인 명세](migration/DOMAIN_SPECIFICATION.md), 구현과 접근성 검증은 [프런트엔드 아키텍처](migration/oioi-bwg-architecture-clean-v1/02-frontend-architecture.md)를 따른다.
+어이어이바위게의 공개 웹과 Console에서 화면을 구성하고 움직임을 결정할 때 쓰는 기준이다. 제품 화면을 설계하거나 리뷰하는 사람이 관리한다. 검증을 거쳐 채택한 규칙과 예외가 바뀔 때 갱신한다. 서비스 태도와 말투는 [서비스 철학](PHILOSOPHY.md), 상태의 정의와 전이는 [도메인 명세](domain/DOMAIN_SPECIFICATION.md), 구현과 접근성 검증은 [프런트엔드 아키텍처](architecture/02-frontend-architecture.md)를 따른다.
 
 이 문서는 반복 사용하는 디자인 생성·검수 절차의 정본이다. [AGENTS](../AGENTS.md)의 시작 절차를 통해 매 작업에서 읽고, 디자인 작업에서는 아래 생성 절차와 검수표를 사용한다. 헌법·active architecture·도메인 계약을 대체하지 않으며, 충돌 시 해당 계약을 따른다. 화면별 기능 명세와 토큰 값을 이곳에 복제하지 않는다.
 
@@ -73,7 +73,7 @@
 
 ### 3. 구현과 재검수
 
-선택한 시안과 실제 렌더를 같은 콘텐츠·화면 폭·상태에서 비교한다. 아래 검수표로 문제를 찾아 수정한 뒤 변경된 부분을 다시 확인한다. 이미지 시안의 승인과 실제 기능·접근성·성능 검증은 구분한다. 코드 검사 범위와 필수 build/browser 검증은 [Testing Architecture](migration/oioi-bwg-architecture-clean-v1/10-testing-architecture.md)와 AGENTS §8을 따른다.
+선택한 시안과 실제 렌더를 같은 콘텐츠·화면 폭·상태에서 비교한다. 아래 검수표로 문제를 찾아 수정한 뒤 변경된 부분을 다시 확인한다. 이미지 시안의 승인과 실제 기능·접근성·성능 검증은 구분한다. 코드 검사 범위와 필수 build/browser 검증은 [Testing Architecture](architecture/10-testing-architecture.md)와 AGENTS §8을 따른다.
 
 ## 습관적인 AI 디자인 패턴 점검
 

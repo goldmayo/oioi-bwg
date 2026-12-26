@@ -2,6 +2,8 @@
 
 **2026-09-07 02:27 KST에 통과했다.** 검증 대상은 [당시 통합 커밋](https://github.com/goldmayo/oioi-bwg/commit/c0f7754956a4b10a0be35c756baa4e0f140e2741)과 아래 아홉 건이다. 각 원장의 최종 상태는 모두 `CLOSED`다. [당시 배포 런북 §11](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/oioi-bwg-architecture-clean-v1/12-deployment-migration-runbook.md#11-phase-m7--state--error--test)은 폼·URL 상태·오류 처리·관측·브라우저 시험까지 포괄한다. 이번 판정은 그중 데이터 정합성과 보안, 실제 DB 회귀 검증에 한정된다.
 
+개별 원장은 당시 파일명과 인용 경로를 그대로 보존한다. 현재 검토할 때는 아래 표의 원장을 사용한다. 당시 로컬 전용 증거가 없으면 재검증으로 대체했다고 기록하지 않는다.
+
 ## 분석
 
 2026-09-05 [분석 기준](https://github.com/goldmayo/oioi-bwg/commit/e5f908b762c5b8b1e6fe22f09cb367989b1b89ee)의 소스·마이그레이션·패키지 명세는 [#51 병합본](https://github.com/goldmayo/oioi-bwg/commit/e31f7295d3d9575e37a954986b89a701fd39547d)과 같았다. [#52](https://github.com/goldmayo/oioi-bwg/pull/52) 당시 Docker를 사용할 수 없어 코드와 SQL을 대조했다. 아래 표에서 원인은 이때의 관찰이고, 판정은 수정 후의 검증 결과다. 각 번호는 승인된 계획·구현·검증·재검토를 보존한 개별 원장으로 연결된다.

@@ -17,7 +17,7 @@
 | [0007](0007-composable-table.md)          | 2026-10-25       | 공용 테이블 지원 범위와 소비처 조합 책임    |
 | [0008](0008-documentation-lifecycle.md)   | 2026-10-25~26    | 현재·보류 목록과 완료 설계 삭제·근거 수명   |
 
-- [완료 설계 문서 지도](../migration/implementation/COMPLETED-DESIGN-INDEX.md)
+- [완료 설계 문서 지도](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/COMPLETED-DESIGN-INDEX.md)
 - [0009: UUIDv7 단일 도메인 identity와 DB 물리 이름](0009-uuid-domain-identity.md) — 2026-10-26 신규 결정. 전환 구현 진행 중.
 - [시간순 devlog](../devlog/README.md)
 - 향후 결정 변경은 기존 기록을 덮어쓰지 않고 후속 ADR에서 supersedes 관계를 명시한다.

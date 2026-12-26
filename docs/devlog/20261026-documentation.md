@@ -29,12 +29,12 @@ M7 서술은 #257의 정정과 동일하게 최초 FAIL → DATA-008 보완 → 
 문서 검사는 과거 runtime 검증의 재실행을 뜻하지 않는다. P07·공지 DB 전환·운영 조회·배포·새 PR 병합은 수행하지 않았다.
 
 - [결정 ADR 0008](../adr/0008-documentation-lifecycle.md)
-- [파일별 삭제·근거 대응](../migration/implementation/COMPLETED-DESIGN-INDEX.md)
+- [파일별 삭제·근거 대응](../archive/README.md)
 - [현재·보류 작업](../WORK.md)
 
 역공학 초과 사본 8개를 byte/hash 대조 후 삭제하고 대표 본문과 legacy-main을 보존했다.
 과거 코드 링크와 file URI를 각 source/작성 tree의 permalink로 복구했고 unknown source는 그대로 뒀다.
-최종 파일 수·검사·미확인과 PR 단위는 [정리 결과](../migration/implementation/DOCUMENTATION-CLEANUP-RESULT.md)가 소유한다.
+최종 파일 수·검사·미확인과 PR 단위는 [정리 결과](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/DOCUMENTATION-CLEANUP-RESULT.md)가 소유한다.
 
 ## 2026-10-26 통합과 상태 정정
 

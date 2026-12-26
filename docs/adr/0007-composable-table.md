@@ -27,7 +27,7 @@ packages/ui의 도메인 독립성과 앱→package 의존 방향을 지킨다. 
 
 ## 근거
 
-- [구현·검증 기록](../migration/implementation/COMPOSABLE-DATA-TABLE-RESULT.md)
-- [관련 기준 또는 이전 결정](../migration/implementation/CONSOLE-DATA-TABLE-RESULT.md)
+- [구현·검증 기록](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/COMPOSABLE-DATA-TABLE-RESULT.md)
+- [관련 기준 또는 이전 결정](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/CONSOLE-DATA-TABLE-RESULT.md)
 - [통합 커밋](https://github.com/goldmayo/oioi-bwg/commit/4a517def)
 - [시간순 devlog](../devlog/README.md)

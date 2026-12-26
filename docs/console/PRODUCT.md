@@ -7,7 +7,7 @@ Console은 운영자가 [공개 Web](../web/PRODUCT.md)에 표시할 콘텐츠�
 초대받은 관리자는 초대 링크로 비밀번호와 인증기를 등록한다. 기존 관리자는 `/admin-access`에서 이메일·비밀번호와 인증기 코드로 로그인한다. [첫 화면](../../apps/console/src/app/page.tsx)은 현재 권한과 설정에 따라 대시보드, 홈 이미지 관리 또는 Operator 연결 화면으로 이어진다. 허용된 진입 경로가 없으면 접근이 거절된다.
 
 - 운영자는 허용된 업무의 메뉴를 통해 콘텐츠를 찾고 관리한다. 슈퍼관리자는 `/admin-accounts`에서 역할을 만들고 초대·배정·회수를 관리한다.
-- 파형 담당자는 `/operator-connect`에서 도구 연결을 승인하고 [Rust Operator](../CONSOLE-AUTH.md#rust)에서 작업한다. 이 연결만으로 곡 관리 화면에 들어갈 수는 없다.
+- 파형 담당자는 `/operator-connect`에서 도구 연결을 승인하고 [Rust Operator](../guide/CONSOLE-AUTH.md#rust)에서 작업한다. 이 연결만으로 곡 관리 화면에 들어갈 수는 없다.
 
 ## 대표 업무 흐름
 
@@ -20,7 +20,7 @@ Console은 운영자가 [공개 Web](../web/PRODUCT.md)에 표시할 콘텐츠�
 
 ## 범위와 미결 사항
 
-이 표는 [화면 경로](../../apps/console/src/shared/config/admin-routes.ts)에 따른 사용 예다. 실제로 허용되는 조회와 변경은 [업무별 권한 계약](../migration/DOMAIN_SPECIFICATION.md#45-p12-console-역할과-권한-2026-12-13)을 따른다. 권한이 바뀌면 이미 열어 둔 화면의 요청도 서버가 다시 확인한다.
+이 표는 [화면 경로](../../apps/console/src/shared/config/admin-routes.ts)에 따른 사용 예다. 실제로 허용되는 조회와 변경은 [업무별 권한 계약](../domain/DOMAIN_SPECIFICATION.md#45-p12-console-역할과-권한-2026-12-13)을 따른다. 권한이 바뀌면 이미 열어 둔 화면의 요청도 서버가 다시 확인한다.
 
 공동 응원법 편집과 승인 절차는 기획 초기다. 작업본 소유권, 담당자, 협업 범위, 승인·반려 방식과 추가 위임 권한은 아직 정하지 않았다.
 

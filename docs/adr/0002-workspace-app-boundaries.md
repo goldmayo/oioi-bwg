@@ -27,7 +27,7 @@ apps/web·apps/console을 분리하고 실제 양쪽 consumer가 사용하는 �
 
 ## 근거
 
-- [구현·검증 기록](../migration/implementation/console-guide-editor/P03-SERVER-RESULT.md)
-- [관련 기준 또는 이전 결정](../migration/oioi-bwg-architecture-clean-v1/01-architecture-constitution.md)
+- [구현·검증 기록](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/console-guide-editor/P03-SERVER-RESULT.md)
+- [관련 기준 또는 이전 결정](../architecture/01-architecture-constitution.md)
 - [통합 커밋](https://github.com/goldmayo/oioi-bwg/commit/af801d62)
 - [시간순 devlog](../devlog/README.md)

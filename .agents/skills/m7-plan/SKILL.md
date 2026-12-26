@@ -11,7 +11,7 @@ Use `$m7-foundation-fix` for the finding registry, evidence order, architecture 
 
 Read only the analysis registry, PostgreSQL verification record, directly related source and tests, relevant active architecture sections, and the Domain Specification when a policy decision is needed. Do not change application code, schema, migrations, tests, or architecture/domain documents.
 
-Persist the result to `docs/migration/m7-foundation-fixes/DATA-001.md`. Create it when absent with this structure:
+Persist the result to `docs/archive/m7/DATA-001.md`. Create it when absent with this structure:
 
 ```md
 # M7-DATA-001
@@ -45,5 +45,5 @@ Finish only after the evidence file is written. Report its path and write result
 
 ```text
 Run `/m7-implement DATA-001`.
-Canonical plan: docs/migration/m7-foundation-fixes/DATA-001.md
+Canonical plan: docs/archive/m7/DATA-001.md
 ```

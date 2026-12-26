@@ -76,7 +76,7 @@
 cheer-rock-crab/
 ├── .github/workflows/  # 검증과 별도 Promotion
 ├── data/lyrics/        # 원본 가사
-├── docs/               # active architecture·계획·실행 결과·개발 안내
+├── docs/               # 현행 계약·제품 기준·개발 안내·검토안·이력
 ├── drizzle/            # SQL migration 이력
 ├── apps/
 │   ├── web/            # 비로그인 공개 조회 Next 앱, 자체 FSD·설정·정적 자산
@@ -133,7 +133,7 @@ pnpm install --frozen-lockfile
 
 Console MFA를 로컬에서 확인하려면 `apps/console/.env.example`의 주석대로 `.env.local`을 준비한 뒤
 `pnpm dev:console:local`을 실행합니다. PostgreSQL 시작·migration·Console 실행을 한 번에 처리합니다.
-등록과 로그인 순서는 [Console 로컬 확인 절차](docs/migration/implementation/LOCAL-DEVELOPMENT-ENVIRONMENT.md#console-mfa-로컬-확인-p05-이후)를 따릅니다.
+등록과 로그인 순서는 [Console 로컬 확인 절차](docs/guide/LOCAL-DEVELOPMENT.md#console-mfa-로컬-확인-p05-이후)를 따릅니다.
 
 ### 로컬 Docker 개발환경
 
@@ -142,7 +142,7 @@ test -e apps/web/.env.local || cp apps/web/.env.example apps/web/.env.local
 ```
 
 새 파일에는 먼저 `NEXT_PUBLIC_APP_ENV=local`과 로컬 `DATABASE_URL`을 채웁니다.
-[로컬 입력값과 파일 우선순위](docs/migration/implementation/LOCAL-DEVELOPMENT-ENVIRONMENT.md#환경-파일의-역할과-작성-순서)를 확인한 뒤 실행합니다.
+[로컬 입력값과 파일 우선순위](docs/guide/LOCAL-DEVELOPMENT.md#환경-파일의-역할과-작성-순서)를 확인한 뒤 실행합니다.
 
 ```bash
 docker compose -f compose.dev.yml up -d postgres
@@ -150,10 +150,10 @@ docker compose -f compose.dev.yml up -d next
 docker compose -f compose.dev.yml exec next pnpm db:migrate
 ```
 
-브라우저에서 `http://localhost:3000`을 엽니다. 자세한 migration, reset, 운영 DB 안전 원칙은 [로컬 개발환경 문서](docs/migration/implementation/LOCAL-DEVELOPMENT-ENVIRONMENT.md)를 따릅니다.
+브라우저에서 `http://localhost:3000`을 엽니다. 자세한 migration, reset, 운영 DB 안전 원칙은 [로컬 개발환경 문서](docs/guide/LOCAL-DEVELOPMENT.md)를 따릅니다.
 
 팀에서 전달받은 `.local/` PostgreSQL dump는 명시적으로 복원하며 임의 seed를 제공하지 않습니다.
-정수 ID의 legacy dump는 [UUIDv7 복원 순서](docs/migration/implementation/LOCAL-DEVELOPMENT-ENVIRONMENT.md#uuidv7-전환과-legacy-dump-복원)에 따라
+정수 ID의 legacy dump는 [UUIDv7 복원 순서](docs/guide/LOCAL-DEVELOPMENT.md#uuidv7-전환과-legacy-dump-복원)에 따라
 전환 직전 스키마 준비 → 복원 → 대응표 생성 → UUID migration 순서로 처리합니다.
 이미 데이터가 있는 로컬 DB는 초기화하지 말고 별도 격리 DB로 먼저 리허설합니다.
 
@@ -192,7 +192,7 @@ pnpm start # Web standalone
 
 ### 설정·호환 자산의 소유권
 
-[루트 파일별 소비자·배치 근거](docs/migration/implementation/ROOT-FILE-INVENTORY.md)에 자동 탐색 설정,
+현재 배치 기준은 [AGENTS §10](AGENTS.md#10-설정-파일-배치)입니다. [정비 당시 파일별 소비자·배치 근거](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/ROOT-FILE-INVENTORY.md)에 자동 탐색 설정,
 명시적으로 참조하는 운영 자산, 수동 도구·생성 파일을 구분했습니다. 설정 entry의 타입 검사는
 루트 `tsconfig.config.json`이 소유하며 `pnpm type-check:config`로 실행합니다.
 
@@ -200,12 +200,12 @@ pnpm start # Web standalone
   candidate 입력이나 로컬 앱 env가 아닙니다. `ops/oci/env/runtime-public.env.example`과
   `ops/oci/env/runtime-secrets.env.example`은
   host installer가 누락된 보호 설정의 초기 예제로 아직 소비하므로 rollback 지원과 함께 보존합니다.
-  현재 배포 입력은 [active runbook §21](docs/migration/oioi-bwg-architecture-clean-v1/12-deployment-migration-runbook.md#21-cicd)을 따릅니다.
+  현재 배포 입력은 [active runbook §21](docs/architecture/12-deployment-migration-runbook.md#21-cicd)을 따릅니다.
 - `scripts/manual/create_issues.sh`는 `gh issue create`를 수행하는 기존 수동 도구입니다. 실제 발행할 내용·대상을
   확인하고 별도 요청이 있을 때만 실행하며 install·CI·정상화 과정에서 자동 실행하지 않습니다.
 - root `next-env.d.ts`·`tsconfig.tsbuildinfo`는 비추적 생성/개인 산출물입니다. 앱의 현재 설정 소유권과
   혼동하지 않으며 자동 삭제하지 않습니다.
-- Console 관리자 초대는 [전용 메일 경로](docs/migration/oioi-bwg-architecture-clean-v1/11-content-i18n-assets-runtime-architecture.md#console-관리자-초대-메일)를 사용합니다. 로컬 검증에는 파일 수신함을 사용합니다. 일반 메일 기능과 실제 수신 검증은 구분합니다.
+- Console 관리자 초대는 [전용 메일 경로](docs/architecture/11-content-i18n-assets-runtime-architecture.md#console-관리자-초대-메일)를 사용합니다. 로컬 검증에는 파일 수신함을 사용합니다. 일반 메일 기능과 실제 수신 검증은 구분합니다.
 
 ---
 
