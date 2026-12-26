@@ -31,7 +31,7 @@ oioi-bwg의 Web과 Console은 독립된 Next.js 16 애플리케이션이며 각 
 
 목표:
 
-> **Contract / Validation 분리:** Request/Response DTO, Zod validation, Drizzle row ↔ DTO 경계, RHF schema 파생 규칙은 [`05-contract-validation-architecture.md`](./05-contract-validation-architecture.md)를 따른다. 이 문서는 실패 표현과 전달만 책임진다.
+> **Contract / Validation 분리:** Request/Response DTO, Zod validation, Drizzle row ↔ DTO 경계, RHF schema 파생 규칙은 [`05-contract-validation-architecture.md`](05-contract-validation-architecture.md)를 따른다. 이 문서는 실패 표현과 전달만 책임진다.
 - 성공/실패 의미를 HTTP와 Promise의 native semantics에 맞춘다.
 - server service를 HTTP에서 분리한다.
 - expected failure와 unexpected failure를 구분한다.

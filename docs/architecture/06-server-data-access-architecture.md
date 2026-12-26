@@ -1,10 +1,10 @@
 ---
 title: "Server / Data Access Architecture"
 document_id: "06"
-version: "1.10"
+version: "1.11"
 status: "active"
 authority: "architecture"
-updated_at: "2026-12-17"
+updated_at: "2026-12-26"
 depends_on:
   - "01"
   - "03"
@@ -20,7 +20,7 @@ tags:
   - "transaction"
 ---
 
-# oioi-bwg Server / Data Access Architecture v1.10
+# oioi-bwg Server / Data Access Architecture v1.11
 
 ## 1. 목적
 
@@ -129,7 +129,7 @@ root `drizzle/`을 유지한다. 추출은 SQL, constraint, pool 수치, transac
 
 ## 2.2. Console 인증 저장소 (v1.3, 2026-12-13)
 
-P12 전환에서 기존 계정의 FK와 [AUTH-009](../DOMAIN_SPECIFICATION.md#auth-009-console-mfa-등록과-회수)를 보존한다.
+P12 전환에서 기존 계정의 FK와 [AUTH-009](../domain/DOMAIN_SPECIFICATION.md#auth-009-console-mfa-등록과-회수)를 보존한다.
 Better Auth의 [Drizzle 어댑터](https://better-auth.com/docs/adapters/drizzle)에는
 `consoleAuthSchema`만 전달해 도메인 `account`와 로그인 수단 `account`를 구분한다.
 
@@ -142,7 +142,7 @@ Better Auth의 [Drizzle 어댑터](https://better-auth.com/docs/adapters/drizzle
   고정 역할도 있으므로 멤버와 `invitation`의 역할 유효성은 서비스에서 검증한다.
   초대 유효성은 상태와 만료 시각을 함께 보고 발급·수락 시 재검사한다.
 - 기존 테이블 변경이나 계정 복제 없이 빈 테이블부터 추가한다. 실제 로그인·회수 전환과 데이터 이전은
-  [P12 계획](../implementation/console-guide-editor/P12-PLAN.md)의 별도 단계다.
+  [P12 계획](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/console-guide-editor/P12-PLAN.md)의 별도 단계다.
 
 #### 로그인과 MFA의 커밋 경계 (2026-12-13)
 
@@ -182,7 +182,7 @@ v1.5 (2026-12-15, [#501](https://github.com/goldmayo/oioi-bwg/issues/501))에서
 역할 ID·이름이 일치해도 [요청 인가](04-auth-authz-architecture.md#301-p12-console-역할-위임-v113-2026-12-13)에서
 거절할 권한 묶음이면 이전을 중단한다. 이미 완료한 계정은 두 경로 모두 잠금을 해제한 후 조회한 스냅샷의
 TOTP를 원본과 대조해야 건너뛸 수 있다. 원본이나 대상이 달라졌을 때 완료 기록을 갱신해 맞추지 않는다.
-[중단·재시도·복구 절차](../implementation/LOCAL-DEVELOPMENT-ENVIRONMENT.md#계정-이전-중단과-복구-리허설)를 따른다.
+[중단·재시도·복구 절차](../guide/LOCAL-DEVELOPMENT.md#계정-이전-중단과-복구-리허설)를 따른다.
 
 ---
 
@@ -261,7 +261,7 @@ v1.6 (2026-12-15, #502)에서 계정별 이전과 별개로 Console 전체의 �
 조직 ID는 최초 슈퍼관리자의 준비 상태를 확인하는 데 사용한다. 회수 대상은 모든 조직이다.
 전환은 최초 등록·계정·로그인 수단·인증기·멤버십을 대조한다. 접근 상실 시에도 중단 회수는 허용한다.
 
-1. [로컬 실행 도구](../implementation/LOCAL-DEVELOPMENT-ENVIRONMENT.md#console-전체-세션-회수)는
+1. [로컬 실행 도구](../guide/LOCAL-DEVELOPMENT.md#console-전체-세션-회수)는
    보호된 DB 대상과 모드, 조직, 대상 상태를 확인값에 묶는다. 실행 시 잠금을 즉시 얻지 못하거나
    점검 이후 상태가 달라지면 중단한다. 실행 전 유입 요청과 작업자를 멈춘다.
 2. 서비스의 단일 트랜잭션에서 세션·로그인 증명·Operator 연결을 삭제하고 활성 푸시 연결을 해제한다.
@@ -272,7 +272,7 @@ v1.6 (2026-12-15, #502)에서 계정별 이전과 별개로 Console 전체의 �
 ### 2.2.5. 호스트 운영자 진입점
 
 v1.7 (2026-12-16, #504)에서 §2.2.1~4의 로컬 전용 제한을 유지하면서 P06-D의
-[개인 운영자 경로](../../../ops/oci/README.md#101-p12-인증-관리-명령)를 추가한다.
+[개인 운영자 경로](../../ops/oci/README.md#101-p12-인증-관리-명령)를 추가한다.
 개인 실행자·대상·승인 요청을 고정하고 인증 중단 상태에서만 허용한다. 최초 등록·복구·이전·회수는
 각 서비스의 기존 트랜잭션과 검증을 사용한다. 이전의 점검·확인값 검증·계정별 처리는 두 CLI가 공유한다.
 복구 승인의 UID는 호스트에서 검증한 실행자에게 귀속된다. 기밀 입력과 승인 링크를 요청 인자와
@@ -1500,88 +1500,15 @@ tx
 
 ---
 
-# 44. 권장 초기 폴더 구조
+# 44. 서버 경계와 초기 배치
 
-```text
-src/
-├─ app/
-│  └─ api/
-│
-├─ server/
-│  ├─ db/
-│  │  ├─ index.ts
-│  │  └─ schema/
-│  │
-│  ├─ repositories/
-│  │  ├─ song.repository.ts
-│  │  ├─ album.repository.ts
-│  │  └─ revision.repository.ts
-│  │
-│  ├─ services/
-│  │  ├─ songs/
-│  │  │  ├─ get-song.ts
-│  │  │  ├─ update-song.ts
-│  │  │  └─ publish-song.ts
-│  │  └─ albums/
-│  │
-│  ├─ auth/
-│  ├─ authz/
-│  ├─ errors/
-│  └─ http/
-│
-└─ shared/
-   └─ contracts/
-```
+앱별 요청·HTTP 어댑터는 각 앱의 `src/server`에 둔다. 두 앱의 공통 서비스·저장소와 DB 스키마는
+`packages/server/src`에서 관리한다. 세부 구현은 01의 의존 방향을 따른다.
 
-실제 파일 수가 적으면 더 평평하게 시작할 수 있다.
+# 45. 이전 경로와 근거
 
-빈 폴더를 architecture ceremony로 만들지 않는다.
-
----
-
-# 45. 현재 staging → 목표 구조
-
-현재:
-
-```text
-shared/api/db/drizzle/index.ts
-shared/api/db/drizzle/schema.ts
-shared/api/db/drizzle/queries.ts
-shared/api/db/drizzle/commands.ts
-features/manage-content/actions.ts
-```
-
-목표:
-
-```text
-server/db/index.ts
-server/db/schema/*
-
-server/repositories/
-├─ song.repository.ts
-└─ album.repository.ts
-
-server/services/
-├─ songs/*
-└─ albums/*
-
-app/api/*
-```
-
-Migration 의미:
-
-```text
-queries.ts / commands.ts
-→ Repository로 재배치
-
-manage-content/actions.ts
-→ Route Handler + Service로 해체
-
-Cloudflare getDb()
-→ OCI standalone DB client로 교체
-```
-
----
+초기 단일 앱의 `src/shared/api/db` 이동 목록은 [M3 이력](../archive/FOUNDATIONS.md)과
+[이전 문서 §§44~47](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/oioi-bwg-architecture-clean-v1/06-server-data-access-architecture.md#L1503)로 추적한다. 이후의 모노레포 분리는 [플랫폼 이력](../archive/PLATFORM.md)에서 확인한다.
 
 # 46. 현재 코드에서 유지할 것
 
@@ -1598,9 +1525,9 @@ PostgreSQL relation/constraint 활용
 
 ---
 
-# 47. 현재 코드에서 제거/이동할 것
+# 47. 저장소와 전송 계층의 경계
 
-제거 또는 이동:
+다음 항목을 저장소나 전송 계층에 다시 도입하지 않는다.
 
 ```text
 Repository 내부 getDb()

@@ -141,7 +141,7 @@ Cloudflare R2 + assets.oioibawige.com custom domain
 
 2026-11-29 홈 이미지 CMS의 구현 계약도 같은 서버 R2 업로드 경계를 사용한다. Console multipart Route Handler에서
 인증·MFA·Origin과 본문 상한을 확인하고 전용 image service가 실제 디코딩·정규화 후 새 object를 저장한다.
-공개 웹 RSC에는 공개 DTO만 전달하며 형식·공개·수명 계약은 [Domain §36](../DOMAIN_SPECIFICATION.md#36-홈-이미지-캐러셀-2026-11-24)이 소유한다.
+공개 웹 RSC에는 공개 DTO만 전달하며 형식·공개·수명 계약은 [Domain §36](../domain/DOMAIN_SPECIFICATION.md#36-홈-이미지-캐러셀-2026-11-24)이 소유한다.
 이 계약 추가는 운영 적용 완료를 뜻하지 않으며 적용 근거는 별도 Promotion에서 관리한다.
 
 OCI Object Storage는 Cloudflare를 완전히 제거하는 별도 제품·운영 결정이 있을 때의 후보다. 이 전환은
@@ -264,7 +264,7 @@ Web 가입 중단은 유지한다.
 #### Console 관리자 초대 메일
 
 2026-12-15 [#498](https://github.com/goldmayo/oioi-bwg/issues/498)에서
-[MAIL-02](../implementation/MONOREPO-CONFIGURATION-RESULT.md)의 재활성화 조건을 관리자 초대에 한해 구체화했다.
+[MAIL-02](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/MONOREPO-CONFIGURATION-RESULT.md)의 재활성화 조건을 관리자 초대에 한해 구체화했다.
 로컬에서는 loopback 주소와 소유자 전용 파일 수신함만 쓴다. 운영 인증 진입점 전환은
 [#502](https://github.com/goldmayo/oioi-bwg/issues/502)에서 별도로 진행한다.
 
