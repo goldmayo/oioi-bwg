@@ -1,5 +1,9 @@
 # Console 인증을 한 번에 이해하기
 
+[Console 안내](../console/README.md) · [인증 계약](../architecture/04-auth-authz-architecture.md) · [전환 이력](../archive/CONSOLE.md)
+
+인증 운영 담당자가 로그인·초대·복구 절차 변경 시 갱신한다.
+
 **현재 운영자는 기존 계정과 인증기로 `/admin-access`에서 로그인한다.** 이미 최초 등록을 마친 조직에는 슈퍼관리자를 다시 만들지 않는다.
 
 > **2026-12-18 운영 전환** · [인증 통합 #503](https://github.com/goldmayo/oioi-bwg/pull/503) 병합 후 [인증 중단 #508](https://github.com/goldmayo/oioi-bwg/pull/508)과 [기존 관리자 한 명의 최초 슈퍼관리자 지정 #509](https://github.com/goldmayo/oioi-bwg/pull/509)을 마쳤다. [Better Auth 배포 #510](https://github.com/goldmayo/oioi-bwg/pull/510)에서 로그인·MFA, 대시보드와 관리자 목록의 슈퍼관리자 역할을 확인하고 외부 HTTPS 접근을 재개했다. 파형 작업자는 중지 상태를 유지했다.
@@ -82,7 +86,7 @@ flowchart TD
 | 파형 담당자 | Rust 도구에서 파형용 조회·등록 | 관리자 초대 불가 |
 | 슈퍼관리자 | 공개·숨김, 관리자 초대, 역할 관리 | 마지막 슈퍼의 강등·회수 금지 |
 
-**캐러셀의 저장과 업로드는 서로 다른 권한**이다. 둘 다 조회가 필요하다. 조회에 업로드만 더하면 결과 주소와 크기를 확인하고 주소를 복사할 수 있다. 초안의 이미지를 추가·교체하려면 저장과 업로드가 모두 필요하다. [업무별 범위와 제한](migration/DOMAIN_SPECIFICATION.md#45-p12-console-역할과-권한-2026-12-13)을 확인한다.
+**캐러셀의 저장과 업로드는 서로 다른 권한**이다. 둘 다 조회가 필요하다. 조회에 업로드만 더하면 결과 주소와 크기를 확인하고 주소를 복사할 수 있다. 초안의 이미지를 추가·교체하려면 저장과 업로드가 모두 필요하다. [업무별 범위와 제한](../domain/DOMAIN_SPECIFICATION.md#45-p12-console-역할과-권한-2026-12-13)을 확인한다.
 
 파형의 조회와 등록은 묶어서 부여한다. 두 업무를 함께 맡길 수도 있다. 현재 그 밖의 관리 업무는 슈퍼관리자에게 남는다.
 
@@ -113,15 +117,15 @@ flowchart TD
 최초 지정에는 수락자용 SSH 계정도 필요 없다.
 
 1. 외부 접근을 막고 로그인 중단 배포를 확인한다. 최초 등록과 멤버가 없는 조직에만 진행한다.
-2. 운영자 본인의 계정 ID와 인증기 버전을 지정해 [한 명의 이전 계획](migration/oioi-bwg-architecture-clean-v1/06-server-data-access-architecture.md#solo-registration)을 점검한다.
+2. 운영자 본인의 계정 ID와 인증기 버전을 지정해 [한 명의 이전 계획](../architecture/06-server-data-access-architecture.md#solo-registration)을 점검한다.
 3. 적용할 때는 비공개 터미널에서 기존 비밀번호와 새 인증기 코드를 입력한다. 계정 이전과 최초 슈퍼관리자 지정은 함께 처리된다.
 4. 세션 회수와 인증 전환을 마친 뒤 같은 이메일과 비밀번호, 인증기의 다음 코드로 로그인한다. 관리자·역할 관리 권한을 확인한다.
 
-[본인 확인 조건](migration/oioi-bwg-architecture-clean-v1/04-auth-authz-architecture.md#solo-bootstrap) · [전환 실패 시 복구](migration/oioi-bwg-architecture-clean-v1/12-deployment-migration-runbook.md#solo-operations)
+[본인 확인 조건](../architecture/04-auth-authz-architecture.md#solo-bootstrap) · [전환 실패 시 복구](../architecture/12-deployment-migration-runbook.md#solo-operations)
 
 ### 새 주소로 최초 슈퍼관리자를 등록할 때
 
-별도의 새 계정이 필요한 경우에만 [두 UID를 사용하는 격리 절차](../ops/oci/README.md#101-p12-인증-관리-명령)를 쓴다. 일반 접근을 닫은 상태에서 기존 관리자의 비밀번호와 OTP로 발급을 승인한다. 새 주소는 기존 비밀번호 계정과 Better Auth 계정 어느 쪽에도 등록되지 않아야 한다.
+별도의 새 계정이 필요한 경우에만 [두 UID를 사용하는 격리 절차](../../ops/oci/README.md#101-p12-인증-관리-명령)를 쓴다. 일반 접근을 닫은 상태에서 기존 관리자의 비밀번호와 OTP로 발급을 승인한다. 새 주소는 기존 비밀번호 계정과 Better Auth 계정 어느 쪽에도 등록되지 않아야 한다.
 
 1. 상태가 `new`이면 조직 ID를 대조하고 최초 등록을 준비한다. `pending`이면 기존 발급과 전달 이력부터 확인한다.
 2. `registered`이면 기존 계정을 사용한다. `inconsistent`이면 등록 기록과 멤버십을 대조할 때까지 중단한다.
@@ -185,7 +189,7 @@ flowchart TD
 
 ## 7. 운영자 준비 체크리스트
 
-첫 배포의 점검과 승인 순서는 [운영 절차](../ops/oci/README.md#925-운영-준비와-승인-순서)를 따른다. 비밀번호·OTP·등록 키·초대 링크·복구 링크·Vault 값은 채팅이나 이슈에 남기지 않는다.
+첫 배포의 점검과 승인 순서는 [운영 절차](../../ops/oci/README.md#925-운영-준비와-승인-순서)를 따른다. 비밀번호·OTP·등록 키·초대 링크·복구 링크·Vault 값은 채팅이나 이슈에 남기지 않는다.
 
 ### 첫 위임 관리자를 추가할 때
 
@@ -205,7 +209,7 @@ flowchart TD
 
 ## 8. 배포를 왜 두 번 할까?
 
-> 2026-12-18의 인증 전환 기록이다. 정기 배포에는 [현행 배포 절차](migration/oioi-bwg-architecture-clean-v1/12-deployment-migration-runbook.md#21-cicd)를 적용한다.
+> 2026-12-18의 인증 전환 기록이다. 정기 배포에는 [현행 배포 절차](../architecture/12-deployment-migration-runbook.md#21-cicd)를 적용한다.
 
 새 로그인에 문제가 생기면 외부 접근이 닫힌 상태로 돌아갈 수 있어야 한다. 호스트는 실패했을 때 직전 성공 배포의 이미지와 환경 설정을 함께 복원한다. 그래서 **첫 중단 배포에 새 JWT 서명 키를 포함**한다. 이 순서가 바뀌면 복귀 과정에서 이전 서명 키가 되살아날 수 있다.
 
@@ -232,10 +236,10 @@ flowchart TD
 
 ### 구 인증 자료와 의존성은 언제 정리할까?
 
-[#502의 운영 수용 조건](https://github.com/goldmayo/oioi-bwg/issues/502)과 [복구 훈련·보관 기간·파기 승인](migration/implementation/console-guide-editor/P12-PLAN.md#42-전환-및-복구-순서)을 확인한 뒤 정리 대상을 결정한다.
+[#502의 운영 수용 조건](https://github.com/goldmayo/oioi-bwg/issues/502)과 [복구 훈련·보관 기간·파기 승인](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/console-guide-editor/P12-PLAN.md#42-전환-및-복구-순서)을 확인한 뒤 정리 대상을 결정한다.
 
-- [현행 로그인](../packages/server/src/repositories/console-login-repository.ts)은 기존 계정·비밀번호 해시·MFA 상태를 함께 대조한다. 이 자료와 현재 사용하는 키, 최초 등록·감사 기록은 보존한다.
-- [전환 설정이 없는 기존 배포](../apps/console/src/shared/config/console-runtime.ts)와 [기존 JWT 검증 테스트](../tests/ops/console-mfa-smoke.mjs)가 `next-auth`에 의존한다. 이 경로와 테스트를 정리하기 전에는 의존성을 유지한다. 운영에서 복귀할 때는 `disabled`를 사용하며 Auth.js를 다시 열지 않는다.
+- [현행 로그인](../../packages/server/src/repositories/console-login-repository.ts)은 기존 계정·비밀번호 해시·MFA 상태를 함께 대조한다. 이 자료와 현재 사용하는 키, 최초 등록·감사 기록은 보존한다.
+- [전환 설정이 없는 기존 배포](../../apps/console/src/shared/config/console-runtime.ts)와 [기존 JWT 검증 테스트](../../tests/ops/console-mfa-smoke.mjs)가 `next-auth`에 의존한다. 이 경로와 테스트를 정리하기 전에는 의존성을 유지한다. 운영에서 복귀할 때는 `disabled`를 사용하며 Auth.js를 다시 열지 않는다.
 
 <a name="stop"></a>
 
@@ -249,16 +253,16 @@ flowchart TD
 | 계정 이전 오류 또는 응답 유실 | 같은 요청으로 재점검한다. 이미 완료된 건은 `skipped`를 확인하고 새로 만들지 않는다. |
 | 전환 후보가 실패해 자동 복귀 | 직전 배포가 실제로 중단 모드인지 확인한다. 배포 도구의 복귀 성공만 보고 접근을 열지 않는다. |
 | 전환 후 슈퍼관리자 접근 상실, 권한 이상 또는 기존 Rust CLI 재승인·연결 실패 | 외부 접근을 닫고 작업자 중지를 확인한 뒤 새 중단 배포를 준비한다. 이 중단 배포가 실패하면 직전 Better Auth가 다시 뜰 수 있다. |
-| `disabled` 확인 완료 | [중단 회수와 재점검](migration/oioi-bwg-architecture-clean-v1/12-deployment-migration-runbook.md#solo-operations)을 진행한다. 최초 등록 기록은 보존하고 기존 Auth.js 로그인은 열지 않는다. |
+| `disabled` 확인 완료 | [중단 회수와 재점검](../architecture/12-deployment-migration-runbook.md#solo-operations)을 진행한다. 최초 등록 기록은 보존하고 기존 Auth.js 로그인은 열지 않는다. |
 | 복귀 실패 또는 배포 기록 불일치 | 재시도를 멈추고 현재 실행 상태와 직전 성공 기록을 대조한다. |
 
-중단 모드에서도 로그인 안내와 서버의 준비 상태 확인은 정상일 수 있다. 실제로는 구 세션 경로와 새 로그인 화면이 **모두 503**이어야 한다. 전환 후에는 구 세션 경로가 **404**, 새 로그인 화면이 **200**이어야 한다. 접근 재개 전에는 [운영 절차의 수용 조건](../ops/oci/README.md#924-console-인증-전환과-전용-키)을 대조한다. 2026-12-18에는 운영자 결정으로 [첫 위임 관리자 검증](#home)을 재개 조건에서 제외했다.
+중단 모드에서도 로그인 안내와 서버의 준비 상태 확인은 정상일 수 있다. 실제로는 구 세션 경로와 새 로그인 화면이 **모두 503**이어야 한다. 전환 후에는 구 세션 경로가 **404**, 새 로그인 화면이 **200**이어야 한다. 접근 재개 전에는 [운영 절차의 수용 조건](../../ops/oci/README.md#924-console-인증-전환과-전용-키)을 대조한다. 2026-12-18에는 운영자 결정으로 [첫 위임 관리자 검증](#home)을 재개 조건에서 제외했다.
 
 ## 원문과 실행 절차
 
-- [운영 준비와 승인 순서](../ops/oci/README.md#925-운영-준비와-승인-순서) · [전환과 복귀](../ops/oci/README.md#924-console-인증-전환과-전용-키) · [개인 터미널](../ops/oci/README.md#101-p12-인증-관리-명령)
-- [계정·권한 정책](migration/DOMAIN_SPECIFICATION.md#45-p12-console-역할과-권한-2026-12-13) · [인증 구조와 역할 위임](migration/oioi-bwg-architecture-clean-v1/04-auth-authz-architecture.md)
-- [로그인 처리](../packages/server/src/services/console-login-service.ts) · [요청별 권한 확인](../packages/server/src/services/console-request-authorization.ts) · [운영 도구 연결](../packages/server/src/services/operator-auth-service.ts)
+- [운영 준비와 승인 순서](../../ops/oci/README.md#925-운영-준비와-승인-순서) · [전환과 복귀](../../ops/oci/README.md#924-console-인증-전환과-전용-키) · [개인 터미널](../../ops/oci/README.md#101-p12-인증-관리-명령)
+- [계정·권한 정책](../domain/DOMAIN_SPECIFICATION.md#45-p12-console-역할과-권한-2026-12-13) · [인증 구조와 역할 위임](../architecture/04-auth-authz-architecture.md)
+- [로그인 처리](../../packages/server/src/services/console-login-service.ts) · [요청별 권한 확인](../../packages/server/src/services/console-request-authorization.ts) · [운영 도구 연결](../../packages/server/src/services/operator-auth-service.ts)
 - [실메일 수용](https://github.com/goldmayo/oioi-bwg/issues/498) · [운영 전환 수용](https://github.com/goldmayo/oioi-bwg/issues/502)
 
 Console 담당자는 로그인·권한·복구 절차가 바뀔 때 이 안내를 갱신한다. [#497](https://github.com/goldmayo/oioi-bwg/issues/497)의 후속 작업과 완료 조건은 각 이슈에서 관리한다.

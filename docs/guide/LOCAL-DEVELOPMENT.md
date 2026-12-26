@@ -1,5 +1,9 @@
 # Local Docker Development Environment
 
+[실행 순서](#local-development-workflow) · [Console 인증](CONSOLE-AUTH.md) · [플랫폼 이력](../archive/PLATFORM.md)
+
+개발환경 담당자가 실행 명령이나 환경 입력이 바뀔 때 갱신한다. Analysis와 Schema decision은 초기 전환의 근거다. [로컬 DB 설정 통합안](../blueprints/platform/LOCAL-DB.md)은 보류 중이다.
+
 ## 목적
 
 이 문서는 OCI 운영 환경과 연결 형태는 같지만 데이터와 credential은 완전히 격리된 로컬 개발환경의 기준이다.
@@ -21,8 +25,8 @@ Next.js development container     Caddy -> Next.js standalone container
 별도 staging 환경을 운영하지 않지만 기존 외부 host/bucket 식별자는 보존한다.
 Web metadata는 localhost이며 local Sentry 전송은 비활성이다. 이 문서는 실제 운영 배포 승인을 뜻하지 않는다.
 
-현재 코드가 읽는 변수·기본값·필수 조건은 [환경변수 전체 조사](ENVIRONMENT-VARIABLE-INVENTORY.md),
-운영·CI·도구·테스트 입력은 [부록](ENVIRONMENT-VARIABLE-OPERATIONS-INVENTORY.md)에서 확인한다.
+현재 코드가 읽는 변수·기본값·필수 조건은 [환경변수 전체 조사](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/ENVIRONMENT-VARIABLE-INVENTORY.md),
+운영·CI·도구·테스트 입력은 [부록](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/ENVIRONMENT-VARIABLE-OPERATIONS-INVENTORY.md)에서 확인한다.
 개인 env 값이나 실제 운영 설정 완료 여부를 조사한 결과는 아니다.
 
 ## Analysis
@@ -169,7 +173,7 @@ Next가 다른 `.env*` 파일을 지원하는 동작 자체를 바꾸는 것은 
 관리자 초대는 로컬에서 파일 수신함으로 확인한다. 실제 메일 전송은 별도 범위다.
 
 이 목록이 Web 코드 전체의 유일한 환경 접근이라는 뜻은 아니다. Sentry 게시·캐시 제어 등의 CI 전용
-입력은 로컬 템플릿에 넣지 않고 기존 CI·Docker와 [운영 입력 부록](ENVIRONMENT-VARIABLE-OPERATIONS-INVENTORY.md)에서 관리한다.
+입력은 로컬 템플릿에 넣지 않고 기존 CI·Docker와 [운영 입력 부록](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/ENVIRONMENT-VARIABLE-OPERATIONS-INVENTORY.md)에서 관리한다.
 `NEXT_RUNTIME`은 instrumentation에서 읽는 Next 제공 값이며 `NODE_ENV`와 함께 개인 배포 설정으로
 입력하지 않는다.
 
@@ -211,7 +215,7 @@ Console은 호스트의 별도 Next 프로세스와 Compose PostgreSQL을 사용
 pnpm install --frozen-lockfile
 ```
 
-`apps/console/.env.local`이 없으면 [Console env 예제](../../../apps/console/.env.example)를 복사한다.
+`apps/console/.env.local`이 없으면 [Console env 예제](../../apps/console/.env.example)를 복사한다.
 예제의 빈 항목은 위 표의 APP_ENV·DB·Origin·등록 허용 설정을 먼저 채운다.
 주석을 따라 `openssl rand -base64 32`를 두 번 실행해 서로 다른 서명/암호화 키를 채운다.
 기존 파일과 등록 후의 암호화 키는 보존한다. 구 인증의 최초 QR 등록을 확인할 때만
@@ -237,9 +241,9 @@ Docker 연결 실패나 env/migration 실패 시 다음 단계를 실행하지 �
 
 **P12 Better Auth 로컬 확인** · 예제의 로컬 전용 설정을 사용할 때는 다음을 따른다.
 
-- 로컬 조직 ID와 별도의 비밀 키를 각각 `CONSOLE_LOCAL_BETTER_AUTH_ORGANIZATION_ID`, `CONSOLE_LOCAL_BETTER_AUTH_SECRET`에 설정한다. loopback 주소에서만 사용하고 배포용 인증 모드·조직·비밀 키와 섞지 않는다. [모드 판정](../../../apps/console/src/shared/config/console-runtime.ts)을 따른다.
-- 준비된 관리자 계정으로 `/admin-access`에 접속한다. 실행기가 출력하는 `/admin-login`도 이 모드에서는 [새 로그인으로 이동한다](../../../apps/console/src/app/admin-login/page.tsx). 등록·로그인 동선은 [인증 안내](../../CONSOLE-AUTH.md#join)를 따른다.
-- 초대 검증에는 `CONSOLE_LOCAL_INVITATION_DIR`에 실행 사용자 소유의 실제 절대 경로(디렉터리 권한 0700)를 지정한다. [파일 수신함](../../../apps/console/src/server/auth/admin-access.ts)은 사용자 ID를 확인할 수 있는 환경이 필요하다. 링크나 파일 내용을 공유하지 않는다.
+- 로컬 조직 ID와 별도의 비밀 키를 각각 `CONSOLE_LOCAL_BETTER_AUTH_ORGANIZATION_ID`, `CONSOLE_LOCAL_BETTER_AUTH_SECRET`에 설정한다. loopback 주소에서만 사용하고 배포용 인증 모드·조직·비밀 키와 섞지 않는다. [모드 판정](../../apps/console/src/shared/config/console-runtime.ts)을 따른다.
+- 준비된 관리자 계정으로 `/admin-access`에 접속한다. 실행기가 출력하는 `/admin-login`도 이 모드에서는 [새 로그인으로 이동한다](../../apps/console/src/app/admin-login/page.tsx). 등록·로그인 동선은 [인증 안내](CONSOLE-AUTH.md#join)를 따른다.
+- 초대 검증에는 `CONSOLE_LOCAL_INVITATION_DIR`에 실행 사용자 소유의 실제 절대 경로(디렉터리 권한 0700)를 지정한다. [파일 수신함](../../apps/console/src/server/auth/admin-access.ts)은 사용자 ID를 확인할 수 있는 환경이 필요하다. 링크나 파일 내용을 공유하지 않는다.
 
 **구 인증 호환 확인** · 새 인증 관련 설정을 주입하지 않은 로컬 환경에서만 `http://127.0.0.1:3001/admin-login`을 사용한다. Origin 설정과 같은 호스트로 접속한다.
 
@@ -251,7 +255,7 @@ Docker 연결 실패나 env/migration 실패 시 다음 단계를 실행하지 �
 
 `Ctrl+C`는 Console을 종료하며 PostgreSQL과 데이터는 보존한다. Docker 중단은 `down`을 사용한다.
 이 명령은 계정이나 seed를 생성하지 않는다. 관리자 계정이 없다면 별도로 승인된 로컬 계정 준비가
-필요하다. 실패 5회 후에는 계정별 5분 window 제한이 적용될 수 있다. 운영 인증 전환 기록은 [Console 안내](../../CONSOLE-AUTH.md#switch)에서 확인한다.
+필요하다. 실패 5회 후에는 계정별 5분 window 제한이 적용될 수 있다. 운영 인증 전환 기록은 [Console 안내](CONSOLE-AUTH.md#switch)에서 확인한다.
 
 ### Console GA4 이용 분석
 
@@ -413,10 +417,10 @@ DB 대상과 예상 version을 확인하고 한 번만 credential을 생성한�
 ### Console 관리자 계정 이전 점검과 실행
 
 `pnpm console:transfer`는 위와 같은 로컬 Compose 운영자 설정만 사용한다. 운영 호스트에는 연결하지 않는다.
-먼저 [이전·회수 계약](../oioi-bwg-architecture-clean-v1/06-server-data-access-architecture.md#221-계정별-이전회수-2026-12-13)에 따라
+먼저 [이전·회수 계약](../architecture/06-server-data-access-architecture.md#221-계정별-이전회수-2026-12-13)에 따라
 인증 마이그레이션과 앱 역할 권한을 확인한다. 일반 이전에서는 대상 조직과 동적 역할이 미리 존재해야 한다.
 
-기존 관리자를 [최초 슈퍼관리자로 지정](../oioi-bwg-architecture-clean-v1/06-server-data-access-architecture.md#solo-registration)할 때는
+기존 관리자를 [최초 슈퍼관리자로 지정](../architecture/06-server-data-access-architecture.md#solo-registration)할 때는
 아래 배정표에 본인 한 명만 넣고 `role`은 `"super_admin"`, `roleId`는 JSON `null`로 지정한다.
 `accountId`와 `operatorId`, `mfaVersion`과 `operatorVersion`은 각각 같아야 한다.
 신규 조직 또는 최초 등록과 멤버가 없는 조직에만 적용한다. 재점검에는 같은 요청 ID를 사용한다.
@@ -452,7 +456,7 @@ pnpm console:transfer --config .local/operator.json --plan .local/transfer-plan.
 비밀번호·TOTP를 숨김 입력한다. 성공하면 해당 OTP는 소모된다. 처리 중 실패하면 남은 계정은 중단하고
 이미 저장된 계정 수를 확인한다. 같은 배정표로 다시 점검하면 일치하는 완료 건은 건너뛴다.
 이전 명령은 로그인 모드를 변경하지 않는다. 최초 지정이 완료된 계정은 기존 Auth.js 인증 대상에서 제외된다.
-커밋 후 전환에 실패하면 [중단과 재전환 절차](../oioi-bwg-architecture-clean-v1/12-deployment-migration-runbook.md#solo-operations)를 따른다.
+커밋 후 전환에 실패하면 [중단과 재전환 절차](../architecture/12-deployment-migration-runbook.md#solo-operations)를 따른다.
 
 #### 계정 이전 중단과 복구 리허설
 
@@ -469,14 +473,14 @@ pnpm console:transfer --config .local/operator.json --plan .local/transfer-plan.
    완료 기록 삭제나 강제 덮어쓰기로 충돌을 해소하지 않는다.
 3. **재시도** — 전체 명단에서 완료 건은 `skipped`, 남은 건은 `ready`로 대조한다.
    재실행 후 최종 점검에서 `ready=0`, `skipped=total`과 승인 명단의 일치를 확인한다.
-   [실제 CLI 테스트](../../../tools/repository/tests/integration/console-admin-transfer.postgres.test.ts)는
+   [실제 CLI 테스트](../../tools/repository/tests/integration/console-admin-transfer.postgres.test.ts)는
    세 계정 중 두 번째 역할의 권한 변경으로 중단하고, 첫 건은 보존한 채 나머지 두 건을 재승인한다.
 4. **접근 복구** — 슈퍼관리자 접근 상실, 권한 초과, 세션 회수 실패 시 전환을 멈추고 로그인 진입을 차단한다.
    영향받은 일반 계정은 보호된 운영자 경로에서 정지해 세션을 회수한다. 원본과 대상의 자격·역할 및
    회수 이력을 대조한다. 이전 인증이 최소 권한을 보장할 수 없는 계정은 정지 상태를 유지한다.
-   승인 후 복귀하고, 인증기 분실 시 [인증기를 교체](../oioi-bwg-architecture-clean-v1/06-server-data-access-architecture.md#223-인증기-분실-복구)한 뒤
+   승인 후 복귀하고, 인증기 분실 시 [인증기를 교체](../architecture/06-server-data-access-architecture.md#223-인증기-분실-복구)한 뒤
    새 OTP로만 로그인한다. MFA 버전·사용한 step·감사 이력은 과거 상태로 복원하지 않는다.
-   [이전·세션 테스트](../../../packages/server/tests/integration/console-auth-transfer.postgres.test.ts)는
+   [이전·세션 테스트](../../packages/server/tests/integration/console-auth-transfer.postgres.test.ts)는
    계정 단위 롤백, 과거 세션·진행 중 로그인·OTP 재사용 거부와 복구 후 권한을 확인한다.
 
 #### Console 전체 세션 회수
@@ -503,7 +507,7 @@ pnpm console:cutover --config .local/operator.json --organization-id "$ORG_ID" -
 이전 시 사용한 Better Auth 키는 유지한다. 중단 시에도 과거 키·세션·OTP 이력을 복원하지 않는다.
 
 운영은 [#502](https://github.com/goldmayo/oioi-bwg/issues/502)에서 호스트 실행 권한과 감사 기록,
-명단과 키 공급, 마지막 슈퍼관리자 복구를 승인한 뒤 [배포 절차](../../../ops/oci/README.md#924-console-인증-전환과-전용-키)를 따른다.
+명단과 키 공급, 마지막 슈퍼관리자 복구를 승인한 뒤 [배포 절차](../../ops/oci/README.md#924-console-인증-전환과-전용-키)를 따른다.
 로그인·MFA·역할 제한·구세션 거절·Operator 재승인 중 하나라도 실패하면 접근을 중단한다.
 운영 수용과 보관·파기 조건을 확인한 뒤 기존 인증 자료와 의존성을 별도로 정리한다.
 
@@ -575,7 +579,7 @@ docker compose -f compose.dev.yml exec next pnpm db:migrate
 
 ## 로컬 파형 JSON 생성·관리자 등록 (2026-10-31)
 
-입력의 이용 범위와 등록 정책은 [Domain §20.2](../DOMAIN_SPECIFICATION.md#202-source-policy), 전환·운영 정리는 [DESIGN §6.5](console-guide-editor/DESIGN.md#65-로컬-분석json-등록-2026-10-31-개정)를 따른다. 이 명령은 앱 env/DB/로그인을 사용하지 않는 Linux/WSL 호스트 도구다. Docker의 로컬 Unix socket과 검증한 ARM64 Worker image `sha256:60276ecfe9f487ffb50c18cee030e680833c394113b2cd5e3e3e553f29d82039`가 필요하다. x86 호스트에서는 ARM64 실행 지원이 선행돼야 한다. 검증 산출물 적재는 [기존 전달 절차](../../../ops/oci/README.md#112-검증한-worker-이미지-전달)의 archive/checksum/image identity를 확인하며 실행 중 임의 pull·업데이트하지 않는다.
+입력의 이용 범위와 등록 정책은 [Domain §20.2](../domain/DOMAIN_SPECIFICATION.md#202-source-policy), 전환·운영 정리는 [DESIGN §6.5](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/console-guide-editor/DESIGN.md#65-로컬-분석json-등록-2026-10-31-개정)를 따른다. 이 명령은 앱 env/DB/로그인을 사용하지 않는 Linux/WSL 호스트 도구다. Docker의 로컬 Unix socket과 검증한 ARM64 Worker image `sha256:60276ecfe9f487ffb50c18cee030e680833c394113b2cd5e3e3e553f29d82039`가 필요하다. x86 호스트에서는 ARM64 실행 지원이 선행돼야 한다. 검증 산출물 적재는 [기존 전달 절차](../../ops/oci/README.md#112-검증한-worker-이미지-전달)의 archive/checksum/image identity를 확인하며 실행 중 임의 pull·업데이트하지 않는다.
 
 ```bash
 pnpm waveform:generate --video 'https://www.youtube.com/watch?v=pbELDkeLdho' --output .local/waveform/pbELDkeLdho.json
@@ -611,9 +615,11 @@ Worker는 자체 Node unit/type/lint만 연결하며 Next build·OCI runtime에�
 직렬 테스트 후 연결·lock·DB·역할을 정리한다. 서버 전용 두 테스트의 소스/타입은 packages/server,
 Web foundation/HTTP 409와 operator CLI는 root 소유다. 기존 개발 데이터 reset이나 임의 seed는 하지 않는다.
 root k6는 Web의 외부 대상에 수동 부하를 주는 별도 도구이며 일반 unit/verify에 포함하지 않는다.
-검증 증거와 현재 보류 항목은 [정상화 RESULT](MONOREPO-CONFIGURATION-RESULT.md)를 따른다.
+검증 증거와 현재 보류 항목은 [정상화 RESULT](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/MONOREPO-CONFIGURATION-RESULT.md)를 따른다.
 
 ## Verification
+
+> 최초 구성 시점의 검증 기록이다. 현재 실행 결과로 간주하지 않는다.
 
 2026-08-29에 다음을 실제 Docker Desktop/WSL 환경에서 확인했다.
 
@@ -660,7 +666,7 @@ ESLint에는 M2에서 식별된 장문 함수 warning 4건이 남아 있으며 �
 다음 경로를 평가한다. 기본은 비활성이다. Rust CLI는 별도 `oioi-operator` 저장소에서 관리한다.
 
 `/operator-connect`에서 기존 관리자 로그인·MFA를 확인한 뒤 CLI에 표시된 연결 코드를
-직접 입력하고 승인한다. 로그인하지 않았다면 [인증 모드](../../../apps/console/src/app/operator-connect/page.tsx)에 따라 `/admin-access?next=operator`(구 인증은 `/admin-login?next=operator`)를 거쳐 같은
+직접 입력하고 승인한다. 로그인하지 않았다면 [인증 모드](../../apps/console/src/app/operator-connect/page.tsx)에 따라 `/admin-access?next=operator`(구 인증은 `/admin-login?next=operator`)를 거쳐 같은
 화면으로 돌아온다. `next`는 이 고정된 목적지만 허용하고 임의 URL을 받지 않는다.
 연결 코드는 URL·storage·Query cache에 넣지 않으며 승인 응답을 받으면 폼에서 버린다.
 승인 뒤 CLI로 돌아가 교환 결과를 확인한다. 승인 요청의 응답을 확인하지 못한 경우에도
