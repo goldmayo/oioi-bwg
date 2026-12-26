@@ -4,8 +4,8 @@
 최초 bootstrap과 긴급 복구는 operator SSH가 가능하지만 정상 release 경로는 SSH를 사용하지 않는다.
 
 ```text
-feature/* → PR → migration_main (verify, 배포 없음)
-migration_main → Promotion PR → migration_develop
+feature/* 또는 epic/* → PR → main (verify, 배포 없음)
+main → Promotion PR → production
   → main source/tree 검증 근거 재사용 → ARM64 candidate publish → 동일 digest pull/container smoke → 검증 artifact
 Promotion merge commit
   → source SHA/tree·merged tree·성공한 run/artifact 대조
@@ -176,6 +176,8 @@ sudo systemctl status oioi-filesystem-metric.timer
 - application test log의 OCI Logging Search 결과
 
 secret value, auth token, API signing private key, webhook URL, full `DATABASE_URL`은 evidence에 기록하지 않는다.
+
+<a name="6-migration-branch-및-github-수동-설정"></a>
 
 ## 6. main/production 및 GitHub 설정
 

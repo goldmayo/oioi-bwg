@@ -1,10 +1,10 @@
 ---
 title: "Architecture Constitution"
 document_id: "01"
-version: "2.24"
+version: "2.25"
 status: "active"
 authority: "constitution"
-updated_at: "2026-11-04"
+updated_at: "2026-12-26"
 depends_on:
   - "00"
 supersedes:
@@ -18,7 +18,7 @@ tags:
 
 ---
 
-# oioi-bwg Architecture Constitution v2.24
+# oioi-bwg Architecture Constitution v2.25
 
 ## 1. 목적
 

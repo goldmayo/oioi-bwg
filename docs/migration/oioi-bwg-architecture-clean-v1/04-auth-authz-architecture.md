@@ -1,10 +1,10 @@
 ---
 title: "Authentication / Authorization Architecture"
 document_id: "04"
-version: "1.19"
+version: "1.20"
 status: "active"
 authority: "architecture"
-updated_at: "2026-12-17"
+updated_at: "2026-12-26"
 depends_on:
   - "01"
   - "03"
@@ -21,9 +21,11 @@ tags:
   - "security"
 ---
 
-# oioi-bwg Authentication / Authorization Architecture v1.19
+# oioi-bwg Authentication / Authorization Architecture v1.20
 
 ## 1. 목적
+
+> Console은 [전환 #510](https://github.com/goldmayo/oioi-bwg/pull/510) 이후 §4.1.2~§4.1.3의 Better Auth와 [§30.1의 업무별 판정](#권한-정의와-집행-2026-12-20-515)을 우선한다. 아래 Auth.js 설명은 전환 전 경로와 구 인증 호환 범위에서 읽는다.
 
 oioi-bwg는 Next.js 16 Web과 Console 앱이 공통 서버 코드를 소비하는 구조로 구성한다.
 

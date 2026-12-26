@@ -6,7 +6,8 @@ SSOT이며, 이 파일은 매 작업에서 반드시 지켜야 할 요약 규칙
 
 매 작업 시작 시 [UI·UX 디자인 원칙](docs/DESIGN.md)을 읽어 프로젝트의 디자인 문맥을 불러온다.
 새 대화·작업 인계·문맥 압축 후에도 이 링크에서 원문을 다시 확인하며, 대화 메모리나 요약으로 대체하지 않는다.
-상세 디자인 원칙은 해당 문서 한 곳에서 관리하고 이 파일에는 실행 시점만 둔다.
+공통 절차와 검수표는 위 문서에서 관리한다. 대상 제품에 따라 [Web](docs/web/DESIGN.md) 또는
+[Console](docs/console/DESIGN.md)의 원칙도 읽는다. 두 제품에 영향을 주면 양쪽을 확인한다.
 
 ## 1. 규칙 우선순위와 SSOT
 
@@ -183,7 +184,7 @@ Drizzle → PostgreSQL
 - `packages/server/src/db`: DB singleton과 persistence schema
 - `packages/server/src/repositories`: executor를 첫 인자로 받는 plain persistence 함수
 - `packages/server/src/services`: use case, application/domain rule, authorization, transaction boundary, DTO projection
-- 앱의 `src/server`: React/Auth.js request context 획득, HTTP/Next/Sentry adapter. 공통 core를 참조하며 역방향 의존은 금지한다.
+- 앱의 `src/server`: 요청별 세션과 인가 컨텍스트 획득, HTTP/Next/Sentry adapter. 공통 core를 참조하며 역방향 의존은 금지한다.
 - Repository는 DB connection을 직접 획득하지 않고 transaction을 시작하지 않는다.
 - Service는 HTTP `Response`, status code, Next.js API vocabulary를 알지 않는다.
 - 단일 SQL mutation에는 transaction을 억지로 추가하지 않는다.
@@ -283,7 +284,7 @@ Base UI → shadcn/ui → Tailwind CSS
 동작을 Playwright로 검증한 뒤 Radix 의존성을 제거한다.
 
 - 화면 문구·말투·출처 표시는 [서비스 철학과 문구·톤 기준](docs/PHILOSOPHY.md)을 따른다.
-- 디자인 생성·수정·검수 전에는 [UI·UX 디자인 원칙](docs/DESIGN.md)의 생성 절차와 검수표를 적용한다.
+- 디자인 생성·수정·검수 전에는 [공통 디자인 원칙](docs/DESIGN.md)의 생성 절차·검수표와 대상 제품의 기준을 적용한다.
   브리프·기존 화면·토큰을 확인하고, 과제 적합성·시각적 완성도·사용성을 각각 판단한다.
   검수는 실제 화면·조작 근거에 연결하며, 확인하지 못한 항목은 미확인으로 남긴다.
   디자인과 무관한 작업에 화면 검수를 추가하거나 기존 UI 전체를 일괄 재설계하라는 뜻은 아니다.

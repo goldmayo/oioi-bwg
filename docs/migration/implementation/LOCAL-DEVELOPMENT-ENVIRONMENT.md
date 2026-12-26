@@ -12,11 +12,11 @@ Next.js development container     Caddy -> Next.js standalone container
 ```
 
 - Database: 로컬 Docker PostgreSQL
-- Auth: Web 비로그인 공개 조회 / Console의 독립 Auth.js Credentials + TOTP MFA
+- Auth: Web 비로그인 공개 조회 / Console Better Auth + TOTP MFA (로컬 구 인증 호환은 아래 별도 안내)
 - Assets: 기존 `assets.oioibawige.com` 유지, 업로드 credential은 Console consumer만 준비
 - 운영 DB 연결 및 변경: 금지
 
-현재 workspace는 Web·Console·독립 relay와 config·contracts·server다. 로컬 개발·production build·검증은
+현재 workspace는 Web·Console·독립 relay와 authorization·config·contracts·server·ui다. 로컬 개발·production build·검증은
 `NEXT_PUBLIC_APP_ENV=local`, VM Promotion 입력은 production이며 NODE_ENV로 대체하지 않는다.
 별도 staging 환경을 운영하지 않지만 기존 외부 host/bucket 식별자는 보존한다.
 Web metadata는 localhost이며 local Sentry 전송은 비활성이다. 이 문서는 실제 운영 배포 승인을 뜻하지 않는다.
@@ -165,9 +165,8 @@ Next가 다른 `.env*` 파일을 지원하는 동작 자체를 바꾸는 것은 
 | `NEXT_PUBLIC_SENTRY_DSN` | 선택. `shared/config/sentry.ts`가 해석하며 local에서는 비활성 |
 | `NEXT_PUBLIC_GTM_ID` | 선택. root layout이 값이 있을 때만 GTM을 로드 |
 
-로컬 템플릿은 Web의 일반 입력 4개와 Console의 일반 입력 12개만 선언한다. Console의 메일 설정
-5개는 사용자 요청에 따라 빈 값의 주석으로 보관한다. 개인 파일에 보관한 메일 값도 주석 상태를 유지하며
-실제 메일 기능 연결·전송은 별도 범위다.
+입력 항목은 앱별 예제를 기준으로 한다. Console의 일반 메일 설정은 주석으로 보관한다. 개인 파일에 보관한 메일 값도 주석 상태를 유지하며
+관리자 초대는 로컬에서 파일 수신함으로 확인한다. 실제 메일 전송은 별도 범위다.
 
 이 목록이 Web 코드 전체의 유일한 환경 접근이라는 뜻은 아니다. Sentry 게시·캐시 제어 등의 CI 전용
 입력은 로컬 템플릿에 넣지 않고 기존 CI·Docker와 [운영 입력 부록](ENVIRONMENT-VARIABLE-OPERATIONS-INVENTORY.md)에서 관리한다.
@@ -213,16 +212,16 @@ pnpm install --frozen-lockfile
 ```
 
 `apps/console/.env.local`이 없으면 [Console env 예제](../../../apps/console/.env.example)를 복사한다.
-예제는 모든 값이 비어 있으므로 위 표의 APP_ENV·DB·Origin·등록 허용 설정을 먼저 채운다.
+예제의 빈 항목은 위 표의 APP_ENV·DB·Origin·등록 허용 설정을 먼저 채운다.
 주석을 따라 `openssl rand -base64 32`를 두 번 실행해 서로 다른 서명/암호화 키를 채운다.
-기존 파일과 등록 후의 암호화 키는 보존한다. 최초 QR 등록을 확인할 때만
+기존 파일과 등록 후의 암호화 키는 보존한다. 구 인증의 최초 QR 등록을 확인할 때만
 `CONSOLE_MFA_ENROLLMENT_ENABLED=true`로 설정한다. Web env 파일을 복사하지 않는다.
 
 Console 이미지 업로드에는 `R2_ENDPOINT`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`,
 `ASSETS_PUBLIC_BASE_URL`을 모두 채운다. 기존 Web `.env`의 값을 참고할 때도 원본은 보존하고
 Console DB/Auth/MFA 설정을 덮어쓰지 않는다. 기존 버킷·접속 대상은 이름만 보고 바꾸지 않는다.
 Console에도 현재 공용 프로젝트의 `NEXT_PUBLIC_SENTRY_DSN`을 필요한 경우 입력하며
-`NEXT_PUBLIC_APP_ENV=local`에서는 전송하지 않는다. 메일은 현재 Console consumer가 없어 요구하지 않는다.
+`NEXT_PUBLIC_APP_ENV=local`에서는 전송하지 않는다. 관리자 초대를 로컬에서 확인할 때는 아래 파일 수신함을 사용한다.
 
 준비 후 매번 다음 명령 하나로 실행한다.
 
@@ -236,7 +235,13 @@ pnpm dev:console:local
 앱의 `DATABASE_URL`도 `127.0.0.1:5432/oioibawige`로 제한한다. 환경변수/credential을 출력하지 않는다.
 Docker 연결 실패나 env/migration 실패 시 다음 단계를 실행하지 않는다.
 
-`http://127.0.0.1:3001/admin-login`에서 다음을 확인한다(Origin 설정과 같은 hostname 사용).
+**P12 Better Auth 로컬 확인** · 예제의 로컬 전용 설정을 사용할 때는 다음을 따른다.
+
+- 로컬 조직 ID와 별도의 비밀 키를 각각 `CONSOLE_LOCAL_BETTER_AUTH_ORGANIZATION_ID`, `CONSOLE_LOCAL_BETTER_AUTH_SECRET`에 설정한다. loopback 주소에서만 사용하고 배포용 인증 모드·조직·비밀 키와 섞지 않는다. [모드 판정](../../../apps/console/src/shared/config/console-runtime.ts)을 따른다.
+- 준비된 관리자 계정으로 `/admin-access`에 접속한다. 실행기가 출력하는 `/admin-login`도 이 모드에서는 [새 로그인으로 이동한다](../../../apps/console/src/app/admin-login/page.tsx). 등록·로그인 동선은 [인증 안내](../../CONSOLE-AUTH.md#join)를 따른다.
+- 초대 검증에는 `CONSOLE_LOCAL_INVITATION_DIR`에 실행 사용자 소유의 실제 절대 경로(디렉터리 권한 0700)를 지정한다. [파일 수신함](../../../apps/console/src/server/auth/admin-access.ts)은 사용자 ID를 확인할 수 있는 환경이 필요하다. 링크나 파일 내용을 공유하지 않는다.
+
+**구 인증 호환 확인** · 새 인증 관련 설정을 주입하지 않은 로컬 환경에서만 `http://127.0.0.1:3001/admin-login`을 사용한다. Origin 설정과 같은 호스트로 접속한다.
 
 1. 기존 로컬 ACTIVE ADMIN 이메일/비밀번호로 **인증기 등록 → QR 생성**.
 2. 인증기 앱으로 QR 스캔 → 6자리 입력 → **등록 확인**. 이 단계는 세션을 발급하지 않는다.
@@ -246,7 +251,7 @@ Docker 연결 실패나 env/migration 실패 시 다음 단계를 실행하지 �
 
 `Ctrl+C`는 Console을 종료하며 PostgreSQL과 데이터는 보존한다. Docker 중단은 `down`을 사용한다.
 이 명령은 계정이나 seed를 생성하지 않는다. 관리자 계정이 없다면 별도로 승인된 로컬 계정 준비가
-필요하다. 실패 5회 후에는 계정별 5분 window 제한이 적용될 수 있다. 공개 운영은 P06 범위다.
+필요하다. 실패 5회 후에는 계정별 5분 window 제한이 적용될 수 있다. 운영 인증 전환 기록은 [Console 안내](../../CONSOLE-AUTH.md#switch)에서 확인한다.
 
 ### Console GA4 이용 분석
 
@@ -283,7 +288,7 @@ Sentry DSN은 선택 입력이며 로컬 GTM ID는 비워 둔다.
 
 Web은 비로그인 공개 조회 앱이므로 DB와 앱별 공개 설정만 준비한다. Supabase Auth·R2 업로드·메일 설정을 요구하지 않는다. 기존 개인 env 파일은 덮어쓰지 않는다.
 
-개발 이미지는 root·Web·Console·relay·config·contracts·server의 manifest로 전체 workspace를 frozen install한다.
+개발 이미지는 root·Web·Console·relay·authorization·config·contracts·server·ui의 manifest로 전체 workspace를 frozen install한다.
 소스 bind mount 후에도 각 workspace의 node_modules는 전용 volume에서 유지한다. `next`는 Web 개발
 서버이며 Console은 위의 별도 local launcher를 사용한다. 실행 환경은 명시적 local이다.
 
@@ -655,7 +660,7 @@ ESLint에는 M2에서 식별된 장문 함수 warning 4건이 남아 있으며 �
 다음 경로를 평가한다. 기본은 비활성이다. Rust CLI는 별도 `oioi-operator` 저장소에서 관리한다.
 
 `/operator-connect`에서 기존 관리자 로그인·MFA를 확인한 뒤 CLI에 표시된 연결 코드를
-직접 입력하고 승인한다. 로그인하지 않았다면 `/admin-login?next=operator`를 거쳐 같은
+직접 입력하고 승인한다. 로그인하지 않았다면 [인증 모드](../../../apps/console/src/app/operator-connect/page.tsx)에 따라 `/admin-access?next=operator`(구 인증은 `/admin-login?next=operator`)를 거쳐 같은
 화면으로 돌아온다. `next`는 이 고정된 목적지만 허용하고 임의 URL을 받지 않는다.
 연결 코드는 URL·storage·Query cache에 넣지 않으며 승인 응답을 받으면 폼에서 버린다.
 승인 뒤 CLI로 돌아가 교환 결과를 확인한다. 승인 요청의 응답을 확인하지 못한 경우에도
