@@ -1,5 +1,5 @@
 import type { SaveAdminSongLyrics } from "@oioi-bwg/contracts/song";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
@@ -30,6 +30,8 @@ import {
   saveAdminCheerGuideDraft,
 } from "@oioi-bwg/server/services/cheer-guide-draft-service";
 import { createEntityId } from "@oioi-bwg/server/db/entity-id";
+import { auditAction } from "../../src/audit/console-actions";
+import * as audit from "../../src/repositories/console-audit-repository";
 
 vi.mock("@oioi-bwg/server/db", () => ({ getDatabase: () => database }));
 
@@ -354,7 +356,7 @@ test("Domain §8.0 inserts a separate UNPUBLISH record and rolls back a failed p
 });
 
 test("Domain §8.0 reports referenced Song/Album deletion as expected conflicts without losing rows", async () => {
-  const context = { user: { id: accountId }, ability: buildAbility({ accountId, role: "ADMIN" }) };
+  const context = draftContext();
   await expect(deleteSong(context, songId)).rejects.toMatchObject({
     code: "CONTENT_HAS_CHEER_GUIDE",
   });
@@ -418,7 +420,7 @@ async function writerFixture() {
     snapshot: snapshot!,
     guideId: guide!.id,
     guideWrite: { guideId: guide!.id, lockVersion: 1 },
-    context: { user: { id: accountId }, ability: buildAbility({ accountId, role: "ADMIN" }) },
+    context: draftContext(),
   };
 }
 async function writerState(fixture: Awaited<ReturnType<typeof writerFixture>>) {
@@ -593,7 +595,8 @@ async function importFixture() {
     .returning();
   return {
     row: row!,
-    context: { user: { id: accountId }, ability: buildAbility({ accountId, role: "ADMIN" }) },
+    context: draftContext(),
+    batch: { batchId: createEntityId() },
     entry: {
       songId: row!.id,
       guideId: createEntityId(),
@@ -611,6 +614,14 @@ async function importFixture() {
   };
 }
 
+function transferEvents(batchId: string) {
+  const table = schema.consoleAuditEvent;
+  return database
+    .select()
+    .from(table)
+    .where(sql`${table.details}->>'batchId' = ${batchId}`);
+}
+
 test("Domain §8.0 imports reviewed source once, preserves original JSON and never invents authors", async () => {
   const f = await importFixture();
   const plan = await planLegacyGuideImport(f.context);
@@ -622,12 +633,18 @@ test("Domain §8.0 imports reviewed source once, preserves original JSON and nev
   });
   await expect(importLegacyGuide(f.context, f.entry)).resolves.toMatchObject({ status: "ready" });
   expect(
+    await database.$count(
+      schema.consoleAuditEvent,
+      sql`${schema.consoleAuditEvent.details}->>'jobId' = ${f.entry.publicationId}`,
+    ),
+  ).toBe(0);
+  expect(
     await database.select().from(schema.cheerGuide).where(eq(schema.cheerGuide.songId, f.row.id)),
   ).toHaveLength(0);
-  await expect(importLegacyGuide(f.context, f.entry, true)).resolves.toMatchObject({
+  await expect(importLegacyGuide(f.context, f.entry, f.batch)).resolves.toMatchObject({
     status: "imported",
   });
-  await expect(importLegacyGuide(f.context, f.entry, true)).resolves.toMatchObject({
+  await expect(importLegacyGuide(f.context, f.entry, f.batch)).resolves.toMatchObject({
     status: "unchanged",
   });
   const [snapshot] = await database
@@ -653,15 +670,27 @@ test("Domain §8.0 imports reviewed source once, preserves original JSON and nev
     actorAccountId: accountId,
     snapshotId: f.entry.snapshotId,
   });
+  const events = await transferEvents(f.batch.batchId);
+  expect(events).toHaveLength(1);
+  expect(events[0]).toMatchObject({
+    organizationId: null,
+    action: auditAction.guidesTransferred,
+    channel: "host",
+    actorId: null,
+    operatorUid: process.getuid?.(),
+    outcome: "success",
+  });
+  expect(events[0]!.details).toEqual({ ...f.batch, jobId: f.entry.publicationId, count: 1 });
   await saveSongLyrics(f.context, f.row.id, {
     lyrics,
     youtubeId: f.row.youtubeId!,
     guideWrite: { guideId: f.entry.guideId, lockVersion: 1 },
   });
   // Even a content-identical later save is an advanced history, not the original import.
-  await expect(importLegacyGuide(f.context, f.entry, true)).rejects.toMatchObject({
+  await expect(importLegacyGuide(f.context, f.entry, f.batch)).rejects.toMatchObject({
     code: "CHEER_GUIDE_IMPORT_CONFLICT",
   });
+  expect(await transferEvents(f.batch.batchId)).toEqual(events);
   expect(
     await database
       .select()
@@ -670,11 +699,40 @@ test("Domain §8.0 imports reviewed source once, preserves original JSON and nev
   ).toHaveLength(2);
 });
 
+test("이관 감사 실패는 해당 곡만 되돌리고 재시도 시 이미 처리한 곡을 중복 기록하지 않는다", async () => {
+  const first = await importFixture();
+  const second = await importFixture();
+  const { batch, context } = first;
+  await importLegacyGuide(context, first.entry, batch);
+  const failure = new Error("audit failed");
+  const insert = vi.spyOn(audit, "insertConsoleAudit").mockRejectedValueOnce(failure);
+  try {
+    await expect(importLegacyGuide(context, second.entry, batch)).rejects.toBe(failure);
+  } finally {
+    insert.mockRestore();
+  }
+  expect(await transferEvents(batch.batchId)).toHaveLength(1);
+  expect(
+    await database.$count(schema.cheerGuide, eq(schema.cheerGuide.id, second.entry.guideId)),
+  ).toBe(0);
+  await expect(importLegacyGuide(context, first.entry, batch)).resolves.toMatchObject({
+    status: "unchanged",
+  });
+  await importLegacyGuide(context, second.entry, batch);
+  const events = await transferEvents(batch.batchId);
+  expect(events.map(({ details }) => details)).toEqual(
+    expect.arrayContaining(
+      [first, second].map(({ entry }) => ({ ...batch, jobId: entry.publicationId, count: 1 })),
+    ),
+  );
+  expect(events).toHaveLength(2);
+});
+
 test("Domain §8.0 serializes import with a pre-import legacy writer without losing either input", async () => {
   const f = await importFixture();
   const changed = [{ ...lyrics[0]!, startTime: 70 }];
   const outcomes = await Promise.allSettled([
-    importLegacyGuide(f.context, f.entry, true),
+    importLegacyGuide(f.context, f.entry, f.batch),
     saveSongLyrics(f.context, f.row.id, { lyrics: changed, youtubeId: f.row.youtubeId! }),
   ]);
   expect(outcomes.filter(({ status }) => status === "fulfilled")).toHaveLength(1);
@@ -705,7 +763,7 @@ test("Domain §8.0 rejects changed source fingerprints and conflicting mapping I
     .update(schema.song)
     .set({ youtubeId: "changed" })
     .where(eq(schema.song.id, f.row.id));
-  await expect(importLegacyGuide(f.context, f.entry, true)).rejects.toMatchObject({
+  await expect(importLegacyGuide(f.context, f.entry, f.batch)).rejects.toMatchObject({
     code: "CHEER_GUIDE_IMPORT_CONFLICT",
   });
   expect(
@@ -715,9 +773,9 @@ test("Domain §8.0 rejects changed source fingerprints and conflicting mapping I
     .update(schema.song)
     .set({ youtubeId: f.row.youtubeId })
     .where(eq(schema.song.id, f.row.id));
-  await importLegacyGuide(f.context, f.entry, true);
+  await importLegacyGuide(f.context, f.entry, f.batch);
   await expect(
-    importLegacyGuide(f.context, { ...f.entry, snapshotId: createEntityId() }, true),
+    importLegacyGuide(f.context, { ...f.entry, snapshotId: createEntityId() }, f.batch),
   ).rejects.toMatchObject({ code: "CHEER_GUIDE_IMPORT_CONFLICT" });
   expect(
     await database
@@ -729,7 +787,7 @@ test("Domain §8.0 rejects changed source fingerprints and conflicting mapping I
 
 test("관리자 UUID 조회는 숨김·null slug와 두 모드 정보를 한 쿼리로 읽고 내용 이력을 노출하지 않는다", async () => {
   const f = await importFixture();
-  await importLegacyGuide(f.context, f.entry, true);
+  await importLegacyGuide(f.context, f.entry, f.batch);
   const [festival] = await database
     .insert(schema.cheerGuide)
     .values({ songId: f.row.id, mode: "FESTIVAL" })
@@ -769,7 +827,7 @@ test("관리자 UUID 조회는 숨김·null slug와 두 모드 정보를 한 쿼
 
 test("관리자 응원법 목록은 모드별로 조회하고 숨김 곡과 공개 이력 없는 Guide도 보존한다", async () => {
   const f = await importFixture();
-  await importLegacyGuide(f.context, f.entry, true);
+  await importLegacyGuide(f.context, f.entry, f.batch);
   const [festival] = await database
     .insert(schema.cheerGuide)
     .values({ songId: f.row.id, mode: "FESTIVAL" })
@@ -796,7 +854,7 @@ test("관리자 응원법 목록은 모드별로 조회하고 숨김 곡과 공�
 
 test("Domain §8.0 serves current published modes in default order without internal history fields", async () => {
   const f = await importFixture();
-  await importLegacyGuide(f.context, f.entry, true);
+  await importLegacyGuide(f.context, f.entry, f.batch);
   const [festival] = await database
     .insert(schema.cheerGuide)
     .values({ songId: f.row.id, mode: "FESTIVAL" })
@@ -881,7 +939,7 @@ test("Domain §8.0 serves current published modes in default order without inter
 test("Domain §8.0 keeps legacy reads only before publication history and applies visibility/reference checks", async () => {
   const f = await importFixture();
   expect(await getSongDetailBySlug(f.row.slug!)).toMatchObject({ lyrics });
-  await importLegacyGuide(f.context, f.entry, true);
+  await importLegacyGuide(f.context, f.entry, f.batch);
   await database
     .update(schema.song)
     .set({ youtubeId: "different-reference" })
@@ -910,7 +968,7 @@ test("Domain §8.0 keeps legacy reads only before publication history and applie
 
 test("이력 없는 Guide만 삭제하며 snapshot만 있거나 공개를 중단한 이력도 보존한다", async () => {
   const f = await importFixture();
-  await importLegacyGuide(f.context, f.entry, true);
+  await importLegacyGuide(f.context, f.entry, f.batch);
   const [empty] = await database
     .insert(schema.cheerGuide)
     .values({ songId: f.row.id, mode: "FESTIVAL" })
@@ -918,6 +976,13 @@ test("이력 없는 Guide만 삭제하며 snapshot만 있거나 공개를 중단
   const before = await listAdminCheerGuides(f.context);
   expect(before.items.find((g) => g.id === empty!.id)?.deletable).toBe(true);
   expect(before.items.find((g) => g.id === f.entry.guideId)?.deletable).toBe(false);
+  const failure = new Error("audit failed");
+  const insert = vi.spyOn(audit, "insertConsoleAudit").mockRejectedValueOnce(failure);
+  try {
+    await expect(deleteEmptyCheerGuide(f.context, empty!.id)).rejects.toBe(failure);
+  } finally {
+    insert.mockRestore();
+  }
   await deleteEmptyCheerGuide(f.context, empty!.id);
   await expect(deleteEmptyCheerGuide(f.context, empty!.id)).rejects.toMatchObject({
     code: "CHEER_GUIDE_NOT_FOUND",
@@ -943,6 +1008,13 @@ test("이력 없는 Guide만 삭제하며 snapshot만 있거나 공개를 중단
   await expect(deleteEmptyCheerGuide(f.context, f.entry.guideId)).rejects.toMatchObject({
     code: "CHEER_GUIDE_HAS_HISTORY",
   });
+  const events = await database
+    .select()
+    .from(schema.consoleAuditEvent)
+    .where(eq(schema.consoleAuditEvent.organizationId, f.context.organizationId));
+  expect(events).toHaveLength(1);
+  expect(events[0]).toMatchObject({ action: auditAction.emptyGuideDeleted, actorId: accountId });
+  expect(events[0]!.details).toEqual({ guideId: empty!.id, songId: f.row.id });
   const [unpublished] = await database
     .insert(schema.cheerGuidePublication)
     .values({
@@ -1031,7 +1103,11 @@ async function newDraftSong() {
   return row!;
 }
 function draftContext() {
-  return { user: { id: accountId }, ability: buildAbility({ accountId, role: "ADMIN" }) };
+  return {
+    user: { id: accountId },
+    organizationId: createEntityId(),
+    ability: buildAbility({ accountId, role: "ADMIN" }),
+  };
 }
 const draftInput = (id: string) => ({
   songId: id,
@@ -1118,7 +1194,7 @@ test("P11 snapshot 실패 시 Guide 삽입도 rollback한다", async () => {
 
 test("작업본 포인터는 같은 Guide의 snapshot만 참조한다", async () => {
   const f = await importFixture();
-  await importLegacyGuide(f.context, f.entry, true);
+  await importLegacyGuide(f.context, f.entry, f.batch);
   const [before] = await database
     .select()
     .from(schema.cheerGuide)
@@ -1140,7 +1216,7 @@ test("작업본 포인터는 같은 Guide의 snapshot만 참조한다", async ()
 });
 test("별도 작업본은 호환 writer의 즉시 공개 저장에서 보호한다", async () => {
   const f = await importFixture();
-  await importLegacyGuide(f.context, f.entry, true);
+  await importLegacyGuide(f.context, f.entry, f.batch);
   const before = await getSongDetailBySlug(f.row.slug!);
   const [draft] = await database
     .insert(schema.cheerGuideSnapshot)
@@ -1180,7 +1256,7 @@ test("별도 작업본은 호환 writer의 즉시 공개 저장에서 보호한�
 
 test("독립 작업본은 Guide ID별로 읽고 저장하며 다른 모드·공개본·Song을 보존한다", async () => {
   const f = await importFixture();
-  await importLegacyGuide(f.context, f.entry, true);
+  await importLegacyGuide(f.context, f.entry, f.batch);
   const festival = await createAdminCheerGuide(f.context, {
     ...draftInput(f.row.id),
     mode: "FESTIVAL",
@@ -1206,6 +1282,31 @@ test("독립 작업본은 Guide ID별로 읽고 저장하며 다른 모드·공�
     }),
   ).rejects.toMatchObject({ code: "CHEER_GUIDE_CONFLICT" });
   expect((await getAdminCheerGuideEditor(f.context, first.id)).lockVersion).toBe(saved.lockVersion);
+  // 생성·작업본 저장은 기존 snapshot에만 남는다. 최초 공개 이후 추가 공개나 중복 감사는 없다.
+  const snapshots = await database
+    .select({
+      version: schema.cheerGuideSnapshot.versionNo,
+      author: schema.cheerGuideSnapshot.createdByAccountId,
+    })
+    .from(schema.cheerGuideSnapshot)
+    .where(eq(schema.cheerGuideSnapshot.cheerGuideId, first.id))
+    .orderBy(schema.cheerGuideSnapshot.versionNo);
+  expect(snapshots).toEqual([
+    { version: 1, author: null },
+    { version: 2, author: accountId },
+  ]);
+  expect(
+    await database.$count(
+      schema.cheerGuidePublication,
+      eq(schema.cheerGuidePublication.cheerGuideId, first.id),
+    ),
+  ).toBe(1);
+  expect(
+    await database.$count(
+      schema.consoleAuditEvent,
+      eq(schema.consoleAuditEvent.organizationId, f.context.organizationId),
+    ),
+  ).toBe(0);
 });
 test("독립 작업본 동시 저장은 하나만 성공하고 snapshot 실패는 CAS·포인터도 rollback한다", async () => {
   const source = await newDraftSong();

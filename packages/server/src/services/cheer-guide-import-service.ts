@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { entityIdSchema } from "@oioi-bwg/contracts/entity-id";
 import { lyricsDataSchema } from "@oioi-bwg/contracts/song";
 import { z } from "zod";
+import { auditAction } from "../audit/console-actions";
 import { type RequestContext, requireUser } from "../auth/request-context";
 import { getDatabase } from "../db";
 import { createEntityId } from "../db/entity-id";
@@ -16,6 +17,7 @@ import {
   insertImportedGuide,
 } from "../repositories/cheer-guide-import-repository";
 import { lockSongForGuideWrite } from "../repositories/cheer-guide-repository";
+import { recordConsoleAudit } from "./console-audit";
 
 const webUrl = z.url({ protocol: /^https?$/ });
 export const legacyGuideImportEntrySchema = z
@@ -131,12 +133,12 @@ export async function planLegacyGuideImport(ctx: RequestContext) {
 export async function importLegacyGuide(
   ctx: RequestContext,
   entry: LegacyGuideImportEntry,
-  apply = false,
+  batch?: { batchId: string },
 ) {
-  const actorAccountId = requireAdmin(ctx);
+  const publicationAccountId = requireAdmin(ctx);
   return getDatabase().transaction(async (tx) => {
     const row = await lockSongForGuideWrite(tx, entry.songId);
-    const actor = await findAuthorizationFactsByAccountId(tx, actorAccountId);
+    const actor = await findAuthorizationFactsByAccountId(tx, publicationAccountId);
     if (actor?.role !== "ADMIN" || actor.status !== "ACTIVE") throw new AppError("FORBIDDEN");
     if (
       !row ||
@@ -180,7 +182,10 @@ export async function importLegacyGuide(
     }
     if (states.some(({ guide }) => guide.mode === entry.mode || guide.legacyWriteTarget))
       throw new AppError("CHEER_GUIDE_IMPORT_CONFLICT");
-    if (!apply) return { songId: row.id, status: "ready" as const };
+    if (!batch) return { songId: row.id, status: "ready" as const };
+    // --actor는 공개 처리에 지정한 계정이다. 이관 실행자는 호스트에서 확인한다.
+    const uid = process.getuid?.();
+    if (uid === undefined) throw new AppError("FORBIDDEN");
     await insertImportedGuide(tx, {
       guide: { id: entry.guideId, songId: row.id, mode: entry.mode, legacyWriteTarget: true },
       snapshot: {
@@ -202,9 +207,18 @@ export async function importLegacyGuide(
         publicationNo: 1,
         snapshotId: entry.snapshotId,
         action: "PUBLISH",
-        actorAccountId,
+        actorAccountId: publicationAccountId,
         reason: "검토한 기존 응원법 최초 이관",
       },
+    });
+    // 곡별 커밋을 유지한다. 최초 공개 ID로 해당 작업을 연결하고 한 실행의 건수는 batchId로 합산한다.
+    await recordConsoleAudit(tx, {
+      id: createEntityId(),
+      organizationId: null,
+      actor: { channel: "host", uid },
+      action: auditAction.guidesTransferred,
+      outcome: "success",
+      details: { batchId: batch.batchId, jobId: entry.publicationId, count: 1 },
     });
     return { songId: row.id, status: "imported" as const };
   });
