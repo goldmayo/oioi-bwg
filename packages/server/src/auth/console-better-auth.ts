@@ -105,19 +105,24 @@ export async function verifyConsoleTotp(
       returnHeaders: true,
     });
     const session = issuedCookie(result.headers, context.authCookies.sessionToken.name);
-    return { token: result.response.token, userId: result.response.user.id, session: session.line };
+    return {
+      status: "verified" as const,
+      token: result.response.token,
+      userId: result.response.user.id,
+      session: session.line,
+    };
   } catch (error) {
     // 예상한 인증 거절만 정상 반환해 플러그인의 실패 횟수와 계정 잠금을 커밋한다.
-    if (
-      isAPIError(error) &&
-      [
-        "INVALID_CODE",
-        "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE",
-        "ACCOUNT_TEMPORARILY_LOCKED",
-        "INVALID_TWO_FACTOR_COOKIE",
-      ].includes(error.body?.code ?? "")
-    )
-      return null;
+    if (isAPIError(error)) {
+      switch (error.body?.code) {
+        case "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE":
+        case "ACCOUNT_TEMPORARILY_LOCKED":
+          return { status: "limited" as const };
+        case "INVALID_CODE":
+        case "INVALID_TWO_FACTOR_COOKIE":
+          return { status: "denied" as const };
+      }
+    }
     throw error;
   }
 }

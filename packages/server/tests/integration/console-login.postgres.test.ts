@@ -1,10 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { generateSync } from "otplib";
 import { afterAll, afterEach, expect, test, vi } from "vitest";
 
+import { auditAction } from "../../src/audit/console-actions";
 import { encryptAdminMfaSecret } from "../../src/auth/admin-mfa-crypto";
 import { generateAdminMfaSecret } from "../../src/auth/admin-mfa-totp";
 import { consolePassword } from "../../src/auth/console-credential-migration";
@@ -13,18 +14,21 @@ import { createEntityId } from "../../src/db/entity-id";
 import {
   account,
   adminMfa,
+  consoleAuditEvent,
   consoleAuthSchema as tables,
   passwordCredential,
+  pushInstallation,
 } from "../../src/db/schema";
+import * as auditRepo from "../../src/repositories/console-audit-repository";
 import * as repo from "../../src/repositories/console-login-repository";
 import { transferConsoleAdmin } from "../../src/services/console-auth-transfer-service";
 import {
   beginConsoleLogin,
   completeConsoleLogin,
   logoutConsoleAdmin,
+  recordAuthJsLogin,
 } from "../../src/services/console-login-service";
 import { bindPushInstallation } from "../../src/repositories/push-installation-repository";
-import { pushInstallation } from "../../src/db/schema";
 import {
   changeConsoleAccountAccess,
   hasCurrentConsoleMfa,
@@ -45,6 +49,44 @@ const hash = consolePassword.hash(password);
 const denied = { code: "UNAUTHENTICATED" };
 afterAll(() => db.$client.end());
 afterEach(() => vi.restoreAllMocks());
+
+function loginEvents(organizationId: string) {
+  const e = consoleAuditEvent;
+  return db
+    .select({
+      actorId: e.actorId,
+      channel: e.channel,
+      action: e.action,
+      outcome: e.outcome,
+      details: e.details,
+    })
+    .from(e)
+    .where(
+      and(
+        eq(e.organizationId, organizationId),
+        inArray(e.action, [auditAction.loginSucceeded, auditAction.authLimited]),
+      ),
+    );
+}
+
+test("기존 Auth.js 로그인은 조직을 추정하지 않고 성공한 계정과 방식만 기록한다", async () => {
+  const actorId = createEntityId();
+  await recordAuthJsLogin(actorId);
+  const rows = await db
+    .select()
+    .from(consoleAuditEvent)
+    .where(eq(consoleAuditEvent.actorId, actorId));
+  expect(rows).toEqual([
+    expect.objectContaining({
+      actorId,
+      organizationId: null,
+      channel: "console",
+      action: auditAction.loginSucceeded,
+      outcome: "success",
+      details: { method: "authJs" },
+    }),
+  ]);
+});
 
 async function fixture() {
   const id = createEntityId(),
@@ -124,6 +166,7 @@ test("비밀번호 단계에는 세션이 없고 TOTP 성공 시 실제 step, �
   await expect(beginConsoleLogin(config, email, "wrong")).rejects.toMatchObject(denied);
   const challenge = await start();
   expect(await count()).toBe(0);
+  expect(await loginEvents(config.organizationId)).toEqual([]);
   const epoch = Math.floor(Date.now() / 1000);
   const line = await finish(challenge, generateSync({ secret: seed, epoch }));
   const auth = betterAuth({
@@ -148,6 +191,15 @@ test("비밀번호 단계에는 세션이 없고 TOTP 성공 시 실제 step, �
   await expect(finish(challenge)).rejects.toMatchObject(denied);
   await resetConsoleMfa(id, 3);
   expect(await auth.api.getSession({ headers })).toBeNull();
+  expect(await loginEvents(config.organizationId)).toEqual([
+    {
+      actorId: id,
+      channel: "console",
+      action: auditAction.loginSucceeded,
+      outcome: "success",
+      details: { method: "betterAuth" },
+    },
+  ]);
 });
 
 test("로그아웃은 세션·진행 중 로그인·해당 브라우저의 푸시 등록을 함께 폐기한다", async () => {
@@ -173,7 +225,7 @@ test("로그아웃은 세션·진행 중 로그인·해당 브라우저의 푸�
 });
 
 test("서로 다른 두 챌린지가 같은 TOTP로 경합해도 세션은 하나만 커밋된다", async () => {
-  const { start, finish, count, seed } = await fixture();
+  const { config, start, finish, count, seed } = await fixture();
   const a = await start(),
     b = await start(),
     code = generateSync({ secret: seed });
@@ -181,21 +233,24 @@ test("서로 다른 두 챌린지가 같은 TOTP로 경합해도 세션은 하�
   expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
   expect(results.find((r) => r.status === "rejected")?.reason).toMatchObject(denied);
   expect(await count()).toBe(1);
+  expect(await loginEvents(config.organizationId)).toHaveLength(1);
 });
 
-test("세션 기록 직후 실패하면 step과 챌린지가 복원되고 같은 요청으로 재시도할 수 있다", async () => {
-  const { start, finish, count, mfa } = await fixture();
+test("세션·감사 기록 직후 실패하면 step과 챌린지가 복원되고 같은 요청으로 재시도할 수 있다", async () => {
+  const { config, start, finish, count, mfa } = await fixture();
   const challenge = await start();
-  const bind = repo.bindConsoleSession;
-  vi.spyOn(repo, "bindConsoleSession").mockImplementationOnce(async (...args) => {
-    await bind(...args);
+  const insert = auditRepo.insertConsoleAudit;
+  vi.spyOn(auditRepo, "insertConsoleAudit").mockImplementationOnce(async (...args) => {
+    await insert(...args);
     throw new Error("rollback");
   });
   await expect(finish(challenge)).rejects.toThrow(/^CONSOLE_LOGIN_FAILED$/);
   expect(await count()).toBe(0);
+  expect(await loginEvents(config.organizationId)).toEqual([]);
   expect((await mfa())?.lastUsedStep).toBe(1);
   await finish(challenge);
   expect(await count()).toBe(1);
+  expect(await loginEvents(config.organizationId)).toHaveLength(1);
 });
 
 test("조회 직후 만료된 챌린지는 정상 코드로도 세션과 step을 남기지 않는다", async () => {
@@ -227,7 +282,7 @@ test("비밀번호 변경 후 기존 챌린지를 사용할 수 없다", async (
 });
 
 test("챌린지를 다시 발급해도 실패 횟수와 계정 잠금이 남는다", async () => {
-  const { id, start, finish, count } = await fixture();
+  const { config, id, start, finish, count } = await fixture();
   for (let i = 0; i < 2; i++) {
     const challenge = await start();
     for (let attempt = 0; attempt < 5; attempt++)
@@ -242,8 +297,23 @@ test("챌린지를 다시 발급해도 실패 횟수와 계정 잠금이 남는�
     .where(eq(tables.twoFactor.userId, id));
   expect(factor?.attempts).toBe(10);
   expect(factor?.until?.getTime()).toBeGreaterThan(Date.now());
+  expect(await loginEvents(config.organizationId)).toEqual([]);
   await expect(finish(await start())).rejects.toMatchObject(denied);
   expect(await count()).toBe(0);
+  expect(await loginEvents(config.organizationId)).toEqual([
+    {
+      actorId: null,
+      channel: "anonymous",
+      action: auditAction.authLimited,
+      outcome: "limited",
+      details: { kind: "mfa" },
+    },
+  ]);
+  vi.spyOn(auditRepo, "insertConsoleAudit").mockRejectedValueOnce(new Error("private input"));
+  await expect(finish(await start())).rejects.toMatchObject(denied);
+  expect(auditRepo.insertConsoleAudit).toHaveBeenCalledTimes(1);
+  expect(await count()).toBe(0);
+  expect(await loginEvents(config.organizationId)).toHaveLength(1);
 });
 
 test("고정 슈퍼 멤버십은 별도 동적 역할 없이 인증하고 기본 owner는 거부한다", async () => {
