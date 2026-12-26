@@ -1,7 +1,7 @@
 # oioi-bwg Agent Instructions
 
 이 파일은 저장소에서 작업하는 Codex 및 자동화 에이전트의 실행 기준이다.
-상세한 구조·계약·운영 규칙은 `docs/migration/oioi-bwg-architecture-clean-v1/`의 active 문서가
+상세한 구조·계약·운영 규칙은 `docs/architecture/`의 active 문서가
 SSOT이며, 이 파일은 매 작업에서 반드시 지켜야 할 요약 규칙과 작업 절차를 정의한다.
 
 매 작업 시작 시 [UI·UX 디자인 원칙](docs/DESIGN.md)을 읽어 프로젝트의 디자인 문맥을 불러온다.
@@ -20,7 +20,7 @@ SSOT이며, 이 파일은 매 작업에서 반드시 지켜야 할 요약 규칙
   ↓
 해당 영역의 active architecture 문서 및 DOMAIN_SPECIFICATION.md
   ↓
-migration implementation plan/result
+승인된 작업 범위와 실행 계획
   ↓
 현재 코드
 ```
@@ -32,23 +32,22 @@ migration implementation plan/result
 
 주요 문서:
 
-- [문서 인덱스](docs/migration/oioi-bwg-architecture-clean-v1/00-document-index.md)
-- [Architecture Constitution](docs/migration/oioi-bwg-architecture-clean-v1/01-architecture-constitution.md)
-- [Frontend/FSD](docs/migration/oioi-bwg-architecture-clean-v1/02-frontend-architecture.md)
-- [API/Error](docs/migration/oioi-bwg-architecture-clean-v1/03-api-error-architecture.md)
-- [Auth/Authz](docs/migration/oioi-bwg-architecture-clean-v1/04-auth-authz-architecture.md)
-- [Contract/Validation](docs/migration/oioi-bwg-architecture-clean-v1/05-contract-validation-architecture.md)
-- [Server/Data Access](docs/migration/oioi-bwg-architecture-clean-v1/06-server-data-access-architecture.md)
-- [Rendering/Query/Cache](docs/migration/oioi-bwg-architecture-clean-v1/07-rendering-query-cache-architecture.md)
-- [Form/Client State](docs/migration/oioi-bwg-architecture-clean-v1/08-form-state-architecture.md)
-- [Error UX/Observability](docs/migration/oioi-bwg-architecture-clean-v1/09-error-ux-observability.md)
-- [Testing](docs/migration/oioi-bwg-architecture-clean-v1/10-testing-architecture.md)
-- [Content/i18n/Assets/Runtime](docs/migration/oioi-bwg-architecture-clean-v1/11-content-i18n-assets-runtime-architecture.md)
-- [Deployment/Migration Runbook](docs/migration/oioi-bwg-architecture-clean-v1/12-deployment-migration-runbook.md)
-- [Domain Specification](docs/migration/DOMAIN_SPECIFICATION.md)
+- [문서 인덱스](docs/architecture/00-document-index.md)
+- [Architecture Constitution](docs/architecture/01-architecture-constitution.md)
+- [Frontend/FSD](docs/architecture/02-frontend-architecture.md)
+- [API/Error](docs/architecture/03-api-error-architecture.md)
+- [Auth/Authz](docs/architecture/04-auth-authz-architecture.md)
+- [Contract/Validation](docs/architecture/05-contract-validation-architecture.md)
+- [Server/Data Access](docs/architecture/06-server-data-access-architecture.md)
+- [Rendering/Query/Cache](docs/architecture/07-rendering-query-cache-architecture.md)
+- [Form/Client State](docs/architecture/08-form-state-architecture.md)
+- [Error UX/Observability](docs/architecture/09-error-ux-observability.md)
+- [Testing](docs/architecture/10-testing-architecture.md)
+- [Content/i18n/Assets/Runtime](docs/architecture/11-content-i18n-assets-runtime-architecture.md)
+- [Deployment/Migration Runbook](docs/architecture/12-deployment-migration-runbook.md)
+- [Domain Specification](docs/domain/DOMAIN_SPECIFICATION.md)
 
-`docs/migration/oioi-bwg-architecture-clean-v1/`에는 구현 파일을 추가하지 않는다. 작업 기록과
-계획은 `docs/migration/implementation/`에 둔다.
+문서별 책임은 [문서 안내](docs/README.md)와 §9에 따른다. 아키텍처 폴더에는 현행 계약만 둔다.
 
 ## 2. 브랜치와 변경 절차
 
@@ -164,10 +163,9 @@ app → pages/widgets/features/entities → shared
 
 ## 4. Server/Data Access
 
-서버 데이터 접근은 단계에 따라 두 흐름을 구분한다. M3의 현재 구조를 M4 이후의
-클라이언트 API 흐름과 혼동하지 않는다.
+서버 내부 호출과 브라우저를 거치는 호출은 아래 두 흐름으로 구분한다.
 
-### M3 현재 서버 내부 흐름
+### 서버 내부 흐름
 
 ```text
 RSC / route-local Server Action (제한적 전달 어댑터)
@@ -193,7 +191,7 @@ Drizzle → PostgreSQL
 - Drizzle row를 Client Component에 직접 전달하지 않는다. service mapper를 통해 application projection/DTO로 변환한다.
 - `server-only` boundary는 client로 새지 않도록 유지한다.
 
-### M4 이후 클라이언트 server-state 흐름
+### 클라이언트 server-state 흐름
 
 ```text
 Client Component
@@ -234,7 +232,7 @@ Drizzle → PostgreSQL
 
 ## 5. API와 응답 계약
 
-M4 이후 client server-state의 기본 경로는 다음이다.
+Client server-state의 기본 경로는 다음이다.
 
 ```text
 TanStack Query → ky → Route Handler → Service
@@ -297,7 +295,7 @@ Base UI → shadcn/ui → Tailwind CSS
 - 공유 가능하거나 navigation과 함께 보존되어야 하는 URL state는 `nuqs`를 우선한다.
 - 순수 presentation state와 UI event는 UI에 남겨도 된다.
 
-변경 이유에 따른 책임 분리와 Shell·기능의 조합은 [Frontend §19](docs/migration/oioi-bwg-architecture-clean-v1/02-frontend-architecture.md#19-변경-경계와-화면-조합-지침)를 따른다.
+변경 이유에 따른 책임 분리와 Shell·기능의 조합은 [Frontend §19](docs/architecture/02-frontend-architecture.md#19-변경-경계와-화면-조합-지침)를 따른다.
 새 구현과 변경 리뷰에 적용하며, 기존 코드 전체의 일괄 리팩터링 지시로 해석하지 않는다.
 
 ## 7. 데이터베이스 및 운영 안전
@@ -401,9 +399,11 @@ TURBO_SCM_BASE=origin/main pnpm exec turbo run build --affected
 | 반복 개발·운영 절차   | 해당 현행 안내·runbook               | 실제 사용하는 절차를 갱신한다. PLAN/RESULT에는 안내 링크와 당시 실행 결과만 남긴다.                                       |
 | 과거 구현 관찰        | 해당 역공학 snapshot                 | 고정한 source의 관찰로 보존한다. PR마다 snapshot을 복제하거나 과거 관찰을 현재 구현처럼 갱신하지 않는다.                  |
 
-새로 필요한 일반 migration 계획·결과는 `docs/migration/implementation/`에 둔다.
-등록된 M7 DATA finding은 전용 스킬의 단일 ledger·검토 절차를 유지한다.
-폴더 전체 재편은 P10 이후 별도 범위로 다룬다.
+[문서 구조 개정](docs/adr/0008-documentation-lifecycle.md)에 따라 반복 절차는 `docs/guide/` 또는 해당 운영 안내에 둔다.
+미채택 설계 중 독립적으로 다시 검토할 내용만 `docs/blueprints/`에 두고 채택 시 해당 계약에 반영한다.
+완료된 전환의 증거는 [통합 이력](docs/archive/README.md)에 둔다. 이력에 새 작업 상태를 기록하지 않는다.
+등록된 M7 DATA finding은 [기존 원장](docs/archive/m7/RESULT.md)과 전용 스킬의 검토 절차를 유지한다.
+기존 `docs/migration/`에는 보류 근거와 자산만 남기고 새 문서의 기본 위치로 사용하지 않는다.
 
 ### 9.3. 작업 종료와 상태 판정
 

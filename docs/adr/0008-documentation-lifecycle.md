@@ -9,6 +9,17 @@ source_commit: e93ae610169e4ce0e9b7f1a75a9a02cbf179d46f
 
 # ADR 0008: 현재 작업과 문서의 종료 수명
 
+## 2026-12-26 개정
+
+[#495](https://github.com/goldmayo/oioi-bwg/issues/495)부터 새 작업은 GitHub Issues가 관리한다. [#520](https://github.com/goldmayo/oioi-bwg/issues/520)에서
+사용자가 별도 문서 정비를 승인해 아래의 P10 이후 일괄 이동 조건과 예정 폴더를 대체했다.
+이 결정은 P10 기능 완료 판정과 독립적이다. 기존 결정과 감사의 원문은 당시 맥락으로 보존한다.
+
+- [현행 계약](../architecture/00-document-index.md)과 [업무 규칙](../domain/DOMAIN_SPECIFICATION.md)은 전환 이력과 독립적으로 갱신한다.
+- 제품별 범위·디자인과 반복 안내는 [문서 안내](../README.md)에서 찾는다. 미채택 설계는 채택·기각 시까지 별도 보관한다.
+- [통합 이력](../archive/README.md)은 최종 판정·실패·미확인 사항과 원문 고정 링크를 보존한다. 개별 검토 원장, 수용 대기 근거와 자산은 회수 조건이 충족될 때까지 유지한다.
+- 새 문서의 생성·회수는 [AGENTS §9](../../AGENTS.md#9-문서-및-변경-원칙)를 따른다.
+
 ## 배경
 
 M0~M9와 P01~P06의 과거 계획, 현재 계약, 미착수 제품 설계가 함께 노출돼 작업 상태와 적용 범위를 찾기 어려웠다.
@@ -37,6 +48,6 @@ M0~M9 전체 완료, 미래 기능 승인, P07 또는 DB 전환 착수로 확대
 ## 근거
 
 - [감사 고정본](https://github.com/goldmayo/oioi-bwg/blob/6a3c714795f511e8f673b54f13020b9138ded49d/docs/migration/implementation/DOCUMENTATION-GOVERNANCE-AUDIT.md)
-- [파일별 대응과 보존 경계](../migration/implementation/COMPLETED-DESIGN-INDEX.md)
+- [파일별 대응과 보존 경계](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/COMPLETED-DESIGN-INDEX.md)
 - [문서 입구·WORK·종료 규칙 PR](https://github.com/goldmayo/oioi-bwg/pull/258)
 - [현재·보류 작업](../WORK.md)

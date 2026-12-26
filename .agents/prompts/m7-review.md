@@ -10,7 +10,7 @@ Execute only the REVIEW phase.
 
 Canonical evidence file:
 
-docs/migration/m7-foundation-fixes/$ARGUMENTS.md
+docs/archive/m7/$ARGUMENTS.md
 
 Before reviewing:
 
@@ -85,7 +85,7 @@ ESCALATE
 
 Update:
 
-docs/migration/m7-foundation-fixes/$ARGUMENTS.md
+docs/archive/m7/$ARGUMENTS.md
 
 Append the review; do not rewrite PLAN or implementation history.
 

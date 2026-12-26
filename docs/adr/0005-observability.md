@@ -25,13 +25,13 @@ structured logging과 Sentry 오류 추적의 책임을 분리한다. scoped SDK
 
 SDK 태그 검토와 원격 Sentry rule/event 감사는 서로 다른 검증 범위다. relay의 두 secret과 앱 build/runtime 환경의 소유권을 구분한다.
 
-FWA-01/02 오류 복구·FWA-03 Dialog 구현과 FWA-04의 설계 산출물 완료는 [프레임워크 결과](../migration/implementation/FRAMEWORK-IMPROVEMENT-RESULT.md)를 따른다.
-순수 정책 공통화의 runtime 구현은 [미완료 제안](../migration/implementation/OBSERVABILITY-POLICY-SHARING-PLAN.md)이다.
+FWA-01/02 오류 복구·FWA-03 Dialog 구현과 FWA-04의 설계 산출물 완료는 [프레임워크 결과](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/FRAMEWORK-IMPROVEMENT-RESULT.md)를 따른다.
+순수 정책 공통화의 runtime 구현은 [미완료 제안](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/OBSERVABILITY-POLICY-SHARING-PLAN.md)이다.
 공통화 package 예외가 이미 승인된 현행 계약이라고 해석하지 않는다.
 
 ## 근거
 
-- [구현·검증 기록](../migration/implementation/SENTRY-SLACK-RELAY-RESULT.md)
-- [관련 기준 또는 이전 결정](../migration/oioi-bwg-architecture-clean-v1/09-error-ux-observability.md)
+- [구현·검증 기록](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/SENTRY-SLACK-RELAY-RESULT.md)
+- [관련 기준 또는 이전 결정](../architecture/09-error-ux-observability.md)
 - [통합 커밋](https://github.com/goldmayo/oioi-bwg/commit/088532cc)
 - [시간순 devlog](../devlog/README.md)

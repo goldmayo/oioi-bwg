@@ -7,7 +7,7 @@ description: Review and record the verdict for one implemented oioi-bwg M7-DATA 
 
 Review exactly one `DATA-001` through `DATA-009` finding. Accept `M7-DATA-001` as input, but normalize the evidence filename to `DATA-001`.
 
-Use `$m7-foundation-fix` for the REVIEW checklist and the selected finding's invariant. This skill's required evidence update is an explicit exception to that skill's read-only review rule. Read `docs/migration/m7-foundation-fixes/DATA-001.md` first. Confirm the original finding, approved plan, implementation and verification evidence exist; then inspect only the actual diff, changed tests, and PostgreSQL evidence required by the plan.
+Use `$m7-foundation-fix` for the REVIEW checklist and the selected finding's invariant. This skill's required evidence update is an explicit exception to that skill's read-only review rule. Read `docs/archive/m7/DATA-001.md` first. Confirm the original finding, approved plan, implementation and verification evidence exist; then inspect only the actual diff, changed tests, and PostgreSQL evidence required by the plan.
 
 Do not redesign the feature, re-analyze the repository, or reopen settled architecture unless the implementation supplies new evidence that requires escalation.
 

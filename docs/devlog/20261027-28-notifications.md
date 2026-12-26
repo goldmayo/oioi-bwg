@@ -10,7 +10,7 @@ source_commit: 5bed878e03edf05b00ce335059c361f7f46810cb
 
 파형 생성 계획을 세우다가 공통 알림을 먼저 만들었다. 사용자가 작업이 끝날 때까지 화면을 붙잡고 있지 않아도 되고, 토스트를 놓쳐도 결과를 다시 찾을 수 있어야 했기 때문이다. 이 요구를 따라가면서 알림 내역, 읽음 상태, 기기 등록, 발송 재시도, 관리자 권한 회수, 서비스 워커와 운영 Secret까지 연결했다.
 
-이 글은 당시의 선택과 시행착오를 설명하는 개발 기록이다. 코드 기준은 위 `source_commit`, 운영 전환은 [Promotion #307][pr307]의 squash 커밋 `0457265163c6f3c3830f15deeefb67a1594b7766`이다. 실제 검증과 실패·복구의 상세 증거는 각 PR 본문이 소유한다. 현재 계약은 [Domain §15](../migration/DOMAIN_SPECIFICATION.md#15-notification), [설계 §6.1](../migration/implementation/console-guide-editor/DESIGN.md#61-공통-알림과-fcm), 반복 운영 절차는 [OCI 운영 안내](../../ops/oci/README.md#922-console-fcm-알림-활성화)를 따른다.
+이 글은 당시의 선택과 시행착오를 설명하는 개발 기록이다. 코드 기준은 위 `source_commit`, 운영 전환은 [Promotion #307][pr307]의 squash 커밋 `0457265163c6f3c3830f15deeefb67a1594b7766`이다. 실제 검증과 실패·복구의 상세 증거는 각 PR 본문이 소유한다. 현재 계약은 [Domain §15](../domain/DOMAIN_SPECIFICATION.md#15-notification), [설계 §6.1](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/console-guide-editor/DESIGN.md#61-공통-알림과-fcm), 반복 운영 절차는 [OCI 운영 안내](../../ops/oci/README.md#922-console-fcm-알림-활성화)를 따른다.
 
 ## 1. 시작은 파형 생성이었지만, 먼저 필요했던 것은 결과를 찾는 방법이었다
 

@@ -26,13 +26,13 @@ source_commit: 4a517def6da34ea3c9ad883f8e9146112a032e37
 전용 secret·host-only cookie·Origin 검증이 필요하다. limiter는 단일 process 메모리이므로 복제 운영을 지원한다고 주장하지 않는다.
 
 승인된 repository/CLI 경로의 version 증가와 DB app role의 직접 SQL 우회 차단은 다르다.
-[P05-A 결과](../migration/implementation/console-guide-editor/P05-A-RESULT.md)의 DELETE/version 감소 한계를
+[P05-A 결과](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/console-guide-editor/P05-A-RESULT.md)의 DELETE/version 감소 한계를
 완료 설계 삭제 뒤에도 유지한다. DB role hardening과 계정 관리 G는 [WORK](../WORK.md)의 별도 후속이다.
-당시 등록·동시성·회수 결정의 원문은 [삭제 대응 지도](../migration/implementation/COMPLETED-DESIGN-INDEX.md)에 고정했다.
+당시 등록·동시성·회수 결정의 원문은 [삭제 대응 지도](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/COMPLETED-DESIGN-INDEX.md)에 고정했다.
 
 ## 근거
 
-- [구현·검증 기록](../migration/implementation/console-guide-editor/P05-D-RESULT.md)
-- [관련 기준 또는 이전 결정](../migration/oioi-bwg-architecture-clean-v1/04-auth-authz-architecture.md)
+- [구현·검증 기록](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/console-guide-editor/P05-D-RESULT.md)
+- [관련 기준 또는 이전 결정](../architecture/04-auth-authz-architecture.md)
 - [통합 커밋](https://github.com/goldmayo/oioi-bwg/commit/9e1e6ba3)
 - [시간순 devlog](../devlog/README.md)

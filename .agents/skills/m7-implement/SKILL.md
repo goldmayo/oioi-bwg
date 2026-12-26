@@ -7,7 +7,7 @@ description: Implement and record an approved plan for one oioi-bwg M7-DATA foun
 
 Implement exactly one `DATA-001` through `DATA-009` finding. Accept `M7-DATA-001` as input, but normalize the evidence filename to `DATA-001`.
 
-Use `$m7-foundation-fix` for the IMPLEMENT constraints and the selected finding's registry. The canonical plan is `docs/migration/m7-foundation-fixes/DATA-001.md`.
+Use `$m7-foundation-fix` for the IMPLEMENT constraints and the selected finding's registry. The canonical plan is `docs/archive/m7/DATA-001.md`.
 
 Before changing code, read that file, confirm it has `Status: PLANNED`, read its complete PLAN, and confirm current source still matches its assumptions. Do not implement a chat-only, missing, incomplete, conflicting, or non-PLANNED plan; return `ESCALATE` instead.
 
@@ -29,5 +29,5 @@ Finish only after updating the evidence file. Report its path, final status (`IM
 
 ```text
 Run `/m7-review DATA-001`.
-Canonical evidence: docs/migration/m7-foundation-fixes/DATA-001.md
+Canonical evidence: docs/archive/m7/DATA-001.md
 ```

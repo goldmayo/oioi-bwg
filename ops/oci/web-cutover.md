@@ -6,7 +6,7 @@ Resource Manager Git 소스는 `main`·작업 디렉터리 `infra/oci`로 갱신
 브랜치 참조 수정만으로 Plan/Apply를 자동 실행하지 않는다.
 
 정책·완료 조건은 [P06 계획](https://github.com/goldmayo/oioi-bwg/blob/e93ae610169e4ce0e9b7f1a75a9a02cbf179d46f/docs/migration/implementation/console-guide-editor/P06-PLAN.md#preview--www-전환과-레거시-종료),
-실제 실행 증거는 [F1 결과](../../docs/migration/implementation/console-guide-editor/P06-F1-RESULT.md)가 소유한다.
+실제 실행 증거는 [F1 결과](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/console-guide-editor/P06-F1-RESULT.md)가 소유한다.
 이 절차는 기존 단일 VM·정상 paired Promotion을 사용한다. 단계를 건너뛰거나 과거 실행물을 재실행하지 않는다.
 
 | 대상                        | 최종 상태                                           |
@@ -85,7 +85,7 @@ Resource Manager Git 소스는 `main`·작업 디렉터리 `infra/oci`로 갱신
 ## 2026-10-25 적용 상태와 인증서 유지
 
 www/apex는 VM Proxied A·Full(strict), Console은 기존 HTTPS를 유지한다. 옛 두 Web Worker와
-staging/preview 연결은 종료했다. 실제 검증·보존 대상과 복구 기준은 [F 결과](../../docs/migration/implementation/console-guide-editor/P06-F1-RESULT.md#2026-10-25-실제-운영-전환)를 따른다.
+staging/preview 연결은 종료했다. 실제 검증·보존 대상과 복구 기준은 [F 결과](https://github.com/goldmayo/oioi-bwg/blob/1befc0ef3a5cd5d8a4264868e39ce2f0701a2914/docs/migration/implementation/console-guide-editor/P06-F1-RESULT.md#2026-10-25-실제-운영-전환)를 따른다.
 
 Origin TLS는 서버에서 생성한 CSR에 Cloudflare Origin CA가 서명한 인증서다.
 인증서 만료는 **2027-10-25 15:04 KST(06:04 UTC)**이며 자동 ACME 갱신을 구성했다고 해석하지 않는다.
