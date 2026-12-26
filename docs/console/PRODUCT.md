@@ -19,6 +19,8 @@ Console은 운영자가 [공개 Web](../web/PRODUCT.md)에 표시할 콘텐츠�
 | 운영 결과 확인 | `/admin`에서 대시보드를 보고 `/admin/notifications`에서 알림 내역을 확인한다. 파형 등록 결과는 작업별 상세 화면에서 확인한다. |
 | 감사 이력 확인 | 조직의 슈퍼관리자는 `/admin-audit`에서 업무 범위를 선택하고 행을 펼쳐 수행자·대상·시각·결과와 기록의 한계를 확인한다. 목록 요청도 [감사 기록](../domain/DOMAIN_SPECIFICATION.md#183-console-감사-매트릭스)에 남는다. 행을 펼칠 때는 추가로 조회하지 않는다. |
 
+합성 자료로 본 감사 이력의 [데스크톱 목록](../screenshots/console-audit-list.png)과 [모바일 상세](../screenshots/console-audit-detail.png)에서 업무별로 기록을 찾는 방법과 행을 펼쳤을 때 보이는 식별자를 확인할 수 있다. 파형 작업 종료 기록만으로는 등록자를 알 수 없으므로 같은 작업의 등록 기록을 확인한다.
+
 ## 범위와 미결 사항
 
 이 표는 [화면 경로](../../apps/console/src/shared/config/admin-routes.ts)에 따른 사용 예다. 실제로 허용되는 조회와 변경은 [업무별 권한 계약](../domain/DOMAIN_SPECIFICATION.md#45-p12-console-역할과-권한-2026-12-13)을 따른다. 권한이 바뀌면 이미 열어 둔 화면의 요청도 서버가 다시 확인한다.
