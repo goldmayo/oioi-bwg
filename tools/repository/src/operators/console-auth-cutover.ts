@@ -43,6 +43,7 @@ async function main() {
     await verifyOperatorDatabaseTarget(db, database);
     const result = await consoleAuthCutover(db, {
       organizationId: organization.data,
+      operatorUid: process.getuid!(),
       mode,
       database,
       confirmation: confirm,

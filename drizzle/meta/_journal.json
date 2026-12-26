@@ -155,6 +155,13 @@
       "when": 1798282461692,
       "tag": "0021_console_audit_event",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798283771482,
+      "tag": "0022_console_host_audit",
+      "breakpoints": true
     }
   ]
 }

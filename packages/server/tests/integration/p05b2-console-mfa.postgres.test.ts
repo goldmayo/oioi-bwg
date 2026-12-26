@@ -1,5 +1,5 @@
 import { createRequire } from "node:module";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import postgres from "postgres";
 import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -16,6 +16,7 @@ import {
   changeConsoleAccountAccess,
   resetConsoleMfa,
 } from "@oioi-bwg/server/services/console-mfa-revocation-service";
+import { auditAction } from "../../src/audit/console-actions";
 
 const url = new URL(process.env.DATABASE_URL ?? "http://invalid");
 if (
@@ -283,6 +284,57 @@ test("AUTH-009 role/status changes and restoration preserve the secret but never
   await expect(
     authenticateConsoleMfa(f.email, password, token(f.secret, 30), key),
   ).resolves.toMatchObject({ mfaVersion: 5 });
+});
+
+test("조직 없는 계정의 호스트 조치는 역할·상태 변경과 단독 세션 회수를 구분한다", async () => {
+  const { id } = await enabledFixture();
+  const admin = { role: "ADMIN", status: "ACTIVE" } as const;
+  const user = { role: "USER", status: "ACTIVE" } as const;
+  const suspended = { ...user, status: "SUSPENDED" } as const;
+  await changeConsoleAccountAccess(id, { ...admin, version: 1 }, suspended);
+  await changeConsoleAccountAccess(id, { ...suspended, version: 2 }, user);
+  await changeConsoleAccountAccess(id, { ...user, version: 3 }, admin);
+  await changeConsoleAccountAccess(id, { ...admin, version: 4 }, admin);
+  await resetConsoleMfa(id, 5);
+
+  const e = schema.consoleAuditEvent;
+  const events = await database
+    .select({
+      channel: e.channel,
+      operatorUid: e.operatorUid,
+      actorId: e.actorId,
+      organizationId: e.organizationId,
+      action: e.action,
+      outcome: e.outcome,
+      details: e.details,
+    })
+    .from(e)
+    .where(sql`${e.details}->>'accountId' = ${id}`)
+    .orderBy(e.createdAt, e.id);
+  const base = {
+    channel: "host",
+    operatorUid: process.getuid?.(),
+    actorId: null,
+    organizationId: null,
+    outcome: "success",
+    details: { accountId: id },
+  };
+  expect(events).toEqual([
+    {
+      ...base,
+      action: auditAction.accountRoleChanged,
+      details: { accountId: id, previousRole: "ADMIN", nextRole: "USER" },
+    },
+    { ...base, action: auditAction.accountSuspended },
+    { ...base, action: auditAction.accountRestored },
+    {
+      ...base,
+      action: auditAction.accountRoleChanged,
+      details: { accountId: id, previousRole: "USER", nextRole: "ADMIN" },
+    },
+    { ...base, action: auditAction.accountSessionsRevoked },
+    { ...base, action: auditAction.mfaReset },
+  ]);
 });
 
 test("AUTH-009 rechecks credential email/hash/timestamps/deletion after OTP verification", async () => {

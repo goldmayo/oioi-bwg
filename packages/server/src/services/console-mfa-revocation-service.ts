@@ -1,6 +1,8 @@
 import "server-only";
 
+import { auditAction } from "../audit/console-actions";
 import { getDatabase } from "../db";
+import { createEntityId } from "../db/entity-id";
 import type { AccountRole } from "../db/schema";
 import { AppError } from "../errors/app-error";
 import {
@@ -14,10 +16,19 @@ import {
   findConsoleSessionFacts,
   revokeTransferredSessions,
 } from "../repositories/console-auth-session-repository";
+import { recordConsoleAudit } from "./console-audit";
+
+// 인증 전환 전 계정도 대상이므로 조직에 귀속시키지 않는다.
+function accountAuditContext() {
+  const uid = process.getuid?.();
+  if (uid === undefined) throw new AppError("FORBIDDEN");
+  return { organizationId: null, actor: { channel: "host", uid }, outcome: "success" } as const;
+}
 
 // 운영 권한/DB 실행 guard는 B3 CLI가 소유한다. 브라우저 reset 경로는 제공하지 않는다.
 export function resetConsoleMfa(accountId: string, expectedVersion: number | null) {
   return getDatabase().transaction(async (tx) => {
+    const audit = accountAuditContext();
     const current = await lockConsoleAuthenticationFacts(tx, accountId);
     if (
       !current.account ||
@@ -30,6 +41,12 @@ export function resetConsoleMfa(accountId: string, expectedVersion: number | nul
       : await incrementAdminMfaVersion(tx, accountId);
     if (rows.length !== 1) throw new AppError("FORBIDDEN");
     await revokeTransferredSessions(tx, accountId, "reset");
+    await recordConsoleAudit(tx, {
+      ...audit,
+      id: createEntityId(),
+      action: auditAction.mfaReset,
+      details: { accountId },
+    });
     return {
       accountId: accountId.toString(),
       previousVersion: expectedVersion,
@@ -46,6 +63,7 @@ export function changeConsoleAccountAccess(
   next: Access,
 ) {
   return getDatabase().transaction(async (tx) => {
+    const audit = accountAuditContext();
     const current = await lockConsoleAuthenticationFacts(tx, accountId);
     if (
       !current.account ||
@@ -63,6 +81,31 @@ export function changeConsoleAccountAccess(
     const [updated] = await incrementAdminMfaVersion(tx, accountId);
     if (!updated) throw new AppError("FORBIDDEN");
     await revokeTransferredSessions(tx, accountId, "access");
+    const roleChanged = current.account.role !== next.role;
+    if (roleChanged) {
+      await recordConsoleAudit(tx, {
+        ...audit,
+        id: createEntityId(),
+        action: auditAction.accountRoleChanged,
+        details: { accountId, previousRole: current.account.role, nextRole: next.role },
+      });
+    }
+    if (current.account.status !== next.status) {
+      await recordConsoleAudit(tx, {
+        ...audit,
+        id: createEntityId(),
+        action:
+          next.status === "SUSPENDED" ? auditAction.accountSuspended : auditAction.accountRestored,
+        details: { accountId },
+      });
+    } else if (!roleChanged) {
+      await recordConsoleAudit(tx, {
+        ...audit,
+        id: createEntityId(),
+        action: auditAction.accountSessionsRevoked,
+        details: { accountId },
+      });
+    }
     return {
       accountId: accountId.toString(),
       previousVersion: expected.version,

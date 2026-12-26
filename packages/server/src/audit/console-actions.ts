@@ -5,6 +5,9 @@ export const auditAction = {
   roleRevoked: "role.revoked",
   accountSuspended: "account.suspended",
   accountRestored: "account.restored",
+  accountRoleChanged: "account.roleChanged",
+  accountSessionsRevoked: "account.sessionsRevoked",
+  recoveryDeliveryFailed: "recovery.deliveryFailed",
   mfaReset: "mfa.reset",
   sessionsRevoked: "sessions.revoked",
   mailRequested: "mail.requested",
@@ -35,3 +38,12 @@ export const auditAction = {
 } as const;
 
 export type AuditAction = (typeof auditAction)[keyof typeof auditAction];
+
+// 조직 가입 전에도 실행할 수 있는 호스트의 계정 단위 조치다.
+export const accountActions = [
+  auditAction.accountSuspended,
+  auditAction.accountRestored,
+  auditAction.accountRoleChanged,
+  auditAction.accountSessionsRevoked,
+  auditAction.mfaReset,
+] as const;

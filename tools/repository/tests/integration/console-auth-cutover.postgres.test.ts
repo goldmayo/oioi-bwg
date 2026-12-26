@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { generateSync } from "otplib";
 import { afterAll, expect, test } from "vitest";
 
@@ -13,6 +13,7 @@ import { createEntityId } from "@oioi-bwg/server/db/entity-id";
 import {
   account,
   adminMfa,
+  consoleAuditEvent,
   consoleAuthSchema as auth,
   operatorSession,
   pushInstallation,
@@ -143,6 +144,23 @@ test("전환 전 일괄 폐기는 대상을 다시 확인하고 기존 로그인
     bindingVersion: 2147483647,
   });
   const current = () => db.$count(auth.session, eq(auth.session.userId, userId));
+  const revocations = () =>
+    db
+      .select({
+        channel: consoleAuditEvent.channel,
+        actorId: consoleAuditEvent.actorId,
+        operatorUid: consoleAuditEvent.operatorUid,
+        outcome: consoleAuditEvent.outcome,
+        details: consoleAuditEvent.details,
+      })
+      .from(consoleAuditEvent)
+      .where(
+        and(
+          eq(consoleAuditEvent.organizationId, organizationId),
+          eq(consoleAuditEvent.action, "sessions.revoked"),
+        ),
+      )
+      .orderBy(consoleAuditEvent.createdAt, consoleAuditEvent.id);
   const check = async () => JSON.parse((await run("cutover")).output);
   const initial = await check();
   expect(initial).toMatchObject({ success: true, superReady: true, applied: false });
@@ -157,8 +175,25 @@ test("전환 전 일괄 폐기는 대상을 다시 확인하고 기존 로그인
 
   await db.update(pushInstallation).set({ bindingVersion: 1 }).where(eq(pushInstallation.fid, fid));
   expect((await apply(initial.confirm)).output).toContain("STATE_CHANGED");
-  const result = await apply((await check()).confirm);
+  const plan = await check();
+  expect(await revocations()).toEqual([]);
+  const result = await apply(plan.confirm);
   expect(result.exit).toBe(0);
+  const evidence = {
+    channel: "host",
+    actorId: null,
+    operatorUid: process.getuid!(),
+    outcome: "success",
+    details: {
+      scope: "all-console",
+      mode: "cutover",
+      sessions: plan.sessions,
+      loginProofs: plan.loginProofs,
+      operators: plan.operators,
+      push: plan.push,
+    },
+  };
+  expect(await revocations()).toEqual([evidence]);
   for (const value of [
     userId,
     session.token,
@@ -191,4 +226,18 @@ test("전환 전 일괄 폐기는 대상을 다시 확인하고 기존 로그인
   expect(abort.superReady).toBe(false);
   expect((await apply(abort.confirm, "abort")).exit).toBe(0);
   expect(await current()).toBe(0);
+  expect(await revocations()).toEqual([
+    evidence,
+    {
+      ...evidence,
+      details: {
+        scope: "all-console",
+        mode: "abort",
+        sessions: 1,
+        loginProofs: 0,
+        operators: 0,
+        push: 0,
+      },
+    },
+  ]);
 }, 60000);

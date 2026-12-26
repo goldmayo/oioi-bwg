@@ -13,6 +13,7 @@ import { buildDelegatedConsoleAbility } from "../auth/console-ability";
 import { getDatabase, type Transaction } from "../db";
 import { createEntityId } from "../db/entity-id";
 import { AppError } from "../errors/app-error";
+import { InvitationSubmissionRejected } from "../errors/invitation-submission-rejected";
 import {
   findConsoleAuthorizationFacts,
   lockConsoleAuthenticationFacts,
@@ -67,8 +68,13 @@ export async function deliverGrant(config: AdminConfig, id: string, deliver: Del
   try {
     await deliver(email, id + "." + mac);
     return "submitted" as const;
-  } catch {
-    return "failed" as const;
+  } catch (error) {
+    if (
+      error instanceof InvitationSubmissionRejected ||
+      (error instanceof AppError && error.code === "FORBIDDEN")
+    )
+      return "failed" as const;
+    return "unconfirmed" as const;
   }
 }
 
@@ -129,7 +135,8 @@ export async function issueFirstSuper(
       return repo.saveGrant(tx, grant, new Date(Date.now() + 86400000));
     })
     .catch(adminFailure);
-  return deliverGrant(config, id, deliver).catch(adminFailure);
+  const result = await deliverGrant(config, id, deliver).catch(adminFailure);
+  return result === "submitted" ? result : ("failed" as const);
 }
 
 async function readGrant(config: AdminConfig, token: string, purpose?: "bootstrap") {

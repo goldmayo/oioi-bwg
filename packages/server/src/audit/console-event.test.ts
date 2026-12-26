@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createEntityId } from "../db/entity-id";
 import { recordConsoleAudit } from "../services/console-audit";
-import { auditAction as action } from "./console-actions";
+import { accountActions, auditAction as action } from "./console-actions";
 import { consoleEventSchema } from "./console-event";
 
 const id = createEntityId();
@@ -27,6 +27,9 @@ const cases = {
   [action.roleRevoked]: [admin, { ...link, previousRoleId: target }],
   [action.accountSuspended]: [host, account],
   [action.accountRestored]: [host, account],
+  [action.accountRoleChanged]: [host, { ...account, previousRole: "ADMIN", nextRole: "USER" }],
+  [action.accountSessionsRevoked]: [host, account],
+  [action.recoveryDeliveryFailed]: [host, { ...link, proofDiscarded: true }, "failed"],
   [action.mfaReset]: [host, account],
   [action.sessionsRevoked]: [
     host,
@@ -39,7 +42,7 @@ const cases = {
       push: 1,
     },
   ],
-  [action.mailRequested]: [host, link, "requested"],
+  [action.mailRequested]: [admin, link, "requested"],
   [action.mailSubmission]: [worker, { requestId: target }, "submitted"],
   [action.songCreated]: [admin, { ...song, fields: ["title"], isVisible: true }],
   [action.songUpdated]: [admin, { ...song, fields: ["isVisible"], visibility }],
@@ -73,7 +76,8 @@ describe("감사 저장 허용 목록", () => {
   it.each(Object.entries(cases))(
     "%s의 최소 정보만 허용한다",
     (name, [actor, details, outcome = "success"]) => {
-      const event = { id, organizationId, actor, action: name, outcome, details };
+      const scope = accountActions.some((a) => a === name) ? null : organizationId;
+      const event = { id, organizationId: scope, actor, action: name, outcome, details };
       expect(consoleEventSchema.parse(event)).toEqual(event);
       const secret = "private@example.invalid";
       for (const extra of [
@@ -83,6 +87,7 @@ describe("감사 저장 허용 목록", () => {
         { details: { ...details, email: secret } },
         { details: { ...details, raw: secret } },
         { organizationId: secret },
+        { organizationId: scope === null ? organizationId : null },
         { id: secret },
         { outcome: "received" },
         { outcome: "unknown" },

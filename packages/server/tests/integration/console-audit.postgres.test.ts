@@ -34,6 +34,25 @@ function scope() {
   } as const;
 }
 
+test("조직 없는 이벤트는 호스트의 계정 단위 작업에만 DB가 허용한다", async () => {
+  for (const source of [
+    { channel: "console", actorId: createEntityId(), action: auditAction.mfaReset },
+    { channel: "host", operatorUid: 1000, action: auditAction.sessionsRevoked },
+  ] as const) {
+    await expect(
+      db.insert(consoleAuditEvent).values({
+        ...source,
+        id: createEntityId(),
+        organizationId: null,
+        outcome: "success",
+        details: {},
+      }),
+    ).rejects.toMatchObject({
+      cause: { code: "23514", constraint_name: "console_audit_event_scope" },
+    });
+  }
+});
+
 test("감사 ID가 충돌하면 업무 변경과 같은 트랜잭션의 첫 감사 기록까지 취소한다", async () => {
   const albumId = createEntityId();
   const event = {

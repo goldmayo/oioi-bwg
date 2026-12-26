@@ -7,7 +7,7 @@ import { POST } from "./route";
 const { config, manage } = vi.hoisted(() => ({ config: vi.fn(), manage: vi.fn() }));
 vi.mock("@/server/auth/admin-access", () => ({
   adminAccessConfig: config,
-  adminInvitationDelivery: () => vi.fn(),
+  adminInvitationDelivery: () => ({ channel: "mail", deliver: vi.fn() }),
 }));
 vi.mock("@oioi-bwg/server/services/console-admin-management", () => ({
   manageConsoleAdmins: manage,
@@ -109,12 +109,10 @@ it("계정 관리 API는 역할의 리소스별 권한을 생성·조회·수정
   for (const action of ["createRole", "updateRole"]) {
     const command = { action, role, permission };
     expect((await change(request(command))).status).toBe(200);
-    expect(manage).toHaveBeenLastCalledWith(
-      { baseURL },
-      "session=value",
-      command,
-      expect.any(Function),
-    );
+    expect(manage).toHaveBeenLastCalledWith({ baseURL }, "session=value", command, {
+      channel: "mail",
+      deliver: expect.any(Function),
+    });
   }
 });
 
