@@ -1,7 +1,7 @@
 ---
 title: "Architecture Document Index"
 document_id: "00"
-version: "1.81"
+version: "1.82"
 status: "active"
 authority: "index"
 updated_at: "2026-12-26"
@@ -51,7 +51,7 @@ tags:
 
 | ID | 문서 | 버전 | 상태 | 책임 |
 |---|---|---:|---|---|
-| 00 | [Document Index](00-document-index.md) | 1.81 | active | 문서 상태 / 버전 / 책임 SSOT |
+| 00 | [Document Index](00-document-index.md) | 1.82 | active | 문서 상태 / 버전 / 책임 SSOT |
 | 01 | [Architecture Constitution](01-architecture-constitution.md) | 2.25 | active | 전체 시스템 헌법 |
 | 02 | [Frontend Architecture](02-frontend-architecture.md) | 1.14 | active | FSD, UI/model/lib, Query, 변경 경계와 Shell 조합 원칙 |
 | 03 | [API / Error Architecture](03-api-error-architecture.md) | 1.6 | active | HTTP / AppError / ApiError / error mapping |
@@ -62,12 +62,14 @@ tags:
 | 08 | [Form / Client State Architecture](08-form-state-architecture.md) | 1.0 | active | form / URL / local client state ownership |
 | 09 | [Error UX / Observability Architecture](09-error-ux-observability.md) | 1.5 | active | query/mutation error UX / logging / Sentry |
 | 10 | [Testing Architecture](10-testing-architecture.md) | 1.32 | active | unit / integration / component / E2E strategy, 테스트 추가·생략 기준, 로컬 영향 범위와 테스트 환경 분리 |
-| 11 | [Content / i18n / Assets / Runtime Architecture](11-content-i18n-assets-runtime-architecture.md) | 1.15 | active | locale / content / assets / env / runtime |
+| 11 | [Content / i18n / Assets / Runtime Architecture](11-content-i18n-assets-runtime-architecture.md) | 1.16 | active | locale / content / assets / env / runtime |
 | 12 | [Deployment / Migration Runbook](12-deployment-migration-runbook.md) | 1.40 | active | migration phases / test infra / Docker / OCI / rollback / 최초 관리자 이전과 전환 실패 복구 |
 
 ---
 
 2026-12-26 [#518](https://github.com/goldmayo/oioi-bwg/issues/518)에서 [#516](https://github.com/goldmayo/oioi-bwg/pull/516) 병합 시 본문에 반영된 인가 계약과 문서 버전을 맞췄다. 헌법 2.25는 공통 인가 패키지의 경계, Frontend 1.14는 화면의 판정 함수 사용, Auth 1.20은 §30.1의 권한 정의와 서버 집행을 가리킨다. 업무 범위는 [Domain §4.5](../domain/DOMAIN_SPECIFICATION.md#45-p12-console-역할과-권한-2026-12-13)에서 확인한다.
+
+2026-12-26 [#530](https://github.com/goldmayo/oioi-bwg/issues/530)에서 공개 앨범 표지의 부가 정보 제거와 재인코딩 기준을 [11 §8](11-content-i18n-assets-runtime-architecture.md#8-uploaded--mutable-assets)에 추가했다.
 
 ### 2026-12-26 · 계약과 이력 분리
 
