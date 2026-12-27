@@ -1,7 +1,7 @@
 ---
 title: "Deployment / Migration Runbook"
 document_id: "12"
-version: "1.41"
+version: "1.42"
 status: "active"
 authority: "runbook"
 updated_at: "2026-12-27"
@@ -26,7 +26,7 @@ tags:
   - "nextjs"
 ---
 
-# oioi-bwg Deployment / Migration Runbook v1.41
+# oioi-bwg Deployment / Migration Runbook v1.42
 
 ## 1. 목적
 
@@ -196,6 +196,12 @@ schema를 생성할 수 없어야 한다. Console 작업 큐는 아래 별도 �
 2026-12-27 · v1.41 · [#543](https://github.com/goldmayo/oioi-bwg/issues/543).
 pg-boss 12.43.0의 스키마 49를 전용 `pgboss`에 설치한다. 이 단계에서는 기존 Push Dispatcher가 발송을 담당한다.
 설치와 큐 준비만으로 워커를 시작하지 않는다.
+
+2026-12-27 · v1.42 · [#545](https://github.com/goldmayo/oioi-bwg/issues/545).
+`CONSOLE_PUSH_ENABLED=true`인 환경에서는 이 버전의 앱을 시작하기 전에 아래 설치와 권한 검증을 끝낸다.
+기기별 발송 대기가 새로 생길 때 큐에 등록하지 못하면 파형 결과 저장도 실패한다.
+[발송 대기와 등록 조건](../domain/DOMAIN_SPECIFICATION.md#기기별-발송과-복구)에 따라 비활성 기간의 대기 건은
+큐에 없을 수 있고, 기존 Dispatcher가 이미 발송한 건도 큐에 남을 수 있다. 워커 전환 전 발송 ID와 상태를 대조한다.
 
 1. **Bootstrap** · 처음 구성하는 DB는 Drizzle 적용 후 [역할 설정](../../scripts/configure-postgres-runtime-roles.ts)에서
    관리자만 `pgboss`를 생성하고 제한된 migrator를 소유자로 지정한다. 다른 소유자의 스키마는 인수하지 않는다.

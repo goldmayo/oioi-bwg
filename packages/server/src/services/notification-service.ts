@@ -9,6 +9,7 @@ import type {
 import { requireUser, type RequestContext } from "../auth/request-context";
 import { getDatabase, type Transaction } from "../db";
 import { AppError } from "../errors/app-error";
+import { enqueuePushDeliveries } from "../jobs/push";
 import {
   countUnreadNotifications,
   countNotificationHistory,
@@ -93,5 +94,7 @@ export async function recordWaveformNotification(
     resourceId: input.jobId,
     eventKey: input.jobId,
   });
-  if (row) await insertNotificationDeliveries(tx, row);
+  if (!row) return;
+  const deliveries = await insertNotificationDeliveries(tx, row);
+  await enqueuePushDeliveries(tx, deliveries);
 }

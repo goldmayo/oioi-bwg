@@ -510,6 +510,7 @@ Sentry는 기존 공용 프로젝트를 유지한다. GitHub `oci-development-im
 ### 9.2.2. Console FCM 알림 활성화
 
 `CONSOLE_PUSH_ENABLED=false`가 기본이다. 알림 schema migration·앱 runtime role 권한을 먼저 검토하고 적용한다.
+활성 환경은 앱 갱신 전에 [Console 작업 큐 설치와 권한 검증](../../docs/architecture/12-deployment-migration-runbook.md#152-console-작업-큐-설치)을 마친다.
 Firebase 프로젝트에 Web 앱과 Web Push VAPID 키를 등록하고 [공식 시작 절차](https://firebase.google.com/docs/cloud-messaging/web/get-started)를 따른다.
 `console-runtime-public.env`에 `FIREBASE_PROJECT_ID`, `FIREBASE_API_KEY`, `FIREBASE_APP_ID`,
 `FIREBASE_MESSAGING_SENDER_ID`, `FIREBASE_VAPID_PUBLIC_KEY`를 설정한다. 이 공개 설정은 runtime에 주입하며 이미지를 다시 만들지 않는다.
@@ -525,6 +526,7 @@ Web·Runner·분석 worker에는 전달하지 않으며 Firebase Auth·Firestore
 실제 수신을 검증할 로컬 Console은 자신의 `.env.local`에 같은 이름으로 설정한다.
 foreground·background·닫힌 탭·알림 클릭과 로그아웃/권한 거부를 검증한 뒤 별도 Promotion에서 활성화한다.
 iOS/iPadOS는 홈 화면 웹 앱에서 검증한다. Service Worker는 API·HTML을 캐시하지 않는다.
+큐 클라이언트의 비동기 오류는 `notification.queue_error`로 확인한다.
 발송 장애 시 알림/작업 결과를 보존하고 `notification_delivery`의 상태·오류 코드와 `notification.dispatch_failed`를 확인한다.
 발송기는 60초마다 기한이 된 `PENDING` 중 임대가 없거나 만료된 건만 회수한다.
 [기기별 상태](../../docs/domain/DOMAIN_SPECIFICATION.md#기기별-발송과-복구)에 따라 발송 ID·상태·시도 수·임대 만료·접수 및 중단 시각과 정제된 코드만 대조한다.
