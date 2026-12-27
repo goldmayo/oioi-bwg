@@ -134,7 +134,8 @@ it.each([
       if (event.action === auditAction.imageStored)
         throw new Error("storage result write interrupted");
     });
-    vi.mocked(findImageStorageOutcome).mockResolvedValueOnce(saved);
+    // 결과 행이 없으면 초기화한 조회 모의 함수가 그대로 undefined를 반환한다.
+    if (saved !== undefined) vi.mocked(findImageStorageOutcome).mockResolvedValueOnce(saved);
     const result = uploadHomeCarouselImage(admin, await banner());
     if (saved === "success") {
       await expect(result).resolves.toMatchObject({ width: 8, height: 8 });
