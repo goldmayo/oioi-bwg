@@ -10,7 +10,6 @@ import { requireUser } from "@/server/auth/request-context";
 import { jsonResponse, toErrorResponse } from "@/server/http/api-response";
 import { readBoundedJsonBody } from "@/server/http/bounded-json-body";
 import { assertConsoleOrigin } from "@/server/http/console-origin";
-import { wakeNotificationDispatcher } from "@/server/notifications/dispatcher";
 
 import { readRequestObservation } from "@/shared/lib/observability-correlation";
 
@@ -52,7 +51,6 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
     const id = entityIdSchema.parse((await context.params).id);
     const input = waveformDataSchema.parse(await readBoundedJsonBody(request));
     const job = await importSongWaveform(authorization.context, id, input);
-    wakeNotificationDispatcher();
     response = jsonResponse(waveformJobSchema, job);
   } catch (error) {
     await recordSensitiveDenial(error, authorization?.context, "waveform");

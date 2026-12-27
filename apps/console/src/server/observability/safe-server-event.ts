@@ -26,7 +26,7 @@ export const SERVER_ERROR_EVENTS = [
 
 export const SERVER_ERROR_SOURCES = [
   "notification-queue",
-  "notification-dispatcher",
+  "notification-worker",
   "api-route-handler",
   "auth-js",
   "next-instrumentation",

@@ -83,6 +83,51 @@ test("제출이 거절되거나 제출 시작 기록에 실패하면 FCM을 호�
   await expect(send(target, beginSubmission)).rejects.toBe(failure);
   expect(fetcher).not.toHaveBeenCalled();
 });
+test("토큰 취득 전이나 취득 도중 워커가 중단되면 제출을 시작하지 않는다", async () => {
+  const send = createFcmSender();
+  const controller = new AbortController();
+  await expect(send(target, beginSubmission, AbortSignal.abort())).rejects.toThrow(
+    "Push worker stopped",
+  );
+  expect(mocks.token).not.toHaveBeenCalled();
+  mocks.token.mockImplementationOnce(async () => {
+    controller.abort(new Error("private reason"));
+    return "unit-oauth-secret";
+  });
+  await expect(send(target, beginSubmission, controller.signal)).rejects.toThrow(
+    "Push worker stopped",
+  );
+  expect(beginSubmission).not.toHaveBeenCalled();
+  expect(fetcher).not.toHaveBeenCalled();
+});
+test("제출 시작 기록 중 워커가 중단되면 결과 불명을 유지하고 FCM을 호출하지 않는다", async () => {
+  const controller = new AbortController();
+  beginSubmission.mockImplementationOnce(async () => {
+    controller.abort();
+    return true;
+  });
+  await expect(createFcmSender()(target, beginSubmission, controller.signal)).rejects.toMatchObject(
+    {
+      code: "OUTCOME_UNKNOWN",
+    },
+  );
+  expect(fetcher).not.toHaveBeenCalled();
+});
+test("전송 중 워커가 중단되면 HTTP 요청을 취소하고 결과 불명만 반환한다", async () => {
+  const controller = new AbortController();
+  fetcher.mockImplementationOnce(async (_, init) => {
+    controller.abort(new Error("private reason"));
+    init?.signal?.throwIfAborted();
+    return new Response(null, { status: 200 });
+  });
+  await expect(createFcmSender()(target, beginSubmission, controller.signal)).rejects.toMatchObject(
+    {
+      code: "OUTCOME_UNKNOWN",
+      message: "OUTCOME_UNKNOWN",
+    },
+  );
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
 test("제출 시작 기록 중 기한이 지나면 남은 TTL을 다시 확인하고 발송을 중단한다", async () => {
   vi.useFakeTimers();
   const expiresAt = new Date(Date.now() + 2_000);

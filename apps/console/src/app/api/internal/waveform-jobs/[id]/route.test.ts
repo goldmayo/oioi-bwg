@@ -7,7 +7,6 @@ const mock = vi.hoisted(() => ({
   enqueued: vi.fn(),
   start: vi.fn(),
   complete: vi.fn(),
-  wake: vi.fn(),
   report: vi.fn(),
 }));
 vi.mock("@oioi-bwg/server/services/waveform-service", () => ({
@@ -16,7 +15,6 @@ vi.mock("@oioi-bwg/server/services/waveform-service", () => ({
   startWaveformJob: mock.start,
   completeWaveformJob: mock.complete,
 }));
-vi.mock("@/server/notifications/dispatcher", () => ({ wakeNotificationDispatcher: mock.wake }));
 vi.mock("@/server/observability/server-error-reporter", () => ({ reportServerError: mock.report }));
 import { POST as enqueue } from "./enqueued/route";
 import { GET } from "./route";
@@ -87,7 +85,6 @@ it("기본 비활성·누락 설정·사용자 cookie·틀린 토큰은 본문/�
   expect(reader).not.toHaveBeenCalled();
   expect(mock.get).not.toHaveBeenCalled();
   expect(mock.complete).not.toHaveBeenCalled();
-  expect(mock.wake).not.toHaveBeenCalled();
 });
 it("조회는 최소 DTO만 반환하고 오류 응답도 캐시하지 않는다", async () => {
   const response = await GET(request(), context);
@@ -103,15 +100,16 @@ it("조회는 최소 DTO만 반환하고 오류 응답도 캐시하지 않는다
     403,
   );
 });
-it("완료를 기존 adapter로 전달하고 무시된 결과에는 알림 발송을 깨우지 않는다", async () => {
+it("완료 결과의 최초 반영과 무시 여부를 응답에 보존한다", async () => {
   const response = await POST(request(JSON.stringify(input)), context);
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual(ack);
   expect(mock.complete).toHaveBeenCalledWith(input);
-  expect(mock.wake).toHaveBeenCalledOnce();
-  mock.complete.mockResolvedValueOnce({ ...ack, status: "SUCCEEDED", applied: false });
-  expect((await POST(request(JSON.stringify(input)), context)).status).toBe(200);
-  expect(mock.wake).toHaveBeenCalledOnce();
+  const ignored = { ...ack, status: "SUCCEEDED", applied: false };
+  mock.complete.mockResolvedValueOnce(ignored);
+  const duplicate = await POST(request(JSON.stringify(input)), context);
+  expect(duplicate.status).toBe(200);
+  expect(await duplicate.json()).toEqual(ignored);
 });
 it("다른 경로의 jobId·잘못된 결과는 저장하지 않는다", async () => {
   for (const body of [
@@ -151,7 +149,7 @@ it("끝나지 않는 본문을 10초 기한에 취소한다", async () => {
   expect(cancel).toHaveBeenCalledOnce();
   expect(mock.complete).not.toHaveBeenCalled();
 });
-it("저장 실패는 오류 계약으로 응답하고 알림을 깨우지 않는다", async () => {
+it("저장 실패는 원문을 노출하지 않고 오류 계약으로 응답한다", async () => {
   mock.complete.mockRejectedValueOnce(new Error("storage unavailable"));
   const response = await POST(request(JSON.stringify(input)), context);
   expect(response.status).toBe(500);
@@ -159,7 +157,6 @@ it("저장 실패는 오류 계약으로 응답하고 알림을 깨우지 않는
     code: "INTERNAL_SERVER_ERROR",
     message: "서버 오류가 발생했습니다.",
   });
-  expect(mock.wake).not.toHaveBeenCalled();
 });
 
 it.each([

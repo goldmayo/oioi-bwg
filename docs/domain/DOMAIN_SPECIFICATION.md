@@ -7,7 +7,7 @@
 > 프로젝트: **어이어이 바위게**
 >
 > 문서 성격: Product Domain Specification / Development Contract / Test Oracle / Operations Policy  
-> 상태: **Baseline v1.18 — 2026-12-27 Console 기기별 발송 대기와 큐 등록 통합**
+> 상태: **Baseline v1.19 — 2026-12-27 Console 푸시 워커 전환과 대기 인계**
 > 목적: 본 문서는 서비스의 도메인 용어, 정책, 권한, 상태 전이, 데이터 생명주기, 핵심 워크플로, ERD, 테스트 기준, 운영 규칙을 하나의 기준으로 고정한다.  
 > 우선순위: 구현 편의보다 **도메인 일관성, 이력 보존, 운영 가능성, 개인정보 최소화, 어뷰징 내성**을 우선한다.
 
@@ -1104,10 +1104,16 @@ ADMIN은 schedule별로 recommendedGuideMode를 override할 수 있다.
 ### 기기별 발송과 복구
 
 2026-12-27 · [#545](https://github.com/goldmayo/oioi-bwg/issues/545). 푸시를 켠 경우 새로 저장한 기기별
-발송 대기 한 건당 작업 하나를 등록한다. 최초 작업 ID는 발송 ID와 같고 입력에는 `deliveryId`만 둔다.
+발송 대기 한 건당 작업 하나를 등록한다. 업무 저장 시 최초 작업 ID는 발송 ID와 같고 입력에는 `deliveryId`만 둔다.
 알림이 중복되거나 유효한 기기가 없으면 작업을 만들지 않는다. 등록 실패나 일부 누락 시 업무 전체를
 롤백한다. 푸시를 꺼도 인앱 알림과 유효한 기기의 발송 대기는 보존하고 큐에 접근하지 않는다.
 큐 등록은 FCM 접수 증거가 아니다. [설치 및 전환 조건](../architecture/12-deployment-migration-runbook.md#152-console-작업-큐-설치)을 따른다.
+
+2026-12-27 · [#546](https://github.com/goldmayo/oioi-bwg/issues/546). pg-boss는 작업 선점·예약·중단 복구를,
+기기별 발송 기록은 수신 자격·제출 시도·접수 여부와 다음 제출을 허용할 시각을 관리한다.
+인계와 후속 예약은 별도 작업 ID를 사용할 수 있다. 발송 ID로 대조하고 작업 완료만으로 접수를 추정하지 않는다.
+구 발송기의 임대가 남은 대기 건(임대 만료 포함)과 기존 `NETWORK`·`AUTHENTICATION` 대기는 제출 여부를
+구분하지 못하므로 결과 불명으로 보존한다. 새 워커는 제출 전 토큰 획득 실패만 `TOKEN_UNAVAILABLE`로 재예약한다.
 
 2026-12-27 · [#544](https://github.com/goldmayo/oioi-bwg/issues/544). 푸시는 중복 제출을 줄이기 위해
 결과를 알 수 없는 경우 자동 재제출을 중단한다. 인앱 알림과 읽음 상태는 발송 결과와 독립적이다.
@@ -1115,7 +1121,7 @@ ADMIN은 schedule별로 recommendedGuideMode를 override할 수 있다.
 | 상태 | 판정 근거와 다음 행동 |
 | --- | --- |
 | `PENDING` | 제출 전이거나 재시도가 허용된 건이다. 토큰 획득 실패, 명시적인 429·500·503 거절은 지수 백오프와 무작위 지연을 적용한다. 최소 10초(429는 60초)를 기다리며 유효한 Retry-After가 더 길면 그 값을 따른다. 다음 시도가 만료 시각 이상이면 중단한다. |
-| `OUTCOME_UNKNOWN` | 외부 요청 직전 임대와 수신 자격을 다시 확인하면서 자동 재제출을 차단한다. 제출 중에는 같은 시도만 결과를 기록한다. 응답 유실, 시간 초과, 502·504 등 불확실한 응답과 기록 전 중단은 이 상태를 유지한다. |
+| `OUTCOME_UNKNOWN` | 외부 요청 직전 시도 번호와 수신 자격을 다시 확인하면서 자동 재제출을 차단한다. 제출 중에는 같은 시도만 결과를 기록한다. 응답 유실, 시간 초과, 502·504 등 불확실한 응답과 기록 전 중단은 이 상태를 유지한다. |
 | `ACCEPTED` | FCM 2xx와 접수 시각이 확인됐다. 응답 본문 정리 실패는 접수를 취소하지 않는다. |
 | `DISCARDED` | 수신 자격 상실, 만료, 명시적 영구 거절 또는 재시도 기한 초과다. 제출 후 401·403은 재시도하지 않는다. 404에서 기기 등록 해제 근거가 있을 때만 같은 연결 버전을 해제한다. |
 
@@ -1900,7 +1906,7 @@ Index: (recipient_account_id, created_at DESC, id DESC), 미읽음 recipient par
 
 푸시 persistence는 notification과 분리한다.
 - push_installation: 브라우저별 Firebase 등록 식별자·수신 계정·MFA version·binding version·활성/만료 시각. 로그아웃·계정 전환 시 해제한다.
-- notification_delivery: notification/installation/binding version별 유일한 발송 기록. 재시도 시각·attempt·lease·접수 시각과 자동 재제출을 중단한 시각(`stopped_at`)을 유지한다. 기존 중단 건의 시각은 추정해서 채우지 않는다.
+- notification_delivery: notification/installation/binding version별 유일한 발송 기록. 재시도 가능 시각·시도 수·접수 시각과 자동 재제출을 중단한 시각(`stopped_at`)을 유지한다. 기존 중단 건의 시각은 추정해서 채우지 않는다. 임대 열은 구 버전의 인계 증거로만 남긴다.
 - WaveformJob 요청자는 (job_id, account_id)로 유일하다. terminal 반영과 요청자 등록은 Job 행 잠금으로 직렬화한다.
 
 ---

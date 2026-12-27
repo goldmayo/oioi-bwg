@@ -1,3 +1,5 @@
+import { PHASE_PRODUCTION_BUILD } from "next/constants";
+
 import {
   toSafeMethod,
   toSafeRouterKind,
@@ -16,10 +18,11 @@ export async function register() {
     if (getSentryRuntimeConfig().enabled) await import("../sentry.server.config");
     if (
       process.env.CONSOLE_PUSH_ENABLED === "true" &&
+      process.env.NEXT_PHASE !== PHASE_PRODUCTION_BUILD &&
       process.env.OIOI_EPHEMERAL_BUILD !== "true"
     ) {
-      const { startNotificationDispatcher } = await import("./server/notifications/dispatcher");
-      startNotificationDispatcher();
+      const { registerPushWorker } = await import("./server/notifications/worker");
+      await registerPushWorker();
     }
   }
 }

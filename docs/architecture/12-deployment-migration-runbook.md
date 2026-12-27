@@ -1,7 +1,7 @@
 ---
 title: "Deployment / Migration Runbook"
 document_id: "12"
-version: "1.42"
+version: "1.43"
 status: "active"
 authority: "runbook"
 updated_at: "2026-12-27"
@@ -26,7 +26,7 @@ tags:
   - "nextjs"
 ---
 
-# oioi-bwg Deployment / Migration Runbook v1.42
+# oioi-bwg Deployment / Migration Runbook v1.43
 
 ## 1. 목적
 
@@ -194,7 +194,7 @@ schema를 생성할 수 없어야 한다. Console 작업 큐는 아래 별도 �
 ## 15.2. Console 작업 큐 설치
 
 2026-12-27 · v1.41 · [#543](https://github.com/goldmayo/oioi-bwg/issues/543).
-pg-boss 12.43.0의 스키마 49를 전용 `pgboss`에 설치한다. 이 단계에서는 기존 Push Dispatcher가 발송을 담당한다.
+pg-boss 12.43.0의 스키마 49를 전용 `pgboss`에 설치한다. 실행 주체는 Console Node 프로세스의 푸시 워커다.
 설치와 큐 준비만으로 워커를 시작하지 않는다.
 
 2026-12-27 · v1.42 · [#545](https://github.com/goldmayo/oioi-bwg/issues/545).
@@ -233,6 +233,31 @@ pnpm --filter @oioi-bwg/server exec node --input-type=module -e 'import {getCons
 새 스키마에서 경고만 하는 조합도 있으므로 이 프로젝트는 일치하는 버전만 워커에 사용한다.
 업그레이드는 변경 SQL·권한·구버전 복귀를 격리 DB에서 다시 검증한다. 이전 앱으로 복귀할 때도
 미처리 작업을 보존하고 발송 주체가 중복되지 않게 한다. 스키마 삭제나 버전 숫자 수정을 복구 절차로 쓰지 않는다.
+
+### 푸시 워커 전환과 기존 작업 인계
+
+2026-12-27 · v1.43 · [#546](https://github.com/goldmayo/oioi-bwg/issues/546).
+아래는 별도 승인 후 수행할 절차다. 외부 발송이 시작될 수 있으므로 운영에서 시험 기동하지 않는다.
+
+1. **구 발송기 정지** · 먼저 푸시를 끈 릴리스를 배포해 정상 동작과 기존 프로세스 종료를 확인한다.
+   자동 복귀가 참조하는 이미지와 환경도 푸시 비활성이어야 한다. 이전 Dispatcher가 동작하거나 종료 확인이
+   안 되면 전환하지 않는다. 서로 다른 버전의 동시 실행은 인계 잠금으로 차단할 수 없다.
+2. **대조** · 백업·0026 마이그레이션·큐 설치와 권한을 확인한다. [인계 조회](../../packages/server/src/repositories/push-handoff-repository.ts)의
+   기준으로 발송 ID별 대기·기존 임대·기존 실패 코드·기한·활성 작업 수를 대조한다. 큐 입력 원문과 토큰은 출력하지 않는다.
+   기존 임대 및 제출 여부가 모호한 건은 재발송하지 않는다. 중복의 원인을 확인하기 전 수동 재등록하지 않는다.
+3. **활성화** · 승인한 전환에서만 [FCM 설정](../../ops/oci/README.md#922-console-fcm-알림-활성화)과
+   `CONSOLE_PUSH_ENABLED=true`로 시작한다. 시작 시 트랜잭션 잠금 아래 결과 불명·만료 건을 분리하고,
+   유효 대기마다 `created`·`retry`·`active`가 합쳐서 한 건인지 확인한다. 없는 건만 예약하고 이미 실행 중인
+   건은 회수하지 않는다. 구 대기 작업의 복구 설정과 너무 이른 시각은 ID를 유지해 갱신한다.
+   중복 또는 등록 누락이 남으면 인계 변경을 롤백하고 구독을 시작하지 않는다.
+4. **중단 복구** · 작업별 시간 제한은 60초, 실행 오류 재시도는 30초 간격으로 최대 3회다.
+   처리 도중 종료된 작업은 pg-boss의 감시 주기에 따라 회수된다. 이미 제출했을 수 있는 건은 다시 보내지 않는다.
+   발송 가능 시각이 지난 유효 대기에 실행 가능한 작업이 없다면 큐·DB 오류와 재시도 소진을 확인한다.
+   원인 해소 후 승인된 재기동으로 누락을 대조한다. 정상 종료는 최대 25초의 워커 정리를 요청하지만
+   Next 또는 컨테이너의 강제 종료가 먼저 일어날 수 있다.
+5. **복귀** · 워커 프로세스가 정지했는지 확인하고 푸시를 끈 호환 릴리스로 복귀한다. 큐와 확장된 스키마,
+   인앱 이력과 기기별 결과를 유지한다. 구 발송기를 켜거나 결과 불명을 대기로 바꾸지 않는다.
+   재개 시 2단계부터 다시 대조한다. [합성 자료 회귀](../../packages/server/tests/integration/notification-delivery.postgres.test.ts)를 참조한다.
 
 ---
 

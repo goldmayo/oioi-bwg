@@ -1,18 +1,21 @@
 import { drizzle } from "drizzle-orm/postgres-js";
 import { and, eq, inArray } from "drizzle-orm";
 import postgres from "postgres";
-import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { createEntityId } from "../../src/db/entity-id";
 import * as schema from "../../src/db/schema";
+import { createConsoleJobClient, pushQueue } from "../../src/jobs/console";
+import {
+  enqueuePushDeliveries,
+  reconcilePushDeliveries,
+  startPushWorker,
+  stopPushWorker,
+} from "../../src/jobs/push";
 import * as deliveryRepository from "../../src/repositories/notification-delivery-repository";
 import {
-  beginNotificationSubmission,
-  claimNotificationDelivery,
-  finishNotificationDelivery,
-} from "../../src/repositories/notification-delivery-repository";
-import {
-  dispatchNotifications,
+  deliverNotification,
   PushDeliveryError,
+  type PushSender,
   type PushTarget,
 } from "../../src/services/notification-delivery-service";
 vi.mock("../../src/db", () => ({ getDatabase: () => db }));
@@ -38,8 +41,11 @@ beforeAll(async () => {
     version: 1,
   });
 });
-afterAll(async () => {
+afterEach(async () => {
   if (notificationIds.length) {
+    await client`delete from pgboss.job_common where name = ${pushQueue}
+      and data->>'deliveryId' in (select id::text from notification_delivery
+        where notification_id = any(${notificationIds}::uuid[]))`;
     await db
       .delete(schema.notificationDelivery)
       .where(inArray(schema.notificationDelivery.notificationId, notificationIds));
@@ -49,6 +55,10 @@ afterAll(async () => {
     await db
       .delete(schema.pushInstallation)
       .where(inArray(schema.pushInstallation.id, installationIds));
+  notificationIds.length = 0;
+  installationIds.length = 0;
+});
+afterAll(async () => {
   await db.delete(schema.adminMfa).where(eq(schema.adminMfa.accountId, accountId));
   await db.delete(schema.account).where(eq(schema.account.id, accountId));
   await client.end();
@@ -90,39 +100,93 @@ async function fixture(count = 1) {
     .returning();
   return { notification: notification!, installations, rows };
 }
-test("동시 claim은 한 소유자만 얻고 만료 lease를 회수하면 이전 소유자는 반영하지 못한다", async () => {
+
+type ScheduleRetry = Parameters<typeof deliverNotification>[3];
+function deliver(id: string, send: PushSender, scheduleRetry: ScheduleRetry = vi.fn()) {
+  return deliverNotification(id, send, new AbortController().signal, scheduleRetry);
+}
+
+test("두 워커가 같은 시도를 동시에 준비해도 한 번만 제출하고 늦은 결과는 반영하지 않는다", async () => {
   const { rows } = await fixture();
-  const tokens = [createEntityId(), createEntityId()];
-  const claimed = await Promise.all(tokens.map((token) => claimNotificationDelivery(db, token)));
-  expect(claimed.filter(Boolean)).toHaveLength(1);
-  const old = claimed.find(Boolean)!;
-  await db
-    .update(schema.notificationDelivery)
-    .set({ leaseUntil: "2000-01-01T00:00:00Z" })
-    .where(eq(schema.notificationDelivery.id, old.id));
-  const token = createEntityId();
-  const next = await claimNotificationDelivery(db, token);
-  expect(next).toMatchObject({ id: rows[0]!.id, attemptCount: 2 });
-  expect(await beginNotificationSubmission(db, old.id, old.leaseToken!)).toBe(false);
-  await finishNotificationDelivery(db, old.id, old.leaseToken!, "OUTCOME_UNKNOWN", {
-    status: "ACCEPTED",
-    acceptedAt: new Date().toISOString(),
-    lastErrorCode: null,
+  const id = rows[0]!.id;
+  const submit = vi.fn();
+  let ready = 0;
+  let release!: () => void;
+  const bothReady = new Promise<void>((resolve) => {
+    release = resolve;
   });
-  const [stillOwned] = await db
-    .select()
-    .from(schema.notificationDelivery)
-    .where(eq(schema.notificationDelivery.id, old.id));
-  expect(stillOwned!.leaseToken).toBe(token);
-  await finishNotificationDelivery(db, old.id, token, "PENDING", {
-    status: "DISCARDED",
-    lastErrorCode: "TEST",
+  const send: PushSender = async (_target, begin) => {
+    if (++ready === 2) release();
+    await bothReady;
+    if (await begin()) await submit();
+  };
+  await Promise.all([deliver(id, send), deliver(id, send)]);
+  expect(submit).toHaveBeenCalledTimes(1);
+  expect(await readDelivery(id)).toMatchObject({ status: "ACCEPTED", attemptCount: 1 });
+});
+
+test.each(["before", "preparing", "submitted"] as const)(
+  "워커 중단 시 제출 경계를 넘은 경우에만 재제출을 차단한다 (%s)",
+  async (phase) => {
+    const { rows } = await fixture();
+    const id = rows[0]!.id;
+    const controller = new AbortController();
+    const stopped = new Error("stopped");
+    if (phase === "before") controller.abort(stopped);
+    const schedule = vi.fn();
+    const send = vi.fn<PushSender>(async (_target, begin, signal) => {
+      if (phase === "preparing") controller.abort(stopped);
+      if (await begin()) controller.abort(stopped);
+      signal.throwIfAborted();
+    });
+    const run = deliverNotification(id, send, controller.signal, schedule);
+    if (phase === "submitted") await expect(run).resolves.toBe("OUTCOME_UNKNOWN");
+    else await expect(run).rejects.toBe(stopped);
+    expect(send).toHaveBeenCalledTimes(phase === "before" ? 0 : 1);
+    expect(schedule).not.toHaveBeenCalled();
+    expect(await readDelivery(id)).toMatchObject(
+      phase === "submitted"
+        ? { status: "OUTCOME_UNKNOWN", attemptCount: 1 }
+        : { status: "PENDING", attemptCount: 0 },
+    );
+    const submit = vi.fn();
+    await deliver(id, afterSubmission(submit));
+    expect(submit).toHaveBeenCalledTimes(phase === "submitted" ? 0 : 1);
+  },
+);
+
+test("직전 시도의 늦은 접수 응답은 다음 시도 결과를 덮어쓰지 않는다", async () => {
+  const { rows } = await fixture();
+  const id = rows[0]!.id;
+  const { beginNotificationSubmission, finishNotificationDelivery } = deliveryRepository;
+  expect(await beginNotificationSubmission(db, id, 0)).toBe(true);
+  expect(
+    await finishNotificationDelivery(db, id, 0, "OUTCOME_UNKNOWN", {
+      status: "PENDING",
+      nextAttemptAt: "2000-01-01T00:00:00Z",
+      lastErrorCode: "QUOTA",
+    }),
+  ).toBe(true);
+  expect(await beginNotificationSubmission(db, id, 0)).toBe(false);
+  expect(await beginNotificationSubmission(db, id, 1)).toBe(true);
+  expect(
+    await finishNotificationDelivery(db, id, 0, "OUTCOME_UNKNOWN", {
+      status: "ACCEPTED",
+      acceptedAt: new Date().toISOString(),
+      lastErrorCode: null,
+    }),
+  ).toBe(false);
+  expect(await readDelivery(id)).toMatchObject({
+    status: "OUTCOME_UNKNOWN",
+    attemptCount: 2,
+    acceptedAt: null,
   });
 });
 test("일시 실패를 영속 재시도하고 FCM 접수 후에도 알림은 미읽음이다", async () => {
   const { rows, notification } = await fixture();
   const sender = vi.fn().mockRejectedValueOnce(new PushDeliveryError("QUOTA", 60_000));
-  await dispatchNotifications(afterSubmission(sender));
+  const schedule = vi.fn<ScheduleRetry>().mockResolvedValue(undefined);
+  await deliver(rows[0]!.id, afterSubmission(sender), schedule);
   const [pending] = await db
     .select()
     .from(schema.notificationDelivery)
@@ -131,14 +195,18 @@ test("일시 실패를 영속 재시도하고 FCM 접수 후에도 알림은 미
     status: "PENDING",
     attemptCount: 1,
     lastErrorCode: "QUOTA",
-    leaseToken: null,
   });
   expect(new Date(pending!.nextAttemptAt).getTime()).toBeGreaterThan(Date.now() + 50_000);
+  expect(schedule).toHaveBeenCalledTimes(1);
+  expect(Date.parse(schedule.mock.calls[0]![1])).toBe(Date.parse(pending!.nextAttemptAt));
+  await deliver(pending!.id, afterSubmission(sender), schedule);
+  expect(sender).toHaveBeenCalledTimes(1);
+  expect(schedule).toHaveBeenCalledTimes(1);
   await db
     .update(schema.notificationDelivery)
     .set({ nextAttemptAt: "2000-01-01T00:00:00Z" })
     .where(eq(schema.notificationDelivery.id, pending!.id));
-  await dispatchNotifications(afterSubmission(sender));
+  await deliver(pending!.id, afterSubmission(sender), schedule);
   expect(sender).toHaveBeenCalledTimes(2);
   const [accepted] = await db
     .select()
@@ -154,12 +222,10 @@ test("일시 실패를 영속 재시도하고 FCM 접수 후에도 알림은 미
 });
 test("여러 기기의 부분 실패를 독립 처리하고 무효 등록만 해제한다", async () => {
   const { rows, installations } = await fixture(2);
-  await dispatchNotifications(
-    afterSubmission(async (target) => {
-      if (target.installationId === installations[1]!.id)
-        throw new PushDeliveryError("UNREGISTERED");
-    }),
-  );
+  const send = afterSubmission(async (target) => {
+    if (target.installationId === installations[1]!.id) throw new PushDeliveryError("UNREGISTERED");
+  });
+  await Promise.all(rows.map((row) => deliver(row.id, send)));
   const result = await db
     .select()
     .from(schema.notificationDelivery)
@@ -179,47 +245,6 @@ test("여러 기기의 부분 실패를 독립 처리하고 무효 등록만 해
     )[0]!.enabled,
   ).toBe(false);
 });
-test("재바인딩·MFA 회수·TTL 만료는 발송하지 않고 내역은 유지한다", async () => {
-  for (const variant of ["binding", "mfa", "expiry"] as const) {
-    const { notification, installations, rows } = await fixture();
-    if (variant === "binding")
-      await db
-        .update(schema.pushInstallation)
-        .set({ bindingVersion: 2 })
-        .where(eq(schema.pushInstallation.id, installations[0]!.id));
-    if (variant === "mfa")
-      await db
-        .update(schema.adminMfa)
-        .set({ version: 2 })
-        .where(eq(schema.adminMfa.accountId, accountId));
-    if (variant === "expiry")
-      await db
-        .update(schema.notificationDelivery)
-        .set({ expiresAt: "2000-01-01T00:00:00Z" })
-        .where(eq(schema.notificationDelivery.id, rows[0]!.id));
-    const sender = vi.fn();
-    await dispatchNotifications(sender);
-    expect(sender).not.toHaveBeenCalled();
-    expect(
-      (
-        await db
-          .select()
-          .from(schema.notificationDelivery)
-          .where(eq(schema.notificationDelivery.id, rows[0]!.id))
-      )[0]!.status,
-    ).toBe("DISCARDED");
-    expect(
-      await db
-        .select()
-        .from(schema.notification)
-        .where(eq(schema.notification.id, notification.id)),
-    ).toHaveLength(1);
-    await db
-      .update(schema.adminMfa)
-      .set({ version: 1 })
-      .where(eq(schema.adminMfa.accountId, accountId));
-  }
-});
 function afterSubmission(submit: (target: PushTarget) => Promise<void>) {
   return async (target: PushTarget, begin: () => Promise<boolean>) => {
     if (await begin()) await submit(target);
@@ -234,21 +259,16 @@ async function readDelivery(id: string) {
   return row!;
 }
 
-test("FCM 접수 직후 중단되면 임대가 만료되어도 다시 보내지 않는다", async () => {
+test("FCM 접수 직후 중단되면 재시작해도 다시 보내지 않는다", async () => {
   const { notification, rows } = await fixture();
-  const claimed = await claimNotificationDelivery(db, createEntityId());
-  expect(claimed!.id).toBe(rows[0]!.id);
-  expect(await beginNotificationSubmission(db, claimed!.id, claimed!.leaseToken!)).toBe(true);
-  expect(await beginNotificationSubmission(db, claimed!.id, claimed!.leaseToken!)).toBe(false);
+  const id = rows[0]!.id;
+  expect(await deliveryRepository.beginNotificationSubmission(db, id, 0)).toBe(true);
+  expect(await deliveryRepository.beginNotificationSubmission(db, id, 0)).toBe(false);
   const sender = vi.fn().mockResolvedValue(undefined);
   await sender();
-  await db
-    .update(schema.notificationDelivery)
-    .set({ leaseUntil: "2000-01-01T00:00:00Z" })
-    .where(eq(schema.notificationDelivery.id, rows[0]!.id));
-  await dispatchNotifications(afterSubmission(sender));
+  await deliver(id, afterSubmission(sender));
   expect(sender).toHaveBeenCalledTimes(1);
-  expect(await readDelivery(claimed!.id)).toMatchObject({
+  expect(await readDelivery(id)).toMatchObject({
     status: "OUTCOME_UNKNOWN",
     acceptedAt: null,
     stoppedAt: expect.any(String),
@@ -266,23 +286,77 @@ test("FCM 접수 직후 중단되면 임대가 만료되어도 다시 보내지 
   ).toHaveLength(1);
 });
 
-test("제출 직전 기기 연결이 바뀌면 전송하지 않는다", async () => {
-  const { rows } = await fixture();
-  const sender = vi.fn();
-  await dispatchNotifications(async (target, begin) => {
-    await db
-      .update(schema.pushInstallation)
-      .set({ bindingVersion: 2 })
-      .where(eq(schema.pushInstallation.id, target.installationId));
-    if (await begin()) await sender();
-  });
-  expect(sender).not.toHaveBeenCalled();
-  expect(await readDelivery(rows[0]!.id)).toMatchObject({
-    status: "DISCARDED",
-    lastErrorCode: "INELIGIBLE",
-    stoppedAt: expect.any(String),
-  });
-});
+test.each(["binding", "expiry", "suspension", "role", "mfa"] as const)(
+  "처리 전과 제출 직전에 수신 자격을 잃으면 전송하지 않고 내역은 보존한다 (%s)",
+  async (variant) => {
+    for (const timing of ["before", "submitting"] as const) {
+      const { rows, installations, notification } = await fixture();
+      const id = rows[0]!.id;
+      async function revoke() {
+        switch (variant) {
+          case "binding":
+            return db
+              .update(schema.pushInstallation)
+              .set({ bindingVersion: 2 })
+              .where(eq(schema.pushInstallation.id, installations[0]!.id));
+          case "expiry":
+            return db
+              .update(schema.notificationDelivery)
+              .set({ expiresAt: "2000-01-01T00:00:00Z" })
+              .where(eq(schema.notificationDelivery.id, id));
+          case "suspension":
+            return db
+              .update(schema.account)
+              .set({ status: "SUSPENDED" })
+              .where(eq(schema.account.id, accountId));
+          case "role":
+            return db
+              .update(schema.account)
+              .set({ role: "USER" })
+              .where(eq(schema.account.id, accountId));
+          case "mfa":
+            return db
+              .update(schema.adminMfa)
+              .set({ version: 2 })
+              .where(eq(schema.adminMfa.accountId, accountId));
+        }
+      }
+      const submit = vi.fn();
+      const send = vi.fn<PushSender>(async (_target, begin) => {
+        if (timing === "submitting") await revoke();
+        if (await begin()) await submit();
+      });
+      try {
+        if (timing === "before") await revoke();
+        await deliver(id, send);
+      } finally {
+        if (variant === "role" || variant === "suspension")
+          await db
+            .update(schema.account)
+            .set({ status: "ACTIVE", role: "ADMIN" })
+            .where(eq(schema.account.id, accountId));
+        if (variant === "mfa")
+          await db
+            .update(schema.adminMfa)
+            .set({ version: 1 })
+            .where(eq(schema.adminMfa.accountId, accountId));
+      }
+      expect(send).toHaveBeenCalledTimes(timing === "submitting" ? 1 : 0);
+      expect(submit).not.toHaveBeenCalled();
+      expect(await readDelivery(id)).toMatchObject({
+        status: "DISCARDED",
+        lastErrorCode: "INELIGIBLE",
+        stoppedAt: expect.any(String),
+      });
+      expect(
+        await db
+          .select()
+          .from(schema.notification)
+          .where(eq(schema.notification.id, notification.id)),
+      ).toHaveLength(1);
+    }
+  },
+);
 
 test.each(["write", "ack"] as const)(
   "제출 직전 DB 오류는 커밋 여부에 따라 복구한다 (%s)",
@@ -297,18 +371,14 @@ test.each(["write", "ack"] as const)(
         throw new Error("write failed");
       });
     try {
-      await expect(dispatchNotifications(afterSubmission(sender))).rejects.toThrow("write failed");
+      await expect(deliver(rows[0]!.id, afterSubmission(sender))).rejects.toThrow("write failed");
       expect(sender).not.toHaveBeenCalled();
     } finally {
       mark.mockRestore();
     }
     const id = rows[0]!.id;
     expect((await readDelivery(id)).status).toBe(failure === "ack" ? "OUTCOME_UNKNOWN" : "PENDING");
-    await db
-      .update(schema.notificationDelivery)
-      .set({ leaseUntil: "2000-01-01T00:00:00Z" })
-      .where(eq(schema.notificationDelivery.id, id));
-    await dispatchNotifications(afterSubmission(sender));
+    await deliver(id, afterSubmission(sender));
     expect(sender).toHaveBeenCalledTimes(failure === "ack" ? 0 : 1);
     expect((await readDelivery(id)).status).toBe(
       failure === "ack" ? "OUTCOME_UNKNOWN" : "ACCEPTED",
@@ -319,16 +389,16 @@ test.each(["write", "ack"] as const)(
 test("응답 유실은 자동 재제출하지 않고 오류 원문을 보존하지 않는다", async () => {
   const { rows } = await fixture();
   const sender = vi.fn().mockRejectedValue(new Error("sensitive-network-detail"));
-  const report = vi.fn();
-  await dispatchNotifications(afterSubmission(sender), report);
-  await dispatchNotifications(afterSubmission(sender), report);
+  const id = rows[0]!.id;
+  const schedule = vi.fn();
+  await expect(deliver(id, afterSubmission(sender), schedule)).resolves.toBe("OUTCOME_UNKNOWN");
+  await expect(deliver(id, afterSubmission(sender), schedule)).resolves.toBeUndefined();
   expect(sender).toHaveBeenCalledTimes(1);
-  expect(report.mock.calls).toEqual([["OUTCOME_UNKNOWN"]]);
+  expect(schedule).not.toHaveBeenCalled();
   expect(await readDelivery(rows[0]!.id)).toMatchObject({
     status: "OUTCOME_UNKNOWN",
     acceptedAt: null,
     lastErrorCode: null,
-    leaseToken: null,
     stoppedAt: expect.any(String),
   });
 });
@@ -344,21 +414,31 @@ test.each([
   const { rows } = await fixture();
   const sender = vi.fn();
   const before = Date.now();
-  await dispatchNotifications(async (_target, begin) => {
-    if (submitted && (await begin())) await sender();
-    throw new PushDeliveryError(code, delay);
-  });
+  const schedule = vi.fn<ScheduleRetry>().mockResolvedValue(undefined);
+  await deliver(
+    rows[0]!.id,
+    async (_target, begin) => {
+      if (submitted && (await begin())) await sender();
+      throw new PushDeliveryError(code, delay);
+    },
+    schedule,
+  );
   expect(sender).toHaveBeenCalledTimes(submitted ? 1 : 0);
   const row = await readDelivery(rows[0]!.id);
   expect(row.status).toBe(status);
   expect(row.acceptedAt).toBeNull();
+  expect(row.lastErrorCode).toBe(
+    code === "OUTCOME_UNKNOWN"
+      ? null
+      : code === "AUTHENTICATION" && !submitted
+        ? "TOKEN_UNAVAILABLE"
+        : code,
+  );
+  expect(schedule).toHaveBeenCalledTimes(status === "PENDING" ? 1 : 0);
   if (status === "PENDING") {
     expect(row.stoppedAt).toBeNull();
     expect(Date.parse(row.nextAttemptAt)).toBeGreaterThanOrEqual(before + delay);
-    await db
-      .update(schema.notificationDelivery)
-      .set({ status: "DISCARDED" })
-      .where(eq(schema.notificationDelivery.id, row.id));
+    expect(Date.parse(schedule.mock.calls[0]![1])).toBe(Date.parse(row.nextAttemptAt));
   } else expect(row.stoppedAt).not.toBeNull();
 });
 
@@ -377,7 +457,7 @@ test.each(["write", "ack", "persistent"] as const)(
         throw error;
       });
     try {
-      const run = dispatchNotifications(afterSubmission(sender));
+      const run = deliver(rows[0]!.id, afterSubmission(sender));
       if (failure === "persistent") await expect(run).rejects.toBe(error);
       else await run;
       expect(write).toHaveBeenCalledTimes(2);
@@ -385,7 +465,7 @@ test.each(["write", "ack", "persistent"] as const)(
     } finally {
       write.mockRestore();
     }
-    await dispatchNotifications(afterSubmission(sender));
+    await deliver(rows[0]!.id, afterSubmission(sender));
     expect(sender).toHaveBeenCalledTimes(1);
     expect(await readDelivery(rows[0]!.id)).toMatchObject(
       failure === "persistent"
@@ -394,3 +474,148 @@ test.each(["write", "ack", "persistent"] as const)(
     );
   },
 );
+
+describe("pg-boss 워커와 구 발송기 인계", () => {
+  const boss = createConsoleJobClient(url.toString(), { supervise: false });
+  const report = vi.fn();
+  const sender = vi.fn();
+  const send = afterSubmission(sender);
+  const delivery = schema.notificationDelivery;
+  const live = (id: string) => client`
+    select id, state, (extract(epoch from start_after) * 1000)::float8 as start_ms, retry_limit, output from pgboss.job_common
+    where name = ${pushQueue} and data->>'deliveryId' = ${id} and state in ('created','retry','active')`;
+  async function change(id: string, patch: Partial<typeof delivery.$inferInsert>) {
+    await db.update(delivery).set(patch).where(eq(delivery.id, id));
+  }
+  beforeAll(async () => {
+    boss.on("error", () => report("QUEUE"));
+    await boss.start();
+  });
+  beforeEach(() => {
+    vi.stubEnv("CONSOLE_PUSH_ENABLED", "true");
+    vi.stubEnv("OIOI_EPHEMERAL_BUILD", undefined);
+    sender.mockReset();
+    report.mockClear();
+  });
+  afterEach(async () => {
+    await stopPushWorker();
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+  afterAll(async () => {
+    await boss.stop();
+  });
+
+  test("동시 인계와 반복 기동은 유효 대기만 등록하고 기존 시각과 제출 불명 증거를 보존한다", async () => {
+    const { rows } = await fixture(10);
+    const ids = rows.map((r) => r.id);
+    const later = new Date(Date.now() + 600_000).toISOString();
+    await change(ids[1]!, { lastErrorCode: "QUOTA", nextAttemptAt: later });
+    await boss.send(pushQueue, { deliveryId: ids[1] }, { id: ids[1]! });
+    await change(ids[2]!, { leaseToken: createEntityId(), leaseUntil: future() });
+    await change(ids[3]!, { leaseToken: createEntityId(), leaseUntil: "2000-01-01T00:00:00Z" });
+    await change(ids[4]!, { lastErrorCode: "NETWORK" });
+    await change(ids[5]!, { lastErrorCode: "AUTHENTICATION" });
+    await change(ids[6]!, { expiresAt: "2000-01-01T00:00:00Z" });
+    await change(ids[7]!, { status: "OUTCOME_UNKNOWN" });
+    await change(ids[8]!, { status: "ACCEPTED", acceptedAt: new Date().toISOString() });
+    await change(ids[9]!, { lastErrorCode: "TOKEN_UNAVAILABLE", nextAttemptAt: later });
+    await boss.send(pushQueue, { deliveryId: ids[9] }, { id: ids[9]!, retryLimit: 3 });
+    await Promise.all([reconcilePushDeliveries(boss), reconcilePushDeliveries(boss)]);
+    expect(await live(ids[0]!)).toHaveLength(1);
+    expect(await live(ids[1]!)).toMatchObject([
+      { id: ids[1], start_ms: Date.parse(later), retry_limit: 3 },
+    ]);
+    expect(await live(ids[9]!)).toMatchObject([{ id: ids[9], start_ms: Date.parse(later) }]);
+    for (const id of ids.slice(2, 9)) expect(await live(id)).toHaveLength(0);
+    for (const id of ids.slice(2, 6))
+      expect((await readDelivery(id)).status).toBe("OUTCOME_UNKNOWN");
+    expect((await readDelivery(ids[6]!)).status).toBe("DISCARDED");
+    expect((await readDelivery(ids[7]!)).stoppedAt).toBeNull();
+    expect((await readDelivery(ids[8]!)).status).toBe("ACCEPTED");
+    await Promise.all([startPushWorker(send, report), startPushWorker(send, report)]);
+    await expect.poll(async () => (await readDelivery(ids[0]!)).status).toBe("ACCEPTED");
+    await stopPushWorker();
+    vi.stubEnv("CONSOLE_PUSH_ENABLED", "false");
+    await startPushWorker(send, report);
+    expect(await live(ids[1]!)).toHaveLength(1);
+    vi.stubEnv("CONSOLE_PUSH_ENABLED", "true");
+    await startPushWorker(send, report);
+    expect(await live(ids[1]!)).toHaveLength(1);
+    expect(sender).toHaveBeenCalledOnce();
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  test("누락·중복이 남으면 인계 전체를 롤백하고 워커를 시작하지 않는다", async () => {
+    const { rows } = await fixture(3);
+    const id = rows[0]!.id;
+    await change(rows[2]!.id, { lastErrorCode: "NETWORK" });
+    vi.spyOn(boss, "send").mockResolvedValueOnce(createEntityId());
+    await expect(reconcilePushDeliveries(boss)).rejects.toThrow("Incomplete");
+    expect(await live(id)).toHaveLength(0);
+    expect((await readDelivery(rows[2]!.id)).status).toBe("PENDING");
+    await boss.send(pushQueue, { deliveryId: id });
+    await boss.send(pushQueue, { deliveryId: id });
+    await expect(startPushWorker(send, report)).rejects.toThrow("startup failed");
+    expect(sender).not.toHaveBeenCalled();
+    expect((await readDelivery(rows[2]!.id)).status).toBe("PENDING");
+  });
+
+  test("명시적 거절은 다음 예약 하나와 함께 저장하고 재시작해도 일찍 발송하지 않는다", async () => {
+    const { rows } = await fixture();
+    const id = rows[0]!.id;
+    await db.transaction((tx) => enqueuePushDeliveries(tx, [{ deliveryId: id }]));
+    sender.mockRejectedValueOnce(new PushDeliveryError("QUOTA", 60_000));
+    await startPushWorker(send, report);
+    await expect.poll(async () => (await boss.getJobById(pushQueue, id))?.state).toBe("completed");
+    await stopPushWorker();
+    const row = await readDelivery(id);
+    expect(row).toMatchObject({ status: "PENDING", attemptCount: 1, lastErrorCode: "QUOTA" });
+    expect(await live(id)).toMatchObject([
+      { state: "created", start_ms: Date.parse(row.nextAttemptAt) },
+    ]);
+    await startPushWorker(send, report);
+    expect(await live(id)).toHaveLength(1);
+    expect(sender).toHaveBeenCalledOnce();
+    expect(report.mock.calls).toEqual([["QUOTA"]]);
+  });
+
+  test("제출 전 장애는 고정 코드로 재시도하고 수신 자격 회수 뒤에는 보내지 않는다", async () => {
+    const { rows } = await fixture();
+    const id = rows[0]!.id;
+    await db.transaction((tx) => enqueuePushDeliveries(tx, [{ deliveryId: id }]));
+    const failure = vi.fn().mockRejectedValue(new Error("private@example.test"));
+    await startPushWorker(failure, report);
+    await expect.poll(async () => (await boss.getJobById(pushQueue, id))?.state).toBe("retry");
+    await stopPushWorker();
+    expect((await boss.getJobById(pushQueue, id))?.output).toEqual({ code: "PROCESSING_FAILED" });
+    expect(await readDelivery(id)).toMatchObject({ status: "PENDING", attemptCount: 0 });
+    await db
+      .update(schema.pushInstallation)
+      .set({ bindingVersion: 2 })
+      .where(eq(schema.pushInstallation.id, rows[0]!.installationId));
+    await boss.update(pushQueue, undefined, { id, startAfter: new Date(Date.now() - 1000) });
+    await startPushWorker(send, report);
+    await expect.poll(async () => (await readDelivery(id)).status).toBe("DISCARDED");
+    expect(sender).not.toHaveBeenCalled();
+  });
+
+  test("두 소비자 중 하나만 획득하고 중단된 작업은 pg-boss가 회수한다", async () => {
+    const { rows } = await fixture();
+    const id = rows[0]!.id;
+    await db.transaction((tx) => enqueuePushDeliveries(tx, [{ deliveryId: id }]));
+    const fetched = (await Promise.all([boss.fetch(pushQueue), boss.fetch(pushQueue)])).flat();
+    expect(fetched.map((j) => j.id)).toEqual([id]);
+    await reconcilePushDeliveries(boss);
+    expect(await live(id)).toHaveLength(1);
+    // 합성 작업만 시간 초과로 만들고, 직전 감시 주기를 기다리지 않는다.
+    await client`update pgboss.job_common set started_on = now() - interval '2 minutes' where name = ${pushQueue} and id = ${id}`;
+    await client`update pgboss.queue set monitor_claim_on = now() - interval '2 minutes' where name = ${pushQueue}`;
+    await boss.supervise();
+    expect(await live(id)).toMatchObject([{ state: "retry" }]);
+    await boss.update(pushQueue, undefined, { id, startAfter: new Date(Date.now() - 1000) });
+    await startPushWorker(send, report);
+    await expect.poll(async () => (await readDelivery(id)).status).toBe("ACCEPTED");
+    expect(sender).toHaveBeenCalledOnce();
+  });
+});
