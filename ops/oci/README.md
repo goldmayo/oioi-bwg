@@ -507,6 +507,13 @@ Sentry는 기존 공용 프로젝트를 유지한다. GitHub `oci-development-im
 각 앱의 로컬 입력은 자신의 `.env.local`에 명시한다. `local`에서는 전송하지 않는다.
 새 프로젝트·DSN·GitHub 변수 생성을 이번 회수의 선행 조건으로 추가하지 않는다.
 
+#### 이미지 업로드 결과가 불명확할 때
+
+1. 감사 이력의 `image.requested` 기록 ID와 `image.storage`의 요청 ID를 대조한다. 서버는 확인된 결과의 DB 기록만 한 번 더 시도한다. 결과가 없으면 전체가 저장됐을 수도 있고, 거절 기록이 있어도 앞서 저장한 파생본은 남을 수 있다. 업로드를 자동 반복하지 않는다.
+2. 조회 승인을 받은 범위에서 요청의 자산 ID로 R2 객체 목록과 크기를 확인한다. 단일 파일은 `images/albums/<자산 ID>.<확장자>` 또는 `images/home-carousel/<자산 ID>.webp`다. 앨범 묶음은 `images/albums/v1/<자산 ID>/` 아래의 [기본 파일과 폭별 WebP](../../docs/architecture/11-content-i18n-assets-runtime-architecture.md)를 함께 확인한다. 감사 원장의 예정 바이트는 묶음 합계다. 합계만으로 완전성을 판단하지 않는다.
+3. `album.image_url`과 `home_carousel`의 `draft_slides`·`published_slides`에서 이미지 주소를 대조한다. 기본 파일을 참조하면 화면에서 파생본도 사용할 수 있다. DB에 참조가 없어도 저장 전 편집본이나 외부에서 쓸 수 있으므로 미사용 후보로만 남긴다.
+4. 불완전한 묶음을 재사용하거나 삭제하지 않는다. 담당자가 다시 업로드하기로 결정하면 새 자산 ID로 저장된다. 자산 파기는 보존 조건과 승인을 별도로 확인한다.
+
 ### 9.2.2. Console FCM 알림 활성화
 
 `CONSOLE_PUSH_ENABLED=false`가 기본이다. 알림 schema migration·앱 runtime role 권한을 먼저 검토하고 적용한다.
