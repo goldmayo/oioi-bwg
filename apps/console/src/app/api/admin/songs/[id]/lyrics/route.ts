@@ -3,6 +3,7 @@ import {
   adminSongMutationResultSchema,
   saveAdminSongLyricsSchema,
 } from "@oioi-bwg/contracts/song";
+import { recordSensitiveDenial } from "@oioi-bwg/server/services/console-access-audit";
 import { saveSongLyrics } from "@oioi-bwg/server/services/song-service";
 
 import { getRequestAuthorization, type RequestAuthorization } from "@/server/auth/request-context";
@@ -26,6 +27,7 @@ export async function PATCH(request: Request, context: SongLyricsRouteContext) {
     );
     return jsonResponse(adminSongMutationResultSchema, song);
   } catch (error) {
+    await recordSensitiveDenial(error, authorization?.context, "content");
     return toErrorResponse(error, {
       route: "/api/admin/songs/[id]/lyrics",
       ...readRequestObservation(request.headers, "/api/admin/songs/[id]/lyrics"),

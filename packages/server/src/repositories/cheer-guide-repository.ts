@@ -177,7 +177,7 @@ export async function removeEmptyCheerGuide(executor: DbExecutor, id: string) {
     const [row] = await executor
       .delete(cheerGuide)
       .where(and(eq(cheerGuide.id, id), sql`not (${guideHasHistory(cheerGuide.id)})`))
-      .returning({ id: cheerGuide.id });
+      .returning({ id: cheerGuide.id, songId: cheerGuide.songId });
     return row;
   } catch (error) {
     if (

@@ -2,6 +2,7 @@ import "server-only";
 
 import { createHash, createHmac } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import { auditAction } from "../audit/console-actions";
 import { decryptAdminMfaSecret } from "../auth/admin-mfa-crypto";
 import { verifyAdminMfaTotp } from "../auth/admin-mfa-totp";
 import {
@@ -11,6 +12,7 @@ import {
   type ConsoleLoginConfig,
 } from "../auth/console-better-auth";
 import { getDatabase, type Transaction } from "../db";
+import { createEntityId } from "../db/entity-id";
 import { createConsoleSessionReader } from "../auth/console-session-reader";
 import { deleteConsoleSession } from "../repositories/console-role-repository";
 import { disablePushInstallation } from "../repositories/push-installation-repository";
@@ -26,6 +28,8 @@ import {
   readLoginFacts,
   saveLoginProof,
 } from "../repositories/console-login-repository";
+import { recordAuthLimit } from "./console-access-audit";
+import { recordConsoleAudit } from "./console-audit";
 
 export { consoleCookieNames } from "../auth/console-better-auth";
 
@@ -41,6 +45,23 @@ function loginFailure(error: unknown): never {
 }
 
 type BrowserSession = { cookie: string | null; installationId?: string };
+
+function recordLogin(tx: Transaction, accountId: string, organizationId: string | null) {
+  return recordConsoleAudit(tx, {
+    id: createEntityId(),
+    organizationId,
+    actor: { channel: "console", accountId },
+    action: auditAction.loginSucceeded,
+    outcome: "success",
+    details: { method: organizationId === null ? "authJs" : "betterAuth" },
+  });
+}
+
+export function recordAuthJsLogin(accountId: string) {
+  return getDatabase()
+    .transaction((tx) => recordLogin(tx, accountId, null))
+    .catch(loginFailure);
+}
 
 async function previousSession(config: ConsoleLoginConfig, browser?: BrowserSession) {
   if (!browser?.cookie) return null;
@@ -147,10 +168,10 @@ async function verifyChallenge(
   const secret = decryptAdminMfaSecret(facts.id, encryptedSecret, config.mfaKey);
   const step = verifyAdminMfaTotp(secret, code, Math.floor(Date.now() / 1000));
   const release = await previousSession(config, browser);
-  const session = await db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     await recheck(tx, facts);
     const login = await verifyConsoleTotp(tx, config, challenge, code);
-    if (!login) return null;
+    if (login.status !== "verified") return login;
     if (login.userId !== facts.id || step === null) deny();
     if ((await consumeLoginProof(tx, proof)).length !== 1) deny();
     const consumed = await consumeAdminMfaStep(
@@ -171,8 +192,10 @@ async function verifyChallenge(
     )
       deny();
     await release?.(tx);
-    return login.session;
+    await recordLogin(tx, facts.id, facts.organizationId);
+    return { status: login.status, session: login.session };
   });
-  // 인증 실패 자체는 트랜잭션 밖에서 전달해야 실패 횟수가 유지된다.
-  return session ?? deny();
+  // 실패 횟수와 잠금을 먼저 커밋한다. 제한 감사 저장과 인증 거절은 그 뒤에 처리한다.
+  if (result.status === "limited") await recordAuthLimit(facts.organizationId, "mfa");
+  return result.status === "verified" ? result.session : deny();
 }

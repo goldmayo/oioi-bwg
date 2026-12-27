@@ -1,5 +1,7 @@
 import { entityIdSchema } from "@oioi-bwg/contracts/entity-id";
 import { waveformDataSchema, waveformJobSchema } from "@oioi-bwg/contracts/waveform";
+import type { RequestContext } from "@oioi-bwg/server/auth/request-context";
+import { recordSensitiveDenial } from "@oioi-bwg/server/services/console-access-audit";
 import { getSongWaveform, importSongWaveform } from "@oioi-bwg/server/services/waveform-service";
 import { z } from "zod";
 
@@ -26,8 +28,9 @@ export async function GET(request: Request, params: { params: Promise<{ id: stri
   }
 }
 export async function PUT(request: Request, params: { params: Promise<{ id: string }> }) {
+  let context: RequestContext | undefined;
   try {
-    const { context } = await authorizeOperatorRequest(request);
+    context = (await authorizeOperatorRequest(request)).context;
     const id = entityIdSchema.parse((await params.params).id);
     const writeMode = z
       .enum(["if-absent", "replace"])
@@ -39,6 +42,7 @@ export async function PUT(request: Request, params: { params: Promise<{ id: stri
     wakeNotificationDispatcher();
     return operatorNoStore(jsonResponse(waveformJobSchema, job));
   } catch (error) {
+    await recordSensitiveDenial(error, context, "waveform");
     return operatorNoStore(
       toErrorResponse(error, { route, ...readRequestObservation(request.headers, route) }),
       error,

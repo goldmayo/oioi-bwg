@@ -1,6 +1,7 @@
 import { consolePolicy } from "@oioi-bwg/authorization";
 import { waveformAcceptedSchema, waveformRequestSchema } from "@oioi-bwg/contracts/waveform";
 import { AppError } from "@oioi-bwg/server/errors/app-error";
+import { recordSensitiveDenial } from "@oioi-bwg/server/services/console-access-audit";
 import { requestWaveformJob } from "@oioi-bwg/server/services/waveform-service";
 
 import {
@@ -9,6 +10,7 @@ import {
   requireUser,
 } from "@/server/auth/request-context";
 import { jsonResponse, parseJsonRequest, toErrorResponse } from "@/server/http/api-response";
+import { assertConsoleOrigin } from "@/server/http/console-origin";
 import { acceptWaveformResult } from "@/server/notifications/waveform-result";
 import { enqueueWaveform } from "@/server/waveform/enqueue";
 
@@ -20,8 +22,11 @@ export async function POST(request: Request) {
   try {
     const config = getWaveformGenerationConfig();
     if (!config.enabled) throw new AppError("FORBIDDEN");
-    authorization = await getRequestAuthorization();
-    requireUser(authorization.context);
+    const verified = await getRequestAuthorization();
+    requireUser(verified.context);
+    // 출처 오류를 로그인한 사용자의 업무 거절로 귀속하지 않는다.
+    assertConsoleOrigin(request.headers);
+    authorization = verified;
     if (!consolePolicy.canManage(authorization.context.ability)) throw new AppError("FORBIDDEN");
     const { songId } = await parseJsonRequest(request, waveformRequestSchema);
     const { job, created } = await requestWaveformJob(
@@ -54,6 +59,7 @@ export async function POST(request: Request) {
       },
     );
   } catch (error) {
+    await recordSensitiveDenial(error, authorization?.context, "waveform");
     const response = toErrorResponse(error, {
       route: "/api/admin/waveform-jobs",
       ...readRequestObservation(request.headers, "/api/admin/waveform-jobs"),

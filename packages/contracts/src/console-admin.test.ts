@@ -7,6 +7,24 @@ const role = "editor";
 const permission = { HomeCarousel: ["upload", "read"], WaveformSource: ["register", "read"] };
 const overview = { roles: [{ id, role, permission }], members: [], invitations: [] };
 
+it.each([
+  ["ad***@e***", true],
+  ["***@e***", true],
+  ["***", true],
+  ["admin@example.invalid", false],
+  ["ad***@example.invalid", false],
+  ["admin***@e***", false],
+  ["ad***@e***.invalid", false],
+  ["ad***@e***\n", false],
+  ["***@***", false],
+  ["", false],
+] as const)("관리자·초대 응답에서 고정된 마스킹 형식만 허용한다 (%j)", (email, allowed) => {
+  const members = [{ userId: id, email, role }];
+  const invitations = [{ id, email, role, expiresAt: "2027-01-01T00:00:00.000Z" }];
+  expect(adminOverviewSchema.safeParse({ ...overview, members }).success).toBe(allowed);
+  expect(adminOverviewSchema.safeParse({ ...overview, invitations }).success).toBe(allowed);
+});
+
 it.each(Object.entries(PERMISSION_MATRIX))(
   "%s 위임 범위는 중복이 없고 슈퍼 전용 행동과 겹치지 않는다",
   (subject, { delegatable, required, superOnly }) => {

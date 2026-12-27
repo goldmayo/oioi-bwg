@@ -2,6 +2,8 @@ import { adminPaths, getAdminPageId } from "@/shared/config/admin-routes";
 
 /** 앱이 소유한 경로만 고정 template/operation으로 축약한다. 원문 경로는 반환하지 않는다. */
 const routes = {
+  [adminPaths.audit]: "admin-audit",
+  "/api/admin/audit": "admin-audit-api",
   [adminPaths.homeCarousel]: "admin-home-carousel",
   "/api/admin/home-carousel": "admin-home-carousel-api",
   "/api/admin/home-carousel/draft": "admin-home-carousel-draft-api",

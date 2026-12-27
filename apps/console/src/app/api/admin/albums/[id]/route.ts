@@ -4,6 +4,7 @@ import {
   saveAdminAlbumSchema,
 } from "@oioi-bwg/contracts/album";
 import { deleteAlbum, editAlbum } from "@oioi-bwg/server/services/album-service";
+import { recordSensitiveDenial } from "@oioi-bwg/server/services/console-access-audit";
 
 import { getRequestAuthorization, type RequestAuthorization } from "@/server/auth/request-context";
 import { jsonResponse, parseJsonRequest, toErrorResponse } from "@/server/http/api-response";
@@ -27,6 +28,7 @@ export async function PATCH(request: Request, context: AlbumRouteContext) {
     );
     return jsonResponse(albumSummarySchema, album);
   } catch (error) {
+    await recordSensitiveDenial(error, authorization?.context, "content");
     return toErrorResponse(error, {
       route: "/api/admin/albums/[id]",
       ...readRequestObservation(request.headers, "/api/admin/albums/[id]"),
@@ -43,6 +45,7 @@ export async function DELETE(request: Request, context: AlbumRouteContext) {
     await deleteAlbum((authorization = await getRequestAuthorization()).context, id);
     return new Response(null, { status: 204 });
   } catch (error) {
+    await recordSensitiveDenial(error, authorization?.context, "content");
     return toErrorResponse(error, {
       route: "/api/admin/albums/[id]",
       ...readRequestObservation(request.headers, "/api/admin/albums/[id]"),

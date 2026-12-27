@@ -77,7 +77,7 @@ it("시스템 역할을 위임으로 복원하지 않고 발급된 연결에는 
   ).toBeNull();
   expect(readDelegatedAbility("editor", "{")).toBeNull();
   expect(buildSuperAdminAbility().can("publish", "HomeCarousel")).toBe(true);
-  expect(createOperatorContext("actor").ability.rules).toEqual([
+  expect(createOperatorContext("actor", null).ability.rules).toEqual([
     { action: operator, subject: "WaveformSource" },
   ]);
 });

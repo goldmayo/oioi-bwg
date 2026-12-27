@@ -8,7 +8,7 @@ import gsap from "gsap";
 import { ScrollToPlugin } from "gsap/ScrollToPlugin";
 import { toast } from "sonner";
 
-import type { Album } from "@/entities/album";
+import { type Album, AlbumCover } from "@/entities/album";
 
 import { analytics } from "@/shared/lib/analytics";
 import { cn } from "@/shared/lib/utils";
@@ -190,7 +190,11 @@ export function LyricsViewerClient({ song, album }: LyricsViewerClientProps) {
           <YouTubePlayer
             key={song.youtubeId}
             videoId={song.youtubeId}
-            posterUrl={album?.imgUrl}
+            poster={
+              album?.imgUrl ? (
+                <AlbumCover src={album.imgUrl} alt="" sizes="(min-width: 48rem) 40vw, 100vw" />
+              ) : undefined
+            }
             onTimeUpdate={handleTimeUpdate}
             onPlayerReady={setPlayer}
             className="aspect-auto h-full border-0"

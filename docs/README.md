@@ -19,7 +19,7 @@
 
 ## 아직 결정되지 않은 설계
 
-- Console 담당자는 [파형에서 시각 고르기](blueprints/console/WAVEFORM-SELECTION.md)와 [감사·개인정보 처리](blueprints/console/AUDIT-PRIVACY.md)를 검토할 때 기존 동작과 제안을 구분한다.
+- Console 담당자는 [파형에서 시각 고르기](blueprints/console/WAVEFORM-SELECTION.md)와 [감사 기록 실패·보존 조건](blueprints/console/AUDIT-PRIVACY.md)를 검토할 때 기존 동작과 제안을 구분한다.
 - 플랫폼 담당자는 [로컬 DB 설정](blueprints/platform/LOCAL-DB.md)과 [오류 정보 정제](blueprints/platform/OBSERVABILITY.md)의 적용 조건을 확인한다.
 - 채택 시 담당자가 해당 계약과 반복 안내에 반영한다. 기각·대체 시 결정 근거를 남기고 검토안을 회수한다. 구현 여부와 우선순위는 이슈에서 결정한다.
 

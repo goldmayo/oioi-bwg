@@ -3,6 +3,7 @@ import {
   adminSongMutationResultSchema,
   createAdminSongSchema,
 } from "@oioi-bwg/contracts/song";
+import { recordSensitiveDenial } from "@oioi-bwg/server/services/console-access-audit";
 import { createSong, listAdminSongs } from "@oioi-bwg/server/services/song-service";
 
 import { getRequestAuthorization, type RequestAuthorization } from "@/server/auth/request-context";
@@ -31,6 +32,7 @@ export async function POST(request: Request) {
     const song = await createSong((authorization = await getRequestAuthorization()).context, input);
     return jsonResponse(adminSongMutationResultSchema, song, { status: 201 });
   } catch (error) {
+    await recordSensitiveDenial(error, authorization?.context, "content");
     return toErrorResponse(error, {
       route: "/api/admin/songs",
       ...readRequestObservation(request.headers, "/api/admin/songs"),

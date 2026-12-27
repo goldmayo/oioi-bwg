@@ -76,13 +76,13 @@ function Probe() {
     </>
   );
 }
-it("해제 중 연결이 끊겨도 등록 ID를 보존하고 재연결에 회수를 재시도한다", async () => {
+it("등록 식별자를 보관하지 않고 해제 실패 시 재연결에 한 번만 재시도한다", async () => {
   server.use(
-    handlers.delete("*/api/admin/push-installations/:id", () => HttpResponse.error(), {
+    handlers.delete("*/api/admin/push-installations", () => HttpResponse.error(), {
       once: true,
     }),
     handlers.delete(
-      "*/api/admin/push-installations/:id",
+      "*/api/admin/push-installations",
       () => new HttpResponse(null, { status: 204 }),
     ),
   );
@@ -94,12 +94,43 @@ it("해제 중 연결이 끊겨도 등록 ID를 보존하고 재연결에 회수
     </queryFixture.wrapper>,
   );
   await screen.findByText("enabled");
-  expect(localStorage.getItem("oioi:push-installation:v1")).toBe(id);
+  expect(localStorage.getItem("oioi:push-installation:v1")).toBeNull();
+  expect(localStorage.getItem("oioi:push-registered:v1")).toBe("true");
+  await waitFor(() => expect(client.getMutationCache().getAll()).toHaveLength(0));
   fireEvent.click(screen.getByRole("button", { name: "끄기" }));
   await waitFor(() => expect(mocks.disconnect).toHaveBeenCalledOnce());
-  expect(localStorage.getItem("oioi:push-installation:v1")).toBe(id);
+  expect(localStorage.getItem("oioi:push-disabled:v1")).toBe("true");
+  expect(localStorage.getItem("oioi:push-registered:v1")).toBe("true");
   fireEvent(window, new Event("online"));
-  await waitFor(() => expect(localStorage.getItem("oioi:push-installation:v1")).toBeNull());
+  fireEvent(window, new Event("focus"));
+  await waitFor(() => expect(localStorage.getItem("oioi:push-registered:v1")).toBeNull());
+  expect(localStorage.getItem("oioi:push-disabled:v1")).toBe("true");
   expect(vi.mocked(http.delete)).toHaveBeenCalledTimes(2);
   expect(mocks.connect).toHaveBeenCalledTimes(1);
+});
+
+it("기존 설치 ID는 푸시 설정이 없는 기기에서도 정리하고 끄기 설정은 유지한다", async () => {
+  localStorage.setItem("oioi:push-installation:v1", id);
+  localStorage.setItem("oioi:push-disabled:v1", "true");
+  server.use(
+    handlers.delete(
+      "*/api/admin/push-installations",
+      () => new HttpResponse(null, { status: 204 }),
+    ),
+  );
+  const tree = (value: typeof config | null) => (
+    <queryFixture.wrapper>
+      <NotificationProvider accountId={id} config={value}>
+        <Probe />
+      </NotificationProvider>
+    </queryFixture.wrapper>
+  );
+  const { rerender } = render(tree(null));
+  expect(localStorage.getItem("oioi:push-installation:v1")).toBeNull();
+  expect(localStorage.getItem("oioi:push-registered:v1")).toBe("true");
+  rerender(tree(config));
+  await waitFor(() => expect(localStorage.getItem("oioi:push-registered:v1")).toBeNull());
+  expect(localStorage.getItem("oioi:push-disabled:v1")).toBe("true");
+  expect(http.delete).toHaveBeenCalledExactlyOnceWith("/api/admin/push-installations");
+  expect(mocks.connect).not.toHaveBeenCalled();
 });

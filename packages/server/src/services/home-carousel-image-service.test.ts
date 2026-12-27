@@ -5,10 +5,21 @@ import { buildDelegatedConsoleAbility } from "../auth/console-ability";
 
 const upload = vi.hoisted(() => vi.fn());
 vi.mock("../storage/upload-public-asset", () => ({ uploadPublicAsset: upload }));
+vi.mock("../db", () => ({
+  getDatabase: () => ({ transaction: (run: () => Promise<void>) => run() }),
+}));
+vi.mock("./console-audit", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./console-audit")>()),
+  recordConsoleAudit: vi.fn(),
+}));
 import { uploadHomeCarouselImage } from "./home-carousel-image-service";
 
 const id = "019a0170-0000-7000-8000-000000000001";
-const admin = { user: { id }, ability: buildAbility({ accountId: id, role: "ADMIN" }) };
+const admin = {
+  user: { id },
+  organizationId: null,
+  ability: buildAbility({ accountId: id, role: "ADMIN" }),
+};
 beforeEach(() => {
   vi.clearAllMocks();
   upload.mockResolvedValue({ url: "https://assets.example.test/image.webp" });
@@ -19,6 +30,7 @@ it.each(["png", "jpeg", "webp", "avif"] as const)(
     const bytes = await sharp({
       create: { width: 80, height: 30, channels: 3, background: "#204050" },
     })
+      .withExif({ IFD0: { Artist: "synthetic-artist" } })
       .toFormat(format)
       .toBuffer();
     const file = new File([new Uint8Array(bytes)], "banner", { type: `image/${format}` });
@@ -31,7 +43,9 @@ it.each(["png", "jpeg", "webp", "avif"] as const)(
     const input = upload.mock.calls[0]![0];
     expect(input.objectKey).toMatch(/^images\/home-carousel\/[0-9a-f-]+\.webp$/);
     expect(input.contentType).toBe("image/webp");
-    expect((await sharp(input.body).metadata()).format).toBe("webp");
+    const metadata = await sharp(input.body).metadata();
+    expect(metadata.format).toBe("webp");
+    expect(metadata.exif).toBeUndefined();
   },
 );
 it("형식 위조·손상·빈 파일·용량 초과는 storage 호출 전에 거절한다", async () => {
@@ -63,7 +77,7 @@ it("초안 편집 권한과 이미지 업로드 권한을 구분한다", async (
   expect(read).not.toHaveBeenCalled();
   const uploader = buildDelegatedConsoleAbility({ HomeCarousel: ["read", "upload"] });
   await expect(
-    uploadHomeCarouselImage({ user: { id }, ability: uploader }, file),
+    uploadHomeCarouselImage({ user: { id }, organizationId: null, ability: uploader }, file),
   ).resolves.toMatchObject({ width: 2, height: 2 });
   expect(read).toHaveBeenCalledOnce();
   expect(upload).toHaveBeenCalledOnce();

@@ -390,7 +390,9 @@ pnpm db:import-guides apply .local/p07-guide-map.json --actor '<ADMIN UUID>' --e
 다시 쓰지 않고 원본 그대로 복사한다. Song의 가사·기존 flag·slug·연결 관계는 보존한다.
 
 `check`는 이관 가능 여부만 검사한다. `apply`는 Song별 transaction으로 guide·snapshot·PUBLISH와
-포인터를 함께 만든다. 파일 전체가 하나의 transaction은 아니므로 처리한 곡별 결과를 보존하고,
+포인터와 이관 감사 기록을 함께 만든다. 실제 변경에는 실행 호스트의 UID가 필요하다. 실행 한 번을
+같은 `batchId`로 묶고 곡별 최초 공개 ID를 작업 ID로 사용한다. UID를 확인할 수 없는 환경에서는
+변경을 거절한다. 파일 전체가 하나의 transaction은 아니므로 처리한 곡별 결과를 보존하고,
 중간 실패 시 같은 대응표로 재확인한다. 같은 UUID·내용이 이미 이관됐으면 unchanged이며 이후 저장이나
 다른 대응표가 적용됐으면 중단한다. 같은 곡을 두 모드로 자동 복제하지 않는다. 원 작성자는 미상 null,
 공개 행위자는 실제 지정 ADMIN이다. 기존 편집기와 경합하면 둘 중 하나만 성공하고 다른 입력은 거절한다.

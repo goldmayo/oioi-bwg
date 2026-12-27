@@ -1,12 +1,18 @@
 // @vitest-environment node
 
+import type { NextAuthConfig } from "next-auth";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { reportAuthError } from "@/server/observability/auth-error-reporter";
 import { reportServerError } from "@/server/observability/server-error-reporter";
 
 vi.mock("@/server/observability/server-error-reporter", () => ({ reportServerError: vi.fn() }));
+const recordAuthLimit = vi.hoisted(() => vi.fn());
+vi.mock("@oioi-bwg/server/services/console-access-audit", () => ({ recordAuthLimit }));
+const recordAuthJsLogin = vi.hoisted(() => vi.fn());
+vi.mock("@oioi-bwg/server/services/console-login-service", () => ({ recordAuthJsLogin }));
 
+let authConfig: () => Promise<NextAuthConfig>;
 vi.mock("next-auth", async () => {
   const { createRequire } = await import("node:module");
   const require = createRequire(import.meta.url);
@@ -16,14 +22,17 @@ vi.mock("next-auth", async () => {
   );
   return {
     ...errors,
-    default: () => ({ signIn: authSignIn, signOut: authSignOut, auth: vi.fn(), handlers: {} }),
+    default: (getConfig: typeof authConfig) => {
+      authConfig = getConfig;
+      return { signIn: authSignIn, signOut: authSignOut, auth: vi.fn(), handlers: {} };
+    },
   };
 });
 const authSignIn = vi.hoisted(() => vi.fn());
 const authSignOut = vi.hoisted(() => vi.fn());
 const getHeaders = vi.hoisted(() => vi.fn());
 vi.mock("@/server/auth/authenticate-console", () => ({ authenticateConsole: vi.fn() }));
-vi.mock("next/headers", () => ({ headers: getHeaders }));
+vi.mock("next/headers", () => ({ headers: getHeaders, cookies: async () => new Map() }));
 
 let limiter: typeof import("./console-mfa-limiter");
 beforeEach(async () => {
@@ -55,6 +64,8 @@ describe("인증 전환 시 기존 서버 액션 차단", () => {
 });
 
 describe("Console MFA 예약", () => {
+  const attempt = (identifier: string, headers = new Headers()) =>
+    limiter.reserveConsoleMfaAttempt(identifier, headers, null, "login");
   const trusted = (ip: string) =>
     new Headers({
       host: "console.example.com",
@@ -64,16 +75,19 @@ describe("Console MFA 예약", () => {
     });
   it("검증된 IP 두 개는 독립적이며 IP가 바뀌어도 계정 제한은 유지한다", async () => {
     vi.stubEnv("CONSOLE_ORIGIN", "https://console.example.com");
-    for (let i = 0; i < 20; i++)
-      await limiter.reserveConsoleMfaAttempt(`${i}@example.test`, trusted("203.0.113.1"));
-    await expect(
-      limiter.reserveConsoleMfaAttempt("new@example.test", trusted("203.0.113.1")),
-    ).rejects.toBeInstanceOf(limiter.ConsoleMfaRateLimited);
-    for (let i = 0; i < 5; i++)
-      await limiter.reserveConsoleMfaAttempt("shared@example.test", trusted("203.0.113.2"));
-    await expect(
-      limiter.reserveConsoleMfaAttempt("shared@example.test", trusted("203.0.113.3")),
-    ).rejects.toBeInstanceOf(limiter.ConsoleMfaRateLimited);
+    for (let i = 0; i < 20; i++) await attempt(`${i}@example.test`, trusted("203.0.113.1"));
+    expect(recordAuthLimit).not.toHaveBeenCalled();
+    await expect(attempt("new@example.test", trusted("203.0.113.1"))).rejects.toBeInstanceOf(
+      limiter.ConsoleMfaRateLimited,
+    );
+    for (let i = 0; i < 5; i++) await attempt("shared@example.test", trusted("203.0.113.2"));
+    await expect(attempt("shared@example.test", trusted("203.0.113.3"))).rejects.toBeInstanceOf(
+      limiter.ConsoleMfaRateLimited,
+    );
+    expect(recordAuthLimit.mock.calls).toEqual([
+      [null, "login"],
+      [null, "login"],
+    ]);
   });
   it("IPv6 표현과 IPv4 mapped 주소를 정규화하고 임의 헤더는 사용하지 않는다", () => {
     vi.stubEnv("CONSOLE_ORIGIN", "https://console.example.com");
@@ -97,7 +111,7 @@ describe("Console MFA 예약", () => {
   it("정규화한 한 계정의 동시 요청은 정확히 다섯 건만 허용한다", async () => {
     const results = await Promise.allSettled(
       Array.from({ length: 12 }, (_, i) =>
-        limiter.reserveConsoleMfaAttempt(i % 2 ? " ADMIN@example.test " : "admin@example.test"),
+        attempt(i % 2 ? " ADMIN@example.test " : "admin@example.test"),
       ),
     );
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(5);
@@ -111,73 +125,77 @@ describe("Console MFA 예약", () => {
 
   it("초과 거절은 예약으로 남지 않아 성공한 동시 요청 뒤 다시 시도할 수 있다", async () => {
     const results = await Promise.allSettled(
-      Array.from({ length: 12 }, () => limiter.reserveConsoleMfaAttempt("admin@example.test")),
+      Array.from({ length: 12 }, () => attempt("admin@example.test")),
     );
     for (const result of results) if (result.status === "fulfilled") await result.value();
-    for (let i = 0; i < 5; i++) await limiter.reserveConsoleMfaAttempt("admin@example.test");
+    for (let i = 0; i < 5; i++) await attempt("admin@example.test");
   });
 
   it("계정을 바꿔도 공통 IP 예약 스무 건을 우회하지 못한다", async () => {
     const results = await Promise.allSettled(
-      Array.from({ length: 30 }, (_, i) => limiter.reserveConsoleMfaAttempt(`${i}@example.test`)),
+      Array.from({ length: 30 }, (_, i) => attempt(`${i}@example.test`)),
     );
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(20);
   });
 
   it("성공은 자신의 예약만 한 번 환급하고 다른 실패는 보존한다", async () => {
     const successes = await Promise.all(
-      Array.from({ length: 5 }, () => limiter.reserveConsoleMfaAttempt("admin@example.test")),
+      Array.from({ length: 5 }, () => attempt("admin@example.test")),
     );
     await successes[0]();
     await successes[0]();
-    await limiter.reserveConsoleMfaAttempt("admin@example.test");
-    await expect(limiter.reserveConsoleMfaAttempt("admin@example.test")).rejects.toBeInstanceOf(
+    await attempt("admin@example.test");
+    await expect(attempt("admin@example.test")).rejects.toBeInstanceOf(
       limiter.ConsoleMfaRateLimited,
     );
     // 계정 초과에서 예약한 IP는 환급하므로 남은 15건은 다른 계정에 사용 가능하다.
-    for (let i = 0; i < 15; i++) await limiter.reserveConsoleMfaAttempt(`${i}@example.test`);
-    await expect(limiter.reserveConsoleMfaAttempt("other@example.test")).rejects.toBeInstanceOf(
+    for (let i = 0; i < 15; i++) await attempt(`${i}@example.test`);
+    await expect(attempt("other@example.test")).rejects.toBeInstanceOf(
       limiter.ConsoleMfaRateLimited,
     );
   });
 
   it("만료된 예약의 늦은 성공이 새 window의 실패를 환급하지 않는다", async () => {
-    const lateSuccess = await limiter.reserveConsoleMfaAttempt("admin@example.test");
+    const lateSuccess = await attempt("admin@example.test");
     await vi.advanceTimersByTimeAsync(300_000);
-    for (let i = 0; i < 5; i++) await limiter.reserveConsoleMfaAttempt("admin@example.test");
+    for (let i = 0; i < 5; i++) await attempt("admin@example.test");
     await lateSuccess();
-    await expect(limiter.reserveConsoleMfaAttempt("admin@example.test")).rejects.toBeInstanceOf(
+    await expect(attempt("admin@example.test")).rejects.toBeInstanceOf(
       limiter.ConsoleMfaRateLimited,
     );
-    for (let i = 0; i < 15; i++) await limiter.reserveConsoleMfaAttempt(`${i}@example.test`);
-    await expect(limiter.reserveConsoleMfaAttempt("other@example.test")).rejects.toBeInstanceOf(
+    for (let i = 0; i < 15; i++) await attempt(`${i}@example.test`);
+    await expect(attempt("other@example.test")).rejects.toBeInstanceOf(
       limiter.ConsoleMfaRateLimited,
     );
   });
 
   it("성공이 많아도 계정 key 상한을 유지하고 TTL 이후 공간을 회수한다", async () => {
     for (let i = 0; i < 1_024; i++) {
-      const refund = await limiter.reserveConsoleMfaAttempt(`${i}@example.test`);
+      const refund = await attempt(`${i}@example.test`);
       await refund();
     }
-    await expect(limiter.reserveConsoleMfaAttempt("overflow@example.test")).rejects.toMatchObject({
+    await expect(attempt("overflow@example.test")).rejects.toMatchObject({
       retryAfterSeconds: 300,
     });
     await vi.advanceTimersByTimeAsync(300_000);
-    await expect(limiter.reserveConsoleMfaAttempt("overflow@example.test")).resolves.toBeTypeOf(
-      "function",
-    );
+    await expect(attempt("overflow@example.test")).resolves.toBeTypeOf("function");
   });
 
   it("Next의 다른 bundle에서 다시 읽어도 기존 제한을 유지한다", async () => {
-    for (let i = 0; i < 5; i++) await limiter.reserveConsoleMfaAttempt("admin@example.test");
+    for (let i = 0; i < 5; i++) await attempt("admin@example.test");
     vi.resetModules();
     const secondBundle = await import("./console-mfa-limiter");
-    await expect(secondBundle.reserveConsoleMfaAttempt("admin@example.test")).rejects.toMatchObject(
-      {
-        retryAfterSeconds: 300,
-      },
-    );
+    await expect(
+      secondBundle.reserveConsoleMfaAttempt(
+        "admin@example.test",
+        new Headers(),
+        null,
+        "enrollment",
+      ),
+    ).rejects.toMatchObject({
+      retryAfterSeconds: 300,
+    });
+    expect(recordAuthLimit.mock.calls).toEqual([[null, "enrollment"]]);
   });
 
   it("Auth adapter만 예상 제한을 CredentialsSignin으로 변환하고 내부 장애 보고에서 제외한다", async () => {
@@ -194,6 +212,28 @@ describe("Console MFA 예약", () => {
 });
 
 describe("로그인/로그아웃 Action 경계", () => {
+  it("Auth.js 로그인 이벤트는 MFA가 확인된 계정 ID만 기록하며 푸시 쿠키에 의존하지 않는다", async () => {
+    vi.stubEnv("CONSOLE_AUTH_SECRET", "c".repeat(32));
+    await import("@/auth");
+    const config = await authConfig();
+    const onSignIn = config.events!.signIn!;
+    const id = "019a0170-0000-7000-8000-00000000002a";
+    await onSignIn({ user: { id } });
+    await onSignIn({ user: { mfaVerified: true, mfaVersion: 7 } });
+    expect(recordAuthJsLogin).not.toHaveBeenCalled();
+    const user = { id, email: "private@example.test", mfaVerified: true as const, mfaVersion: 7 };
+    await onSignIn({ user });
+    await config.events!.signOut!({ token: { sub: id } });
+    expect(recordAuthJsLogin.mock.calls).toEqual([[id]]);
+    expect(reportServerError).not.toHaveBeenCalled();
+    recordAuthJsLogin.mockRejectedValueOnce(new Error(user.email));
+    await onSignIn({ user });
+    expect(reportServerError).toHaveBeenCalledExactlyOnceWith(
+      new Error("Console login audit failed"),
+      expect.objectContaining({ event: "auth.failure" }),
+    );
+  });
+
   it("로그인 성공은 쿠키 발급 후 반환하고 이동 옵션은 서버가 고정한다", async () => {
     const { signIn } = await import("@/auth");
     authSignIn.mockResolvedValue("http://127.0.0.1:3001/admin");

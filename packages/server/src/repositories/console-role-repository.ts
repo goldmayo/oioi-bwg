@@ -104,9 +104,16 @@ export async function restoreMember(
   return true;
 }
 
-// 원문을 애플리케이션이나 브라우저로 전달하지 않는다. 짧은 주소도 전체 로컬 부분을 숨긴다.
+// 표시 가능한 주소만 일부 노출한다. 별표를 포함하거나 형식이 불분명한 값은 전부 가린다.
 function maskedEmail(email: typeof auth.user.email | typeof invitation.email) {
-  return sql<string>`case when strpos(${email}, '@') > 3 then left(${email},2) else '' end || '***@' || left(split_part(${email},'@',2),1) || '***'`;
+  return sql<string>`case
+    when length(${email}) <= 254
+      and ${email} collate "C" ~* '^[a-z0-9]+([._+-][a-z0-9]+)*@[a-z0-9]+([.-][a-z0-9]+)*[.][a-z]{2,}$'
+    then
+      case when ${email} collate "C" ~* '^[a-z0-9]{2}[^@]' then left(${email}, 2) else '' end
+      || '***@' || left(split_part(${email}, '@', 2), 1) || '***'
+    else '***'
+  end`;
 }
 
 export async function managementOverview(tx: Transaction, organizationId: string) {

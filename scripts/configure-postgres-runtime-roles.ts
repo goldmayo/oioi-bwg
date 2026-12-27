@@ -4,7 +4,12 @@ import postgres, { type TransactionSql } from "postgres";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 const PRODUCTION_ACK = "I_UNDERSTAND_THIS_CHANGES_DATABASE_ROLES";
-const APPEND_ONLY = ["console_auth_transfer", "console_admin_registration", "console_admin_event"];
+const APPEND_ONLY = [
+  "console_auth_transfer",
+  "console_admin_registration",
+  "console_admin_event",
+  "console_audit_event",
+];
 const APPLICATION_TABLES = [
   "album",
   "song",
@@ -170,7 +175,7 @@ export async function configurePostgresRuntimeRoles({
 
       for (const table of APPLICATION_TABLES) {
         if (APPEND_ONLY.includes(table)) {
-          await sql`revoke update, delete, truncate on table public.${sql(table)} from ${sql(appRole)}`;
+          await sql`revoke all privileges on table public.${sql(table)} from ${sql(appRole)}`;
           await sql`grant select, insert on table public.${sql(table)} to ${sql(appRole)}`;
           continue;
         }
@@ -249,20 +254,29 @@ export async function configurePostgresRuntimeRoles({
       for (const table of APPLICATION_TABLES) {
         const qualifiedName = `public.${quoteIdentifier(table)}`;
         const [privileges] = await application<
-          { can_delete: boolean; can_insert: boolean; can_select: boolean; can_update: boolean }[]
+          {
+            can_delete: boolean;
+            can_insert: boolean;
+            can_select: boolean;
+            can_update: boolean;
+            can_modify_history: boolean;
+          }[]
         >`
           select
             has_table_privilege(current_user, ${qualifiedName}, 'select') as can_select,
             has_table_privilege(current_user, ${qualifiedName}, 'insert') as can_insert,
             has_table_privilege(current_user, ${qualifiedName}, 'update') as can_update,
-            has_table_privilege(current_user, ${qualifiedName}, 'delete') as can_delete
+            has_table_privilege(current_user, ${qualifiedName}, 'delete') as can_delete,
+            has_any_column_privilege(current_user, ${qualifiedName}, 'update')
+              or has_table_privilege(current_user, ${qualifiedName}, 'truncate, trigger') as can_modify_history
         `;
         const mutable = !APPEND_ONLY.includes(table);
         if (
           !privileges?.can_select ||
           !privileges.can_insert ||
           privileges.can_update !== mutable ||
-          privileges.can_delete !== mutable
+          privileges.can_delete !== mutable ||
+          (!mutable && privileges.can_modify_history)
         ) {
           throw new Error(`Application role privileges are incomplete: ${qualifiedName}`);
         }

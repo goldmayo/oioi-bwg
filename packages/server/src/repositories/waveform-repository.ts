@@ -2,6 +2,7 @@ import "server-only";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { WaveformData } from "@oioi-bwg/contracts/waveform";
 import type { DbExecutor } from "../db";
+import { createEntityId } from "../db/entity-id";
 import { song, waveform, waveformJob, waveformJobRequester } from "../db/schema";
 export async function lockWaveformSong(db: DbExecutor, id: string) {
   await db.execute(sql`set local lock_timeout = '5s'`);
@@ -43,6 +44,7 @@ export async function findMatchingWaveformJob(db: DbExecutor, songId: string, da
       and(
         eq(waveformJob.songId, songId),
         eq(waveformJob.videoId, data.source.id),
+        eq(waveform.videoId, data.source.id),
         eq(waveformJob.status, "SUCCEEDED"),
         sql`${waveform.data} = ${JSON.stringify(data)}::jsonb`,
       ),
@@ -73,13 +75,18 @@ export async function storeWaveform(
   db: DbExecutor,
   values: Pick<typeof waveform.$inferInsert, "songId" | "videoId" | "data">,
 ) {
-  await db
+  // Song당 한 행이다. 충돌 시 기존 ID를 유지하므로 반환된 ID로 실제 교체를 구별한다.
+  const id = createEntityId();
+  const [saved] = await db
     .insert(waveform)
-    .values(values)
+    .values({ ...values, id })
     .onConflictDoUpdate({
       target: waveform.songId,
-      set: { videoId: values.videoId, data: values.data, generatedAt: sql`now()` },
-    });
+      set: { videoId: sql`excluded.video_id`, data: sql`excluded.data`, generatedAt: sql`now()` },
+      setWhere: sql`${waveform.videoId} <> excluded.video_id or ${waveform.data} <> excluded.data`,
+    })
+    .returning({ id: waveform.id });
+  return saved ? { replaced: saved.id !== id } : undefined;
 }
 
 /** 현재 참조 영상과 같은 파형만 읽으며 결과가 없어도 곡 존재 여부를 구분한다. */

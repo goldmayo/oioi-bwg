@@ -2,10 +2,9 @@
 
 import { useMemo, useState } from "react";
 import { ChevronRight } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 
-import type { Album } from "@/entities/album";
+import { type Album, AlbumCover } from "@/entities/album";
 
 import { cn } from "@/shared/lib/utils";
 
@@ -52,13 +51,11 @@ export function AlbumListItem({ album, className }: AlbumListItemProps) {
       >
         {/* 썸네일 */}
         <div className="relative ml-2 h-18 w-18 shrink-0 overflow-hidden rounded-xl border border-white/5 shadow-lg">
-          <Image
+          <AlbumCover
             src={album.imgUrl}
             alt={album.name}
-            fill
             sizes="72px"
-            loading="eager"
-            className="object-cover transition-transform duration-700 group-hover:scale-105"
+            className="transition-transform duration-700 group-hover:scale-105"
           />
         </div>
 

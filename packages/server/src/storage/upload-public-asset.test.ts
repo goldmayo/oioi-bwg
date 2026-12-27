@@ -16,9 +16,14 @@ vi.mock("@aws-sdk/client-s3", () => ({
   },
 }));
 
-import { getPublicAssetBaseUrl, uploadPublicAsset } from "./upload-public-asset";
+import {
+  getPublicAssetBaseUrl,
+  PublicAssetUploadRejected,
+  uploadPublicAsset,
+} from "./upload-public-asset";
 
 beforeEach(() => {
+  send.mockResolvedValue({});
   vi.stubEnv("R2_ENDPOINT", "https://account.r2.cloudflarestorage.com");
   vi.stubEnv("R2_BUCKET", "oioibawige-r2-staging");
   vi.stubEnv("R2_ACCESS_KEY_ID", "access-key");
@@ -41,8 +46,6 @@ describe("uploadPublicAsset", () => {
     expect(send).not.toHaveBeenCalled();
   });
   it("uploads through R2 and returns the custom-domain canonical URL", async () => {
-    send.mockResolvedValue({});
-
     await expect(
       uploadPublicAsset({
         objectKey: "images/albums/image-id.webp",
@@ -54,6 +57,7 @@ describe("uploadPublicAsset", () => {
     expect(clientOptions).toHaveBeenCalledWith({
       endpoint: "https://account.r2.cloudflarestorage.com/",
       region: "auto",
+      maxAttempts: 1,
       credentials: {
         accessKeyId: "access-key",
         secretAccessKey: "secret-key",
@@ -71,6 +75,21 @@ describe("uploadPublicAsset", () => {
       }),
     );
   });
+
+  it.each([403, 408, 503, undefined])(
+    "저장소 응답 %s에서 확실한 거절만 구별하고 원문을 숨긴다",
+    async (status) => {
+      send.mockRejectedValueOnce({ $metadata: { httpStatusCode: status }, message: "private" });
+      const result = uploadPublicAsset({
+        objectKey: "image.webp",
+        body: new Uint8Array([1]),
+        contentType: "image/webp",
+      });
+      if (status === 403) await expect(result).rejects.toBeInstanceOf(PublicAssetUploadRejected);
+      else await expect(result).rejects.toThrow(/^PUBLIC_ASSET_UPLOAD_UNCONFIRMED$/);
+      expect(send).toHaveBeenCalledOnce();
+    },
+  );
 
   it.each([
     ["R2_ENDPOINT", ""],

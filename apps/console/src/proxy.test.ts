@@ -26,6 +26,8 @@ describe("Console request observation ingress", () => {
       "/admin",
       "/admin-access",
       "/admin-accounts",
+      "/admin-audit",
+      "/api/admin/audit",
       "/admin-invite",
       "/admin-recover",
       "/api/auth/ability",
@@ -38,6 +40,13 @@ describe("Console request observation ingress", () => {
     vi.stubEnv("CONSOLE_AUTH_MODE", "better-auth");
     expect(request("/admin-login").status).toBe(503);
   });
+  it.each(["/admin-audit", "/api/admin/audit"])(
+    "감사 조회는 조건을 제외한 %s 경로만 전달한다",
+    (path) => {
+      const response = proxy(new NextRequest("http://localhost" + path + "?cursor=private"));
+      expect(response.headers.get("x-middleware-request-" + INTERNAL_ROUTE_TEMPLATE)).toBe(path);
+    },
+  );
   it("replaces caller IDs and forwards a fixed template without raw path/query", () => {
     const request = new NextRequest("http://localhost/admin/edit/private-slug?token=private", {
       headers: {

@@ -1,8 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import type { ConsoleQuerySource } from "@oioi-bwg/contracts/console-admin";
 import { useQuery } from "@tanstack/react-query";
 import { Tabs } from "radix-ui";
+
+import { useSessionReview } from "@/features/auth";
 
 import { adminOverviewOptions } from "@/entities/console-admin";
 
@@ -21,8 +24,64 @@ const sections = [
 ] as const;
 
 export function AdminAccounts() {
+  const { revision, status } = useSessionReview();
   const [section, setSection] = useState("members");
-  const overview = useQuery(adminOverviewOptions());
+  // 세션 재확인으로 목록과 캐시를 폐기해도 같은 화면의 재조회를 구별한다.
+  const source = useRef<ConsoleQuerySource>("direct");
+  function takeSource() {
+    const current = source.current;
+    source.current = "automatic";
+    return current;
+  }
+  function markRetry() {
+    source.current = "retry";
+  }
+  if (status === "checking" || (status === "background" && section !== "roles"))
+    return (
+      <p role="status" className="p-4">
+        로그인 상태를 확인하고 있습니다.
+      </p>
+    );
+  if (status === "failed") {
+    return (
+      <div role="alert" className="space-y-3 p-4 text-sm">
+        <p>로그인 상태를 확인하지 못했습니다.</p>
+        <Button variant="outline" onClick={() => window.location.reload()}>
+          다시 시도
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <AccountList
+      key={revision}
+      revision={revision}
+      section={section}
+      setSection={setSection}
+      takeSource={takeSource}
+      markRetry={markRetry}
+    />
+  );
+}
+
+function AccountList({
+  revision,
+  section,
+  setSection,
+  takeSource,
+  markRetry,
+}: {
+  revision: number;
+  section: string;
+  setSection: (value: string) => void;
+  takeSource: () => ConsoleQuerySource;
+  markRetry: () => void;
+}) {
+  const overview = useQuery(adminOverviewOptions(revision, takeSource));
+  function retry() {
+    markRetry();
+    void overview.refetch();
+  }
   const status = overview.error instanceof ApiError ? overview.error.status : undefined;
   const data = overview.isError ? undefined : overview.data;
   const createRole = section === "roles" || !data?.roles.length;
@@ -55,7 +114,7 @@ export function AdminAccounts() {
               <a href="/admin-access">다시 로그인</a>
             </Button>
           ) : (
-            <Button variant="outline" onClick={() => void overview.refetch()}>
+            <Button variant="outline" onClick={retry}>
               다시 시도
             </Button>
           )}

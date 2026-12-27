@@ -9,9 +9,14 @@ const mocks = vi.hoisted(() => ({
   authorize: vi.fn(),
   revoke: vi.fn(),
   auth: vi.fn(),
+  denial: vi.fn(),
   report: vi.fn(),
 }));
-vi.mock("@oioi-bwg/server/services/operator-auth-service", () => ({
+vi.mock("@oioi-bwg/server/services/console-access-audit", () => ({
+  recordAccessDenial: mocks.denial,
+}));
+vi.mock("@oioi-bwg/server/services/operator-auth-service", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@oioi-bwg/server/services/operator-auth-service")>()),
   createOperatorGrant: mocks.create,
   exchangeOperatorGrant: mocks.exchange,
   approveOperatorGrant: mocks.approve,
@@ -31,7 +36,7 @@ const accountId = "019a0170-0000-7000-8000-000000000001";
 const secret = "oioi_" + "a".repeat(64);
 const deviceCode = "b".repeat(64);
 const expiresAt = "2026-10-31T08:00:00Z";
-const context = { user: { id: accountId }, ability: { can: () => true } };
+const context = { user: { id: accountId }, ability: { can: () => true }, organizationId: null };
 function request(path: string, body: unknown = {}, headers: Record<string, string> = {}) {
   return new Request(`http://127.0.0.1:3001/api/operator/auth/${path}`, {
     method: "POST",
@@ -74,6 +79,7 @@ it("모든 operator 진입점은 기본 비활성이며 인증·본문·service 
     mocks.authorize,
     mocks.revoke,
     mocks.auth,
+    mocks.denial,
   ])
     expect(mock).not.toHaveBeenCalled();
 });
@@ -108,6 +114,10 @@ it("승인은 현재 브라우저 MFA 증명과 Origin을 요구하며 version�
   const headers = { origin: "http://127.0.0.1:3001" };
   mocks.auth.mockResolvedValueOnce({ context });
   expect((await approve(request("approve", { userCode: "ABCD-2345" }, headers))).status).toBe(401);
+  mocks.auth.mockResolvedValueOnce({
+    context: { ...context, ability: { can: () => false } },
+    mfaVersion: 2,
+  });
   expect(
     (await approve(request("approve", { userCode: "ABCD-2345" }, { origin: "https://other.test" })))
       .status,
@@ -116,6 +126,7 @@ it("승인은 현재 브라우저 MFA 증명과 Origin을 요구하며 version�
     (await approve(request("approve", { userCode: "ABCD-2345", mfaVersion: 1 }, headers))).status,
   ).toBe(400);
   expect(mocks.approve).not.toHaveBeenCalled();
+  expect(mocks.denial).not.toHaveBeenCalled();
   expect((await approve(request("approve", { userCode: " abcd-2345 " }, headers))).status).toBe(
     200,
   );
@@ -140,10 +151,11 @@ it("Better Auth 연결은 접수부터 회수까지 서버의 조직과 승인�
   });
   expect((await approval()).status).toBe(401);
   expect(mocks.approve).not.toHaveBeenCalled();
-  mocks.auth.mockResolvedValueOnce({ context, mfaVersion: 2, consoleSession });
+  const linkedContext = { ...context, organizationId };
+  mocks.auth.mockResolvedValueOnce({ context: linkedContext, mfaVersion: 2, consoleSession });
   expect((await approval()).status).toBe(200);
   expect(mocks.approve).toHaveBeenCalledWith(
-    context,
+    linkedContext,
     2,
     "ABCD-2345",
     expect.any(Date),
@@ -169,6 +181,10 @@ it.each(["read", "register"])(
     );
     expect(response.status).toBe(403);
     expect(mocks.approve).not.toHaveBeenCalled();
+    expect(mocks.denial).toHaveBeenCalledExactlyOnceWith(
+      { organizationId: null, actor: { channel: "console", accountId } },
+      "operator",
+    );
   },
 );
 it("연결 조회는 bearer만 사용하고 내부 권한 객체는 응답하지 않는다", async () => {
@@ -190,6 +206,7 @@ it("연결 조회는 bearer만 사용하고 내부 권한 객체는 응답하지
 it("로그아웃은 bearer 인가 후 제한된 본문만 읽고 해당 연결을 회수한다", async () => {
   const headers = { authorization: `Bearer ${secret}` };
   expect((await revoke(request("revoke", { accountId }, headers))).status).toBe(400);
+  expect(mocks.authorize).toHaveBeenCalledWith(secret, expect.any(Date), null, "revoke");
   expect(mocks.revoke).not.toHaveBeenCalled();
   expect((await revoke(request("revoke", {}, headers))).status).toBe(200);
   expect(mocks.revoke).toHaveBeenCalledWith(secret, expect.any(Date), null);

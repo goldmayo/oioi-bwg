@@ -14,7 +14,7 @@
 
 ## 검토안과 구현 근거
 
-- [파형 선택](../blueprints/console/WAVEFORM-SELECTION.md)과 [감사·개인정보](../blueprints/console/AUDIT-PRIVACY.md)는 검토안이다. 공동 편집과 승인 절차는 기획 초기다.
+- [감사 기준](../domain/DOMAIN_SPECIFICATION.md#183-console-감사-매트릭스)과 [남은 결정](../blueprints/console/AUDIT-PRIVACY.md)을 구분한다. [파형 선택](../blueprints/console/WAVEFORM-SELECTION.md)은 검토안이다. 공동 편집과 승인 절차는 기획 초기다.
 - [관리자·인증 전환](../archive/CONSOLE.md)과 [편집기·표·공개 조회](../archive/PRODUCT.md)에서 구현 범위와 보류 사유를 확인한다.
 - [인가 구현 #516](https://github.com/goldmayo/oioi-bwg/pull/516)과 [배포 #517](https://github.com/goldmayo/oioi-bwg/pull/517)의 근거는 [초대 실수신 #498](https://github.com/goldmayo/oioi-bwg/issues/498)과 [전환 수용 #502](https://github.com/goldmayo/oioi-bwg/issues/502)에서 확인할 사항과 구분한다.
 

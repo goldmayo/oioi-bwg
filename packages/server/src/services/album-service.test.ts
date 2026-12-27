@@ -3,6 +3,7 @@ import { adminAlbumListSchema } from "@oioi-bwg/contracts/album";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AppError } from "../errors/app-error";
+import { createEntityId } from "../db/entity-id";
 import { AlbumSlugConflictError, CheerGuideReferenceError } from "../repositories/repository-error";
 
 const findAllAlbums = vi.hoisted(() => vi.fn());
@@ -16,12 +17,18 @@ vi.mock("../auth/request-context", () => ({
     if (!ctx.user) throw new AppError("UNAUTHENTICATED");
   },
 }));
-vi.mock("../db", () => ({ getDatabase: () => ({}) }));
+vi.mock("../db", () => ({
+  getDatabase: () => ({ transaction: (work: (tx: object) => unknown) => work({}) }),
+}));
+vi.mock("../repositories/song-repository", () => ({
+  lockSongDeletionImpact: vi.fn(async () => ({ songCount: 0 })),
+}));
 vi.mock("../repositories/album-repository", () => ({
   findAlbumBySlug: vi.fn(),
   findAllAlbums,
   findVisibleAlbumsWithSongs: vi.fn(),
   insertAlbum,
+  lockAlbumForMutation: vi.fn(async () => input),
   removeAlbum,
   updateAlbum,
 }));
@@ -29,6 +36,7 @@ vi.mock("../repositories/album-repository", () => ({
 import { createAlbum, deleteAlbum, editAlbum, listAdminAlbums } from "./album-service";
 
 const context = {
+  organizationId: createEntityId(),
   user: { id: "019a0170-0000-7000-8000-000000000001" },
   ability: buildSuperAdminAbility(),
 };

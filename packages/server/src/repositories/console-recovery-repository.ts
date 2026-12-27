@@ -7,7 +7,7 @@ import { adminMfa, consoleAuthSchema as auth } from "../db/schema";
 const { verification, twoFactor } = auth;
 
 export function discardRecoveryGrant(db: DbExecutor, id: string) {
-  return db.delete(verification).where(eq(verification.id, id));
+  return db.delete(verification).where(eq(verification.id, id)).returning({ id: verification.id });
 }
 
 // 호출자가 조직과 계정을 잠갔다. 새 승인 한 건만 유효하게 유지한다.

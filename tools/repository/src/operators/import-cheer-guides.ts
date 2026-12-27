@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { entityIdSchema } from "@oioi-bwg/contracts/entity-id";
 import { buildAbility } from "@oioi-bwg/server/auth/ability";
 import { getDatabase } from "@oioi-bwg/server/db";
+import { createEntityId } from "@oioi-bwg/server/db/entity-id";
 import { AppError } from "@oioi-bwg/server/errors/app-error";
 import { findAuthorizationFactsByAccountId } from "@oioi-bwg/server/repositories/auth-repository";
 import {
@@ -50,11 +51,12 @@ export async function runGuideImport(request: ReturnType<typeof parseGuideImport
     }
     const input: unknown = JSON.parse(readFileSync(request.manifestFile, "utf8"));
     const manifest = legacyGuideImportManifestSchema.parse(input);
+    const batch = request.mode === "apply" ? { batchId: createEntityId() } : undefined;
     const results = [];
     for (const entry of manifest.entries) {
-      const result = await importLegacyGuide(ctx, entry, request.mode === "apply");
+      const result = await importLegacyGuide(ctx, entry, batch);
       results.push(result);
-      console.log(JSON.stringify(result));
+      console.log(JSON.stringify({ ...result, ...batch }));
     }
     return { mode: request.mode, processed: results.length };
   } finally {

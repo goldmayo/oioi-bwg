@@ -3,14 +3,23 @@ import { createEmptyAbility } from "../auth/ability";
 import { adminCheerGuideListSchema } from "@oioi-bwg/contracts/cheer-guide";
 import { beforeEach, expect, it, vi } from "vitest";
 
+import { auditAction } from "../audit/console-actions";
+import { createEntityId } from "../db/entity-id";
 import { CheerGuideReferenceError } from "../repositories/repository-error";
 import { AppError } from "../errors/app-error";
 
 const remove = vi.hoisted(() => vi.fn());
 const identity = vi.hoisted(() => vi.fn());
 const find = vi.hoisted(() => vi.fn());
-const database = vi.hoisted(() => vi.fn(() => ({})));
+const tx = vi.hoisted(() => ({}));
+const audit = vi.hoisted(() => vi.fn());
+const database = vi.hoisted(() =>
+  vi.fn(() => ({
+    transaction: (run: (executor: object) => Promise<unknown>) => run(tx),
+  })),
+);
 vi.mock("../db", () => ({ getDatabase: database }));
+vi.mock("../repositories/console-audit-repository", () => ({ insertConsoleAudit: audit }));
 vi.mock("../repositories/cheer-guide-repository", () => ({
   findAdminCheerGuides: find,
   removeEmptyCheerGuide: remove,
@@ -20,7 +29,7 @@ vi.mock("../repositories/cheer-guide-repository", () => ({
 import { listAdminCheerGuides, deleteEmptyCheerGuide } from "./cheer-guide-service";
 
 const id = "019a0170-0000-7000-8000-000000000001";
-const ctx = { user: { id }, ability: buildSuperAdminAbility() };
+const ctx = { user: { id }, organizationId: createEntityId(), ability: buildSuperAdminAbility() };
 const row = {
   id,
   mode: "CONCERT",
@@ -105,9 +114,19 @@ it("인증·인가 실패 시 DB를 획득하거나 조회하지 않는다", asy
   expect(find).not.toHaveBeenCalled();
 });
 
-it("조건부 삭제가 성공한 항목만 완료로 처리한다", async () => {
-  remove.mockResolvedValue({ id });
+it("조건부 삭제가 반환한 응원법과 곡 ID만 같은 트랜잭션에서 기록한다", async () => {
+  const songId = createEntityId();
+  remove.mockResolvedValue({ id, songId, lyrics: "private" });
   await expect(deleteEmptyCheerGuide(ctx, id)).resolves.toBeUndefined();
+  expect(remove).toHaveBeenCalledWith(tx, id);
+  expect(audit).toHaveBeenCalledWith(tx, {
+    id: expect.any(String),
+    organizationId: ctx.organizationId,
+    actor: { channel: "console", accountId: ctx.user.id },
+    action: auditAction.emptyGuideDeleted,
+    outcome: "success",
+    details: { guideId: id, songId },
+  });
   expect(identity).not.toHaveBeenCalled();
 });
 it("삭제 직전 생긴 이력과 FK 경합도 보호하고 없는 항목은 구분한다", async () => {
@@ -124,6 +143,7 @@ it("삭제 직전 생긴 이력과 FK 경합도 보호하고 없는 항목은 �
   await expect(deleteEmptyCheerGuide(ctx, id)).rejects.toEqual(
     new AppError("CHEER_GUIDE_HAS_HISTORY"),
   );
+  expect(audit).not.toHaveBeenCalled();
 });
 it("삭제에도 인증과 인가를 요구하고 알 수 없는 DB 오류는 숨겨서 성공 처리하지 않는다", async () => {
   await expect(deleteEmptyCheerGuide({ user: null } as never, id)).rejects.toMatchObject({
@@ -136,4 +156,5 @@ it("삭제에도 인증과 인가를 요구하고 알 수 없는 DB 오류는 �
   const error = new Error("database failure");
   remove.mockRejectedValue(error);
   await expect(deleteEmptyCheerGuide(ctx, id)).rejects.toBe(error);
+  expect(audit).not.toHaveBeenCalled();
 });

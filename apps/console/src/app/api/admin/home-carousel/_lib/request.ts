@@ -1,5 +1,6 @@
 import { type RequestContext, requireUser } from "@oioi-bwg/server/auth/request-context";
 import { AppError } from "@oioi-bwg/server/errors/app-error";
+import { recordSensitiveDenial } from "@oioi-bwg/server/services/console-access-audit";
 
 import { getRequestAuthorization } from "@/server/auth/request-context";
 import { assertConsoleOrigin } from "@/server/http/console-origin";
@@ -12,6 +13,10 @@ export async function authorizeCarouselMutation(
   assertConsoleOrigin(request.headers);
   const authorization = await getRequestAuthorization();
   requireUser(authorization.context);
-  if (!permits(authorization.context.ability)) throw new AppError("FORBIDDEN");
+  if (!permits(authorization.context.ability)) {
+    const error = new AppError("FORBIDDEN");
+    await recordSensitiveDenial(error, authorization.context, "content");
+    throw error;
+  }
   return authorization;
 }

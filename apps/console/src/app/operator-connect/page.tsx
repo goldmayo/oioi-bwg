@@ -1,6 +1,6 @@
-import { waveformPolicy } from "@oioi-bwg/authorization";
 import { consoleAbilityResponseSchema } from "@oioi-bwg/contracts/authorization";
-import { forbidden, notFound, redirect } from "next/navigation";
+import { requireOperatorApproval } from "@oioi-bwg/server/services/operator-auth-service";
+import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 
 import { ConsoleSessionBoundary } from "@/features/auth";
@@ -22,7 +22,9 @@ export default async function OperatorConnectPage() {
       getConsoleSessionConfig() ? "/admin-access?next=operator" : "/admin-login?next=operator",
     );
   const { ability } = auth.context;
-  if (!waveformPolicy.canApproveOperator(ability)) forbidden();
+  await requireOperatorApproval(auth.context).catch((error: unknown) =>
+    rethrowAdminPageError(error, auth),
+  );
   return (
     <ConsoleSessionBoundary
       initial={consoleAbilityResponseSchema.parse({
