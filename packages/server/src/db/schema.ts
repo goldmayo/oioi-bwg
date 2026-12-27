@@ -589,7 +589,10 @@ export const notificationDelivery = pgTable(
       .notNull()
       .references(() => pushInstallation.id, { onDelete: "restrict" }),
     bindingVersion: integer("binding_version").notNull(),
-    status: text().$type<"PENDING" | "ACCEPTED" | "DISCARDED">().default("PENDING").notNull(),
+    status: text()
+      .$type<"PENDING" | "ACCEPTED" | "DISCARDED" | "OUTCOME_UNKNOWN">()
+      .default("PENDING")
+      .notNull(),
     attemptCount: integer("attempt_count").default(0).notNull(),
     nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true, mode: "string" })
       .defaultNow()
@@ -598,6 +601,7 @@ export const notificationDelivery = pgTable(
     leaseToken: uuid("lease_token"),
     leaseUntil: timestamp("lease_until", { withTimezone: true, mode: "string" }),
     acceptedAt: timestamp("accepted_at", { withTimezone: true, mode: "string" }),
+    stoppedAt: timestamp("stopped_at", { withTimezone: true, mode: "string" }),
     lastErrorCode: text("last_error_code"),
   },
   (table) => [
@@ -611,7 +615,7 @@ export const notificationDelivery = pgTable(
       .where(sql`${table.status} = 'PENDING'`),
     check(
       "notification_delivery_status_check",
-      sql`${table.status} in ('PENDING', 'ACCEPTED', 'DISCARDED')`,
+      sql`${table.status} in ('PENDING', 'ACCEPTED', 'DISCARDED', 'OUTCOME_UNKNOWN')`,
     ),
     check(
       "notification_delivery_attempt_check",

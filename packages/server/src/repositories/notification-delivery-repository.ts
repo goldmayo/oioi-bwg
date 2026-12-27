@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, gt, isNotNull, sql } from "drizzle-orm";
+import { and, eq, exists, gt, isNotNull, sql } from "drizzle-orm";
 import type { DbExecutor } from "../db";
 import {
   account,
@@ -23,8 +23,8 @@ export async function claimNotificationDelivery(db: DbExecutor, leaseToken: stri
     .returning();
   return row;
 }
-export async function findDeliveryTarget(db: DbExecutor, id: string, leaseToken: string) {
-  const [row] = await db
+function eligibleTarget(db: DbExecutor, id: string, leaseToken: string) {
+  return db
     .select({
       fid: installation.fid,
       notificationId: notification.id,
@@ -51,6 +51,7 @@ export async function findDeliveryTarget(db: DbExecutor, id: string, leaseToken:
       and(
         eq(delivery.id, id),
         eq(delivery.leaseToken, leaseToken),
+        gt(delivery.leaseUntil, sql`now()`),
         eq(delivery.status, "PENDING"),
         gt(delivery.expiresAt, sql`now()`),
         gt(installation.expiresAt, sql`now()`),
@@ -60,25 +61,62 @@ export async function findDeliveryTarget(db: DbExecutor, id: string, leaseToken:
         isNotNull(adminMfa.enabledAt),
       ),
     );
+}
+
+export async function findDeliveryTarget(db: DbExecutor, id: string, leaseToken: string) {
+  const [row] = await eligibleTarget(db, id, leaseToken);
   return row;
 }
-export function finishNotificationDelivery(
+
+// 제출 경계가 커밋되면 이전 버전의 PENDING 전용 실행기도 이 건을 회수할 수 없다.
+export async function beginNotificationSubmission(db: DbExecutor, id: string, leaseToken: string) {
+  const rows = await db
+    .update(delivery)
+    .set({ status: "OUTCOME_UNKNOWN", stoppedAt: sql`now()`, lastErrorCode: null })
+    .where(
+      and(
+        eq(delivery.id, id),
+        eq(delivery.leaseToken, leaseToken),
+        eq(delivery.status, "PENDING"),
+        exists(eligibleTarget(db, id, leaseToken)),
+      ),
+    )
+    .returning({ id: delivery.id });
+  return rows.length === 1;
+}
+
+export type DeliveryResult =
+  | { status: "ACCEPTED"; acceptedAt: string; lastErrorCode: null }
+  | { status: "DISCARDED"; lastErrorCode: string }
+  | { status: "PENDING"; nextAttemptAt: string; lastErrorCode: string }
+  | { status: "OUTCOME_UNKNOWN"; lastErrorCode: null };
+
+export async function finishNotificationDelivery(
   db: DbExecutor,
   id: string,
   leaseToken: string,
-  update: {
-    status: "PENDING" | "ACCEPTED" | "DISCARDED";
-    lastErrorCode: string | null;
-    nextAttemptAt?: string;
-    acceptedAt?: string;
-  },
+  expectedStatus: "PENDING" | "OUTCOME_UNKNOWN",
+  update: DeliveryResult,
 ) {
-  return db
+  const rows = await db
     .update(delivery)
-    .set({ ...update, leaseToken: null, leaseUntil: null })
+    .set({
+      ...update,
+      stoppedAt:
+        update.status === "DISCARDED" || update.status === "OUTCOME_UNKNOWN" ? sql`now()` : null,
+      leaseToken: null,
+      leaseUntil: null,
+    })
     .where(
-      and(eq(delivery.id, id), eq(delivery.leaseToken, leaseToken), eq(delivery.status, "PENDING")),
-    );
+      and(
+        eq(delivery.id, id),
+        eq(delivery.leaseToken, leaseToken),
+        eq(delivery.status, expectedStatus),
+        expectedStatus === "PENDING" ? gt(delivery.leaseUntil, sql`now()`) : undefined,
+      ),
+    )
+    .returning({ id: delivery.id });
+  return rows.length === 1;
 }
 export function discardPushRegistration(db: DbExecutor, id: string, bindingVersion: number) {
   return db
