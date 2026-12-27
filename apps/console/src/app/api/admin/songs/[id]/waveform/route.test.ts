@@ -7,14 +7,12 @@ const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   get: vi.fn(),
   upload: vi.fn(),
-  wake: vi.fn(),
   report: vi.fn(),
 }));
 vi.mock("@/server/auth/request-context", async () => ({
   ...(await import("@oioi-bwg/server/auth/request-context")),
   getRequestAuthorization: mocks.auth,
 }));
-vi.mock("@/server/notifications/dispatcher", () => ({ wakeNotificationDispatcher: mocks.wake }));
 vi.mock("@oioi-bwg/server/services/waveform-service", () => ({
   getSongWaveform: mocks.get,
   importSongWaveform: mocks.upload,
@@ -63,7 +61,6 @@ it("Operator 위임만 받은 계정의 브라우저 곡 관리 API 요청은 �
   expect((await PUT(request, params)).status).toBe(403);
   expect(mocks.get).not.toHaveBeenCalled();
   expect(mocks.upload).not.toHaveBeenCalled();
-  expect(mocks.wake).not.toHaveBeenCalled();
 });
 it("권한 거부와 없는 곡을 공통 오류로 반환한다", async () => {
   for (const [code, status] of [
@@ -100,14 +97,13 @@ function upload(body = JSON.stringify(waveform), headers: Record<string, string>
     body,
   });
 }
-it("관리자 업로드는 기존 DTO를 검증하고 commit 후 dispatcher를 깨운다", async () => {
+it("관리자 업로드는 파형 DTO를 검증하고 저장한 작업을 반환한다", async () => {
   mocks.upload.mockResolvedValue(job);
   const response = await PUT(upload(), params);
   expect(response.status).toBe(200);
   expect(response.headers.get("cache-control")).toBe("no-store");
   expect(await response.json()).toEqual(job);
   expect(mocks.upload).toHaveBeenCalledWith(expect.anything(), id, waveform);
-  expect(mocks.wake).toHaveBeenCalledOnce();
 });
 it("인증·Origin·실제 크기·형식 실패는 저장·알림 전에 거절한다", async () => {
   mocks.auth.mockResolvedValueOnce({ context: { user: null } });
@@ -124,5 +120,4 @@ it("인증·Origin·실제 크기·형식 실패는 저장·알림 전에 거절
   ])
     expect((await PUT(upload(body), params)).status).toBe(400);
   expect(mocks.upload).not.toHaveBeenCalled();
-  expect(mocks.wake).not.toHaveBeenCalled();
 });

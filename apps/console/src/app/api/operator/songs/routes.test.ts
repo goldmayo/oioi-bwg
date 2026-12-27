@@ -7,7 +7,6 @@ const mocks = vi.hoisted(() => ({
   resolve: vi.fn(),
   get: vi.fn(),
   save: vi.fn(),
-  wake: vi.fn(),
   report: vi.fn(),
 }));
 vi.mock("@oioi-bwg/server/services/operator-auth-service", () => ({
@@ -20,7 +19,6 @@ vi.mock("@oioi-bwg/server/services/waveform-service", () => ({
   getSongWaveform: mocks.get,
   importSongWaveform: mocks.save,
 }));
-vi.mock("@/server/notifications/dispatcher", () => ({ wakeNotificationDispatcher: mocks.wake }));
 vi.mock("@/server/observability/server-error-reporter", () => ({
   reportServerError: mocks.report,
 }));
@@ -141,19 +139,15 @@ it("파형 부재는 null이며 잘못된 곡 ID는 service 전에 거절한다"
   expect((await GET(request("GET"), { params: Promise.resolve({ id: "bad" }) })).status).toBe(400);
   expect(mocks.get).not.toHaveBeenCalled();
 });
-it("기존 파형 계약으로 등록하고 commit 성공 뒤에만 알림 전달을 깨운다", async () => {
+it("기존 파형 계약으로 등록하고 크기 초과와 원본 불일치를 거절한다", async () => {
   expect((await PUT(request("PUT", { ...data, generationVersion: 2 }), params)).status).toBe(400);
   expect((await PUT(request("PUT", "x".repeat(4 * 1024 * 1024)), params)).status).toBe(413);
   expect(mocks.save).not.toHaveBeenCalled();
-  expect(mocks.wake).not.toHaveBeenCalled();
   const response = await PUT(request("PUT", data), params);
   expect(await response.json()).toEqual(job);
   expect(mocks.save).toHaveBeenCalledWith(context, id, data, { replaceExisting: false });
-  expect(mocks.wake).toHaveBeenCalledOnce();
-  mocks.wake.mockClear();
   mocks.save.mockRejectedValueOnce(new AppError("WAVEFORM_SOURCE_INVALID"));
   expect((await PUT(request("PUT", data), params)).status).toBe(400);
-  expect(mocks.wake).not.toHaveBeenCalled();
 });
 it("서버 결과 계약 위반은 원문을 노출하지 않고 보고한다", async () => {
   mocks.resolve.mockResolvedValue({
@@ -174,10 +168,8 @@ it("operator는 명시한 replace만 교체하고 경합한 기존 파형은 409
     (await PUT(request("PUT", data, { "x-oioi-waveform-write-mode": "replace" }), params)).status,
   ).toBe(200);
   expect(mocks.save).toHaveBeenCalledWith(context, id, data, { replaceExisting: true });
-  mocks.wake.mockClear();
   mocks.save.mockRejectedValueOnce(new AppError("WAVEFORM_ALREADY_EXISTS"));
   const response = await PUT(request("PUT", data), params);
   expect(response.status).toBe(409);
   expect(await response.json()).toMatchObject({ code: "WAVEFORM_ALREADY_EXISTS" });
-  expect(mocks.wake).not.toHaveBeenCalled();
 });

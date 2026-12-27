@@ -1,9 +1,8 @@
 import "server-only";
-import { getDatabase, type Database } from "../db";
-import { createEntityId } from "../db/entity-id";
+import { getDatabase, type Transaction } from "../db";
 import {
   beginNotificationSubmission,
-  claimNotificationDelivery,
+  findPendingDelivery,
   type DeliveryResult,
   discardPushRegistration,
   findDeliveryTarget,
@@ -33,13 +32,17 @@ export function pushRetryDelay(attempt: number, retryAfterMs: number, random = M
     Math.min(3600_000, 10_000 * 2 ** Math.min(attempt - 1, 9) * (0.75 + random * 0.5)),
   );
 }
-type Sender = (target: PushTarget, beginSubmission: () => Promise<boolean>) => Promise<void>;
-type ClaimedDelivery = NonNullable<Awaited<ReturnType<typeof claimNotificationDelivery>>>;
+export type PushSender = (
+  target: PushTarget,
+  beginSubmission: () => Promise<boolean>,
+  signal: AbortSignal,
+) => Promise<void>;
+type PendingDelivery = NonNullable<Awaited<ReturnType<typeof findPendingDelivery>>>;
 
 function failureResult(
   failure: PushDeliveryError,
   submitted: boolean,
-  pending: ClaimedDelivery,
+  pending: PendingDelivery,
 ): DeliveryResult {
   if (failure.code === "OUTCOME_UNKNOWN") {
     return { status: "OUTCOME_UNKNOWN", lastErrorCode: null };
@@ -49,33 +52,50 @@ function failureResult(
     failure.code === "UNAVAILABLE" ||
     (failure.code === "AUTHENTICATION" && !submitted);
   if (retryable) {
-    const next = Date.now() + pushRetryDelay(pending.attemptCount, failure.retryAfterMs);
+    const next = Date.now() + pushRetryDelay(pending.attemptCount + 1, failure.retryAfterMs);
     if (next < Date.parse(pending.expiresAt)) {
       return {
         status: "PENDING",
         nextAttemptAt: new Date(next).toISOString(),
-        lastErrorCode: failure.code,
+        lastErrorCode: failure.code === "AUTHENTICATION" ? "TOKEN_UNAVAILABLE" : failure.code,
       };
     }
   }
   return { status: "DISCARDED", lastErrorCode: failure.code };
 }
 
-async function deliver(
-  db: Database,
-  pending: ClaimedDelivery,
-  leaseToken: string,
-  target: PushTarget,
-  send: Sender,
+export async function deliverNotification(
+  id: string,
+  send: PushSender,
+  signal: AbortSignal,
+  scheduleRetry: (tx: Transaction, nextAttemptAt: string) => Promise<void>,
 ) {
+  const db = getDatabase();
+  signal.throwIfAborted();
+  const pending = await findPendingDelivery(db, id);
+  if (!pending) return;
+  const { attemptCount } = pending;
+  const target = await findDeliveryTarget(db, id);
+  if (!target) {
+    await finishNotificationDelivery(db, id, attemptCount, "PENDING", {
+      status: "DISCARDED",
+      lastErrorCode: "INELIGIBLE",
+    });
+    return;
+  }
   let submitted = false;
   let result: DeliveryResult;
   try {
-    await send(target, async () => {
-      if (submitted) return false;
-      submitted = await beginNotificationSubmission(db, pending.id, leaseToken);
-      return submitted;
-    });
+    await send(
+      target,
+      async () => {
+        if (submitted) return false;
+        signal.throwIfAborted();
+        submitted = await beginNotificationSubmission(db, id, attemptCount);
+        return submitted;
+      },
+      signal,
+    );
     result = submitted
       ? { status: "ACCEPTED", acceptedAt: new Date().toISOString(), lastErrorCode: null }
       : { status: "DISCARDED", lastErrorCode: "INELIGIBLE" };
@@ -89,47 +109,22 @@ async function deliver(
 
   const expected = submitted ? "OUTCOME_UNKNOWN" : "PENDING";
   async function recordResult() {
-    if (result.lastErrorCode !== "UNREGISTERED") {
-      await finishNotificationDelivery(db, pending.id, leaseToken, expected, result);
+    if (result.status !== "PENDING" && result.lastErrorCode !== "UNREGISTERED") {
+      await finishNotificationDelivery(db, id, attemptCount, expected, result);
       return;
     }
     await db.transaction(async (tx) => {
-      if (await finishNotificationDelivery(tx, pending.id, leaseToken, expected, result)) {
-        await discardPushRegistration(tx, target.installationId, target.bindingVersion);
-      }
+      if (!(await finishNotificationDelivery(tx, id, attemptCount, expected, result))) return;
+      if (result.status === "PENDING") await scheduleRetry(tx, result.nextAttemptAt);
+      else await discardPushRegistration(tx, target.installationId, target.bindingVersion);
     });
   }
 
-  // 첫 저장의 응답만 유실되어도 같은 임대 토큰의 조건부 기록만 한 번 더 시도한다.
+  // 응답이 유실되어도 같은 발송 시도의 결과만 다시 기록한다.
   try {
     await recordResult();
   } catch {
     await recordResult();
   }
-  return result;
-}
-
-export async function dispatchNotifications(
-  send: Sender,
-  onError: (code: string) => void = () => {},
-) {
-  const db = getDatabase();
-  let processed = 0;
-  for (; processed < 20; processed++) {
-    const leaseToken = createEntityId();
-    const pending = await claimNotificationDelivery(db, leaseToken);
-    if (!pending) break;
-    const target = await findDeliveryTarget(db, pending.id, leaseToken);
-    if (!target) {
-      await finishNotificationDelivery(db, pending.id, leaseToken, "PENDING", {
-        status: "DISCARDED",
-        lastErrorCode: "INELIGIBLE",
-      });
-      continue;
-    }
-    const result = await deliver(db, pending, leaseToken, target, send);
-    if (result.status === "OUTCOME_UNKNOWN") onError(result.status);
-    else if (result.lastErrorCode) onError(result.lastErrorCode);
-  }
-  return processed;
+  return result.status === "OUTCOME_UNKNOWN" ? result.status : result.lastErrorCode;
 }

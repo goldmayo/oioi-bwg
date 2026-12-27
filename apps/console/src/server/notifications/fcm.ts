@@ -72,26 +72,34 @@ export function createFcmSender() {
   });
   const origin = getConsoleOrigin();
   const endpoint = `https://fcm.googleapis.com/v1/projects/${config.projectId}/messages:send`;
-  return async (target: PushTarget, beginSubmission: () => Promise<boolean>) => {
+  return async (
+    target: PushTarget,
+    beginSubmission: () => Promise<boolean>,
+    signal?: AbortSignal,
+  ) => {
+    if (signal?.aborted) throw new Error("Push worker stopped");
     let token: string | null | undefined;
     try {
       token = await auth.getAccessToken();
     } catch {
       throw new PushDeliveryError("AUTHENTICATION");
     }
+    if (signal?.aborted) throw new Error("Push worker stopped");
     if (!token) throw new PushDeliveryError("AUTHENTICATION");
     const expiresAt = Date.parse(target.expiresAt);
     if (!Number.isFinite(expiresAt) || expiresAt - Date.now() < 1000)
       throw new PushDeliveryError("EXPIRED");
     if (!(await beginSubmission())) return;
+    if (signal?.aborted) throw new PushDeliveryError("OUTCOME_UNKNOWN");
     const ttl = Math.floor((expiresAt - Date.now()) / 1000);
     if (ttl <= 0) throw new PushDeliveryError("EXPIRED");
     let response: Response;
+    const timeout = AbortSignal.timeout(10_000);
     try {
       response = await fetch(endpoint, {
         method: "POST",
         redirect: "error",
-        signal: AbortSignal.timeout(10_000),
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
         body: JSON.stringify({
           message: {

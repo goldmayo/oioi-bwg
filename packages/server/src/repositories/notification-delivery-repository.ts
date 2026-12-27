@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, exists, gt, isNotNull, sql } from "drizzle-orm";
+import { and, eq, exists, gt, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import type { DbExecutor } from "../db";
 import {
   account,
@@ -9,21 +9,23 @@ import {
   pushInstallation as installation,
 } from "../db/schema";
 
-export async function claimNotificationDelivery(db: DbExecutor, leaseToken: string) {
+function pendingDelivery(id: string) {
+  return and(
+    eq(delivery.id, id),
+    eq(delivery.status, "PENDING"),
+    isNull(delivery.leaseToken),
+    lte(delivery.nextAttemptAt, sql`now()`),
+  );
+}
+
+export async function findPendingDelivery(db: DbExecutor, id: string) {
   const [row] = await db
-    .update(delivery)
-    .set({
-      leaseToken,
-      leaseUntil: sql`now() + interval '2 minutes'`,
-      attemptCount: sql`${delivery.attemptCount} + 1`,
-    })
-    .where(
-      sql`${delivery.id} = (select id from notification_delivery where status = 'PENDING' and next_attempt_at <= now() and (lease_until is null or lease_until <= now()) order by next_attempt_at, id for update skip locked limit 1)`,
-    )
-    .returning();
+    .select({ id: delivery.id, attemptCount: delivery.attemptCount, expiresAt: delivery.expiresAt })
+    .from(delivery)
+    .where(pendingDelivery(id));
   return row;
 }
-function eligibleTarget(db: DbExecutor, id: string, leaseToken: string) {
+function eligibleTarget(db: DbExecutor, id: string) {
   return db
     .select({
       fid: installation.fid,
@@ -49,10 +51,7 @@ function eligibleTarget(db: DbExecutor, id: string, leaseToken: string) {
     )
     .where(
       and(
-        eq(delivery.id, id),
-        eq(delivery.leaseToken, leaseToken),
-        gt(delivery.leaseUntil, sql`now()`),
-        eq(delivery.status, "PENDING"),
+        pendingDelivery(id),
         gt(delivery.expiresAt, sql`now()`),
         gt(installation.expiresAt, sql`now()`),
         eq(installation.enabled, true),
@@ -63,22 +62,30 @@ function eligibleTarget(db: DbExecutor, id: string, leaseToken: string) {
     );
 }
 
-export async function findDeliveryTarget(db: DbExecutor, id: string, leaseToken: string) {
-  const [row] = await eligibleTarget(db, id, leaseToken);
+export async function findDeliveryTarget(db: DbExecutor, id: string) {
+  const [row] = await eligibleTarget(db, id);
   return row;
 }
 
 // 제출 경계가 커밋되면 이전 버전의 PENDING 전용 실행기도 이 건을 회수할 수 없다.
-export async function beginNotificationSubmission(db: DbExecutor, id: string, leaseToken: string) {
+export async function beginNotificationSubmission(
+  db: DbExecutor,
+  id: string,
+  attemptCount: number,
+) {
   const rows = await db
     .update(delivery)
-    .set({ status: "OUTCOME_UNKNOWN", stoppedAt: sql`now()`, lastErrorCode: null })
+    .set({
+      status: "OUTCOME_UNKNOWN",
+      attemptCount: attemptCount + 1,
+      stoppedAt: sql`now()`,
+      lastErrorCode: null,
+    })
     .where(
       and(
-        eq(delivery.id, id),
-        eq(delivery.leaseToken, leaseToken),
-        eq(delivery.status, "PENDING"),
-        exists(eligibleTarget(db, id, leaseToken)),
+        pendingDelivery(id),
+        eq(delivery.attemptCount, attemptCount),
+        exists(eligibleTarget(db, id)),
       ),
     )
     .returning({ id: delivery.id });
@@ -94,7 +101,7 @@ export type DeliveryResult =
 export async function finishNotificationDelivery(
   db: DbExecutor,
   id: string,
-  leaseToken: string,
+  attemptCount: number,
   expectedStatus: "PENDING" | "OUTCOME_UNKNOWN",
   update: DeliveryResult,
 ) {
@@ -104,15 +111,14 @@ export async function finishNotificationDelivery(
       ...update,
       stoppedAt:
         update.status === "DISCARDED" || update.status === "OUTCOME_UNKNOWN" ? sql`now()` : null,
-      leaseToken: null,
-      leaseUntil: null,
+      attemptCount: attemptCount + 1,
     })
     .where(
       and(
         eq(delivery.id, id),
-        eq(delivery.leaseToken, leaseToken),
+        eq(delivery.attemptCount, expectedStatus === "PENDING" ? attemptCount : attemptCount + 1),
+        isNull(delivery.leaseToken),
         eq(delivery.status, expectedStatus),
-        expectedStatus === "PENDING" ? gt(delivery.leaseUntil, sql`now()`) : undefined,
       ),
     )
     .returning({ id: delivery.id });

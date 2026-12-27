@@ -1,10 +1,10 @@
 ---
 title: "Server / Data Access Architecture"
 document_id: "06"
-version: "1.11"
+version: "1.12"
 status: "active"
 authority: "architecture"
-updated_at: "2026-12-26"
+updated_at: "2026-12-27"
 depends_on:
   - "01"
   - "03"
@@ -20,7 +20,7 @@ tags:
   - "transaction"
 ---
 
-# oioi-bwg Server / Data Access Architecture v1.11
+# oioi-bwg Server / Data Access Architecture v1.12
 
 ## 1. 목적
 
@@ -605,6 +605,23 @@ Service C transaction
 이 구조는 transaction ownership을 불명확하게 만든다.
 
 ---
+
+## 12.1. Console 푸시 작업과 발송 결과
+
+2026-12-27 · v1.12 · [#546](https://github.com/goldmayo/oioi-bwg/issues/546).
+Console Node 시작 훅이 활성 런타임에서만 [워커](../../packages/server/src/jobs/push.ts)를 등록한다.
+pg-boss가 실행 시점·작업 획득·시간 초과 회수를 맡는다. API는 워커를 직접 호출하거나 깨우지 않는다.
+
+1. 파형 서비스가 결과와 인앱 알림, 새 기기별 발송 대기를 저장한다. 활성 상태의 큐 등록은 같은
+   Drizzle 트랜잭션을 `fromDrizzle(tx, sql)`로 전달한다. 큐 입력은 서버의 엄격한 스키마로 검사한다.
+2. [발송 서비스](../../packages/server/src/services/notification-delivery-service.ts)가 발송 ID로 대기를 읽고,
+   제출 직전 상태·시도 수·기기 연결·권한·만료를 조건으로 결과 불명을 기록한다. 갱신에 성공한 시도만
+   트랜잭션 밖에서 FCM에 제출한다. 기존 임대 열을 새 실행 잠금으로 사용하지 않는다.
+3. 명시적 재시도는 시도별 조건부 결과 저장과 이전 작업 완료, 다음 예약을 한 트랜잭션에서 처리한다.
+   DB 장애 등 실행 실패 복구와 [발송 재시도 정책](../domain/DOMAIN_SPECIFICATION.md#기기별-발송과-복구)을 구분한다.
+   재실행 시에도 발송 대기와 다음 제출 가능 시각을 확인한다. 오류 원문과 외부 응답을 작업에 저장하지 않는다.
+4. [인계](12-deployment-migration-runbook.md#152-console-작업-큐-설치)는 기동 시 잠금 안에서 대기 건을 대조한다.
+   제한된 앱 역할은 고정 스키마의 공용 작업 테이블을 조회하고 pg-boss API로만 작업을 변경한다.
 
 # 13. Nested transaction은 기본 패턴이 아니다
 
