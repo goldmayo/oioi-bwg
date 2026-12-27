@@ -1,10 +1,10 @@
 ---
 title: "Deployment / Migration Runbook"
 document_id: "12"
-version: "1.40"
+version: "1.41"
 status: "active"
 authority: "runbook"
-updated_at: "2026-12-26"
+updated_at: "2026-12-27"
 depends_on:
   - "01"
   - "02"
@@ -26,7 +26,7 @@ tags:
   - "nextjs"
 ---
 
-# oioi-bwg Deployment / Migration Runbook v1.40
+# oioi-bwg Deployment / Migration Runbook v1.41
 
 ## 1. 목적
 
@@ -188,8 +188,45 @@ Migration 실행 주체는 CI 자동 단계 또는 수동 승인 단계 중 하�
 
 Drizzle PostgreSQL 기본 migrator의 무조건적인 `CREATE SCHEMA IF NOT EXISTS drizzle`은 기존 schema에도
 database `CREATE`를 요구한다. Repository migration entrypoint는 schema 존재를 먼저 확인하고 최초
-bootstrap에서만 schema를 생성한다. 정상 migrator는 기존 `public`/`drizzle` 내부 DDL만 수행하며 임의
-schema를 생성할 수 없어야 한다.
+bootstrap에서만 schema를 생성한다. Drizzle migrator는 기존 `public`/`drizzle` 내부 DDL을 수행하며 임의
+schema를 생성할 수 없어야 한다. Console 작업 큐는 아래 별도 절차를 따른다.
+
+## 15.2. Console 작업 큐 설치
+
+2026-12-27 · v1.41 · [#543](https://github.com/goldmayo/oioi-bwg/issues/543).
+pg-boss 12.43.0의 스키마 49를 전용 `pgboss`에 설치한다. 이 단계에서는 기존 Push Dispatcher가 발송을 담당한다.
+설치와 큐 준비만으로 워커를 시작하지 않는다.
+
+1. **Bootstrap** · 처음 구성하는 DB는 Drizzle 적용 후 [역할 설정](../../scripts/configure-postgres-runtime-roles.ts)에서
+   관리자만 `pgboss`를 생성하고 제한된 migrator를 소유자로 지정한다. 다른 소유자의 스키마는 인수하지 않는다.
+   이미 역할이 있는 환경은 별도 승인 후 관리자가 이 스키마 준비 부분만 수행한다. 전체 역할 설정을 다시 실행하면
+   비밀번호와 기존 권한도 바뀐다. 앱에 스키마 생성 권한을 주지 않는다.
+2. **검토와 설치** · [설치기](../../tools/repository/src/operators/install-pg-boss.ts)는 제한된 migrator로 실행한다.
+   로컬 Compose에서 migrator 전용 `DATABASE_URL`을 지정해 `pnpm db:install-jobs`를 실행한다.
+   앱 역할은 기본 `oioi_app`이며 별도 이름은 `CONSOLE_JOB_APP_ROLE`로 지정한다.
+   설치 SQL은 아래 명령으로 DB 접속 없이 검토한다. 공식 계획의 자체 트랜잭션과 잠금, 확장·스키마 생성 여부,
+   함수·테이블·파티션과 권한 변경을 확인한다. 검토한 원문과 해시가 다르면 실행을 중단한다.
+3. **권한과 큐 확인** · 설치기는 공용 작업 테이블을 쓰는 `console-push`를 준비한다. 기본 자동 재시도는 0회다.
+   앱은 마지막 권한 트랜잭션 후에만 새 스키마를 사용할 수 있다. 작업 처리와 감독에 필요한 테이블·열 및
+   `job_now()`만 허용한다. 큐 생성·삭제, 발송 정책 변경, 버전 변경과 `bam` 쓰기를 허용하지 않는다.
+   [실행 설정](../../packages/server/src/jobs/console.ts)에서 자동 설치·재색인·예약·통계 이력 생성을 끈다.
+   워커 등록 전 버전과 큐 정책을 검사하고 실패하면 연결을 닫는다.
+4. **검증과 배포** · 로컬과 CI의 PostgreSQL 통합 검사는 임시 DB에서 제한 계정으로 두 번 설치한 뒤
+   [앱 계정 회귀](../../packages/server/tests/integration/pg-boss-transaction.postgres.test.ts)를 실행한다.
+   일반 빌드·개발 서버·이미지 smoke·Next 시작 훅에는 설치나 migrator 비밀을 넣지 않는다.
+   운영은 백업과 호환성 확인 후 승인된 관리 환경에서 같은 릴리스의 설치기와 권한 SQL을 검토해 적용한다.
+   로컬 명령의 가드를 운영용으로 해제하지 않는다. 실제 워커 전환은 기존 발송기 정지와 대기 건 대조 후 별도 승인한다.
+
+```sh
+pnpm --filter @oioi-bwg/server exec node --input-type=module -e 'import {getConstructionPlans} from "pg-boss"; process.stdout.write(getConstructionPlans("pgboss", {createSchema:false}))'
+```
+
+**실패와 복귀** · 생성 SQL과 큐 준비, 권한 부여는 서로 다른 커밋이다. 실패 시 소유자·버전·큐 정책을 확인하고
+같은 버전의 설치기를 재실행한다. 버전 테이블이 없는 비어 있지 않은 스키마, 다른 버전, 기존 큐 정책 충돌은
+자동 수정하지 않는다. [공식 버전 호환 규칙](https://github.com/timgit/pg-boss/blob/12.43.0/docs/install.md#upgrades)상
+새 스키마에서 경고만 하는 조합도 있으므로 이 프로젝트는 일치하는 버전만 워커에 사용한다.
+업그레이드는 변경 SQL·권한·구버전 복귀를 격리 DB에서 다시 검증한다. 이전 앱으로 복귀할 때도
+미처리 작업을 보존하고 발송 주체가 중복되지 않게 한다. 스키마 삭제나 버전 숫자 수정을 복구 절차로 쓰지 않는다.
 
 ---
 

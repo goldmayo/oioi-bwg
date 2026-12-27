@@ -18,6 +18,7 @@
     "./db/entity-id": "./src/db/entity-id.ts",
     "./db/postgres-error": "./src/db/postgres-error.ts",
     "./db/schema": "./src/db/schema.ts",
+    "./jobs/console": "./src/jobs/console.ts",
     "./email/oci-email-delivery": "./src/email/oci-email-delivery.ts",
     "./email/signup-verification-email": "./src/email/signup-verification-email.ts",
     "./email/templates/signup-verification-email": "./src/email/templates/signup-verification-email.ts",

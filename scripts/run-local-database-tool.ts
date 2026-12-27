@@ -6,9 +6,32 @@ import { loadLocalDatabaseUrl } from "./local-database-environment";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 
+function databaseCommand(tool: string, args: string[]) {
+  if (tool === "install-jobs") {
+    return [
+      "exec",
+      "node",
+      "--conditions=react-server",
+      "--import",
+      "tsx",
+      "tools/repository/src/operators/install-pg-boss.ts",
+    ];
+  }
+  if (tool === "migrate") {
+    return [
+      "exec",
+      "tsx",
+      "scripts/run-drizzle-migrations.ts",
+      ...(args.includes("--legacy-schema") ? ["--legacy-schema"] : []),
+      ...(args.includes("--uuid-map") ? ["--uuid-map", args[args.indexOf("--uuid-map") + 1]!] : []),
+    ];
+  }
+  return ["exec", "drizzle-kit", tool, ...(tool === "generate" ? args : [])];
+}
+
 function main() {
   const [tool, ...args] = process.argv.slice(2);
-  if (!tool || !["generate", "migrate", "pull", "studio"].includes(tool)) {
+  if (!tool || !["generate", "migrate", "install-jobs", "pull", "studio"].includes(tool)) {
     throw new Error("Expected a supported local database tool.");
   }
   const environment = { ...process.env };
@@ -30,19 +53,12 @@ function main() {
     }
     environment.DATABASE_URL = loadLocalDatabaseUrl(databaseArgs);
     console.log(`Local database guard passed: ${new URL(environment.DATABASE_URL).hostname}`);
+    if (tool === "install-jobs") {
+      environment.CONSOLE_JOB_MIGRATOR_URL = environment.DATABASE_URL;
+      delete environment.DATABASE_URL;
+    }
   }
-  const command =
-    tool === "migrate"
-      ? [
-          "exec",
-          "tsx",
-          "scripts/run-drizzle-migrations.ts",
-          ...(args.includes("--legacy-schema") ? ["--legacy-schema"] : []),
-          ...(args.includes("--uuid-map")
-            ? ["--uuid-map", args[args.indexOf("--uuid-map") + 1]!]
-            : []),
-        ]
-      : ["exec", "drizzle-kit", tool, ...(tool === "generate" ? args : [])];
+  const command = databaseCommand(tool, args);
   const result = spawnSync(process.platform === "win32" ? "pnpm.cmd" : "pnpm", command, {
     cwd: root,
     env: environment,

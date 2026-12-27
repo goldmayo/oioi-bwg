@@ -196,6 +196,11 @@ async function main() {
     migratorUrl.password = `${runtimePassword}-migrator`;
     Object.assign(childEnvironment, { DATABASE_URL: migratorUrl.toString() });
     await runCommand(packageManager, ["db:migrate"], childEnvironment);
+    if (!smokeScript) {
+      const installer = { ...childEnvironment, CONSOLE_JOB_APP_ROLE: runtimeAppRole };
+      await runCommand(packageManager, ["db:install-jobs"], installer);
+      await runCommand(packageManager, ["db:install-jobs"], installer);
+    }
 
     const runtimeUrl = new URL(databaseUrl);
     runtimeUrl.username = runtimeAppRole;
