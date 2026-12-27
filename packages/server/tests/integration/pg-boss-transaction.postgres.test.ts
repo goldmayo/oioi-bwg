@@ -10,6 +10,7 @@ import * as schema from "../../src/db/schema";
 import {
   consoleJobSchemaVersion,
   createConsoleJobClient,
+  pushJobSchema,
   pushQueue as queue,
   verifyConsoleJobQueue,
 } from "../../src/jobs/console";
@@ -70,7 +71,8 @@ async function saveAndEnqueue(tx: Transaction, id: string, queueName = queue) {
     resourceId: createEntityId(),
     eventKey: id,
   });
-  const jobId = await boss.send(queueName, { notificationId: id }, { db: fromDrizzle(tx, sql) });
+  const data = pushJobSchema.parse({ deliveryId: createEntityId() });
+  const jobId = await boss.send(queueName, data, { id: data.deliveryId, db: fromDrizzle(tx, sql) });
   if (!jobId) throw new Error("Expected a new job");
   return jobId;
 }
@@ -90,7 +92,7 @@ test("커밋 전에는 알림과 작업이 모두 숨겨지고 재시작 후 작
   const jobs = await boss.fetch(queue);
   expect(jobs).toHaveLength(1);
   expect(jobs[0]?.id).toBe(jobId);
-  expect(jobs[0]?.data).toEqual({ notificationId: id });
+  expect(jobs[0]?.data).toEqual({ deliveryId: jobId });
   await boss.complete(queue, jobId);
   expect((await boss.getJobById(queue, jobId))?.state).toBe(states.completed);
 });

@@ -1,10 +1,13 @@
 import "server-only";
 
+import { entityIdSchema } from "@oioi-bwg/contracts/entity-id";
 import { getConstructionPlans, PgBoss, policies } from "pg-boss";
 import manifest from "pg-boss/package.json" with { type: "json" };
+import { z } from "zod";
 
 export const consoleJobSchemaVersion = manifest.pgboss.schema;
 export const pushQueue = "console-push";
+export const pushJobSchema = z.strictObject({ deliveryId: entityIdSchema });
 export const pushQueueOptions = { policy: policies.standard, partition: false, retryLimit: 0 };
 
 export function consoleJobInstallationSql() {

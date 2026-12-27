@@ -1,5 +1,6 @@
 import "server-only";
 
+import { setPushQueueErrorReporter } from "@oioi-bwg/server/jobs/push";
 import { dispatchNotifications } from "@oioi-bwg/server/services/notification-delivery-service";
 
 import { reportServerError } from "@/server/observability/server-error-reporter";
@@ -54,6 +55,12 @@ export function startNotificationDispatcher() {
       timer.unref();
     }
   }
+  setPushQueueErrorReporter(() =>
+    reportServerError(new Error("Console push queue error"), {
+      event: "notification.queue_error",
+      source: "notification-queue",
+    }),
+  );
   processState.__oioiNotificationDispatcher = {
     wake() {
       if (running) {

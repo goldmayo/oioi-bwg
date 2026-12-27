@@ -95,7 +95,7 @@ export async function insertNotificationDeliveries(
   row: typeof notification.$inferSelect,
 ) {
   const installations = await db
-    .select()
+    .select({ id: pushInstallation.id, bindingVersion: pushInstallation.bindingVersion })
     .from(pushInstallation)
     .where(
       and(
@@ -104,8 +104,8 @@ export async function insertNotificationDeliveries(
         sql`${pushInstallation.expiresAt} > now()`,
       ),
     );
-  if (!installations.length) return;
-  await db
+  if (!installations.length) return [];
+  return db
     .insert(notificationDelivery)
     .values(
       installations.map((installation) => ({
@@ -115,5 +115,6 @@ export async function insertNotificationDeliveries(
         expiresAt: new Date(new Date(row.createdAt).getTime() + 86400_000).toISOString(),
       })),
     )
-    .onConflictDoNothing();
+    .onConflictDoNothing()
+    .returning({ deliveryId: notificationDelivery.id });
 }
