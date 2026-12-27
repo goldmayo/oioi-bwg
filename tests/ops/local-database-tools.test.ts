@@ -35,7 +35,7 @@ function fixture() {
     `#!${process.execPath}
 require(${JSON.stringify(resolve(root, "node_modules/dotenv/config.js"))});
 require("node:fs").writeFileSync(process.env.DB_TOOL_RESULT, JSON.stringify({
-  args: process.argv.slice(2), url: process.env.DATABASE_URL,
+  args: process.argv.slice(2), url: process.env.DATABASE_URL ?? process.env.CONSOLE_JOB_MIGRATOR_URL,
   unrelated: process.env.UNRELATED_FILE_VALUE,
   dotenvPath: process.env.DOTENV_CONFIG_PATH, override: process.env.DOTENV_CONFIG_OVERRIDE,
   dotenvKey: process.env.DOTENV_KEY,
@@ -72,17 +72,28 @@ process.exit(Number(process.env.DB_TOOL_EXIT_CODE || 0));
   };
 }
 
-test.each(["migrate", "pull", "studio"])("%s uses the exact guarded process URL", (tool) => {
+const commands = {
+  migrate: ["exec", "tsx", "scripts/run-drizzle-migrations.ts"],
+  "install-jobs": [
+    "exec",
+    "node",
+    "--conditions=react-server",
+    "--import",
+    "tsx",
+    "tools/repository/src/operators/install-pg-boss.ts",
+  ],
+  pull: ["exec", "drizzle-kit", "pull"],
+  studio: ["exec", "drizzle-kit", "studio"],
+};
+const databaseTools = Object.keys(commands);
+
+test.each(Object.entries(commands))("%s uses the exact guarded process URL", (tool, command) => {
   const context = fixture();
   const result = context.run(tool, [], { DATABASE_URL: localUrl });
   expect(result.status, result.stderr).toBe(0);
   const child = JSON.parse(readFileSync(context.output, "utf8"));
   expect(child.url).toBe(localUrl);
-  expect(child.args).toEqual(
-    tool === "migrate"
-      ? ["exec", "tsx", "scripts/run-drizzle-migrations.ts"]
-      : ["exec", "drizzle-kit", tool],
-  );
+  expect(child.args).toEqual(command);
   expect(child.dotenvPath).toBe(devNull);
   expect(result.stdout + result.stderr).not.toContain("NEVER_OUTPUT");
 });
@@ -105,28 +116,24 @@ test("UUID preparation and map arguments retain the local guard and reach only t
   }
 });
 
-test.each(["migrate", "pull", "studio"])(
-  "%s uses only the selected file and blocks dotenv overrides",
-  (tool) => {
-    const context = fixture();
-    const selected = join(context.directory, "console.env");
-    const hidden = join(context.directory, "hidden.env");
-    writeFileSync(selected, `DATABASE_URL=${localUrl}\nUNRELATED_FILE_VALUE=DO_NOT_COPY\n`);
-    writeFileSync(hidden, "DATABASE_URL=postgresql://NEVER_OUTPUT@remote.invalid/hidden\n");
-    const result = context.run(tool, ["--env-file", selected], {
-      DOTENV_CONFIG_PATH: hidden,
-      DOTENV_CONFIG_OVERRIDE: "true",
-      DOTENV_KEY: "DO_NOT_COPY",
-    });
-    expect(result.status, result.stderr).toBe(0);
-    const child = JSON.parse(readFileSync(context.output, "utf8"));
-    expect(child.url).toBe(localUrl);
-    expect(child.dotenvPath).toBe(devNull);
-    for (const name of ["unrelated", "override", "dotenvKey"])
-      expect(child).not.toHaveProperty(name);
-    expect(result.stdout + result.stderr).not.toMatch(/NEVER_OUTPUT|DO_NOT_COPY/);
-  },
-);
+test.each(databaseTools)("%s uses only the selected file and blocks dotenv overrides", (tool) => {
+  const context = fixture();
+  const selected = join(context.directory, "console.env");
+  const hidden = join(context.directory, "hidden.env");
+  writeFileSync(selected, `DATABASE_URL=${localUrl}\nUNRELATED_FILE_VALUE=DO_NOT_COPY\n`);
+  writeFileSync(hidden, "DATABASE_URL=postgresql://NEVER_OUTPUT@remote.invalid/hidden\n");
+  const result = context.run(tool, ["--env-file", selected], {
+    DOTENV_CONFIG_PATH: hidden,
+    DOTENV_CONFIG_OVERRIDE: "true",
+    DOTENV_KEY: "DO_NOT_COPY",
+  });
+  expect(result.status, result.stderr).toBe(0);
+  const child = JSON.parse(readFileSync(context.output, "utf8"));
+  expect(child.url).toBe(localUrl);
+  expect(child.dotenvPath).toBe(devNull);
+  for (const name of ["unrelated", "override", "dotenvKey"]) expect(child).not.toHaveProperty(name);
+  expect(result.stdout + result.stderr).not.toMatch(/NEVER_OUTPUT|DO_NOT_COPY/);
+});
 
 test.each([
   undefined,
@@ -155,18 +162,15 @@ test("does not discover Web env and does not execute without explicit input", ()
   expect(existsSync(context.output)).toBe(false);
 });
 
-test.each(["migrate", "pull", "studio"])(
-  "%s rejects remote input before executing a child",
-  (tool) => {
-    const context = fixture();
-    const result = context.run(tool, [], {
-      DATABASE_URL: "postgresql://NEVER_OUTPUT@remote.invalid/db",
-    });
-    expect(result.status).toBe(1);
-    expect(result.stderr).not.toContain("NEVER_OUTPUT");
-    expect(existsSync(context.output)).toBe(false);
-  },
-);
+test.each(databaseTools)("%s rejects remote input before executing a child", (tool) => {
+  const context = fixture();
+  const result = context.run(tool, [], {
+    DATABASE_URL: "postgresql://NEVER_OUTPUT@remote.invalid/db",
+  });
+  expect(result.status).toBe(1);
+  expect(result.stderr).not.toContain("NEVER_OUTPUT");
+  expect(existsSync(context.output)).toBe(false);
+});
 
 test("accepts an explicit equals file option when process input agrees", () => {
   const context = fixture();
