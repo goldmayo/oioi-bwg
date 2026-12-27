@@ -11,7 +11,12 @@ import { buildSuperAdminAbility, createOperatorContext } from "../../src/auth/co
 import { createEntityId } from "../../src/db/entity-id";
 import * as schema from "../../src/db/schema";
 import * as consoleJobs from "../../src/jobs/console";
-import { setPushQueueErrorReporter, stopPushProducer } from "../../src/jobs/push";
+import {
+  setPushQueueErrorReporter,
+  startPushWorker,
+  stopPushProducer,
+  stopPushWorker,
+} from "../../src/jobs/push";
 import * as audit from "../../src/repositories/console-audit-repository";
 import * as notificationRepository from "../../src/repositories/notification-repository";
 import { listConsoleAudit } from "../../src/services/console-audit-query";
@@ -194,6 +199,72 @@ async function start(id: string) {
   expect(ack.started).toBe(true);
   return ack.attemptId!;
 }
+test("파형 한 건의 두 기기 중 접수된 건만 감사에 남고 응답 유실 뒤 재기동해도 다시 제출하지 않는다", async () => {
+  vi.stubEnv("OIOI_EPHEMERAL_BUILD", undefined);
+  const track = await song();
+  const organizationId = createEntityId();
+  const viewer = { user: { id: multiDevice }, organizationId, ability: buildSuperAdminAbility() };
+  const submitted: string[] = [];
+  const report = vi.fn();
+  await db.insert(schema.adminMfa).values({
+    accountId: multiDevice,
+    encryptedSecret: "fixture",
+    enabledAt: new Date().toISOString(),
+    lastUsedStep: 1,
+    version: 1,
+  });
+  try {
+    const job = await importSongWaveform(viewer, track.id, result);
+    await expectPushJobs(job.id, 2);
+    const [notice] = await events(job.id);
+    const deliveries = () =>
+      db
+        .select()
+        .from(schema.notificationDelivery)
+        .where(eq(schema.notificationDelivery.notificationId, notice!.id))
+        .orderBy(schema.notificationDelivery.id);
+    const rows = await deliveries();
+    const ids = rows.map(({ id }) => id);
+    const jobs = () => client`
+      select data, state, output from pgboss.job_common
+      where name = ${pushQueue} and data->>'deliveryId' = any(${ids}::text[]) order by id`;
+    const startWorker = () =>
+      startPushWorker(async (target, begin) => {
+        if (!(await begin())) return;
+        submitted.push(target.installationId);
+        if (target.installationId === rows[1]!.installationId) throw new Error("private-response");
+      }, report);
+    await startWorker();
+    const completed = ids.map((deliveryId) => ({
+      data: { deliveryId },
+      state: "completed",
+      output: null,
+    }));
+    await expect.poll(jobs, { timeout: 8000 }).toEqual(completed);
+    await stopPushWorker();
+    await startWorker();
+    expect((await importSongWaveform(viewer, track.id, result)).id).toBe(job.id);
+    await stopPushWorker();
+    expect(await jobs()).toEqual(completed);
+    expect(submitted.sort()).toEqual(rows.map((row) => row.installationId).sort());
+    expect(report.mock.calls).toEqual([["OUTCOME_UNKNOWN"]]);
+    expect(await deliveries()).toMatchObject([
+      { status: "ACCEPTED", attemptCount: 1, acceptedAt: expect.any(String) },
+      { status: "OUTCOME_UNKNOWN", attemptCount: 1, acceptedAt: null },
+    ]);
+    expect(await events(job.id)).toMatchObject([{ id: notice!.id, readAt: null }]);
+    expect(await registrations(job.id)).toHaveLength(1);
+    expect(await getSongWaveform(viewer, track.id)).toEqual(result);
+    const { items } = await listConsoleAudit(viewer, { scope: "operator" }, "direct");
+    expect(
+      items.filter((item) => item.action === "notification.delivery" && item.target.id === job.id),
+    ).toMatchObject([{ id: ids[0], outcome: "submitted" }]);
+  } finally {
+    await stopPushWorker();
+    await db.delete(schema.adminMfa).where(eq(schema.adminMfa.accountId, multiDevice));
+  }
+}, 20000);
+
 test("푸시 비활성과 만료·해제 기기만 있는 경우 큐 연결 없이 업무를 완료한다", async () => {
   await stopPushProducer();
   vi.stubEnv("DATABASE_URL", undefined);

@@ -39,6 +39,7 @@ export async function verifyConsoleJobQueue(boss: PgBoss) {
   const queue = await boss.getQueue(pushQueue);
   if (
     !queue ||
+    queue.paused ||
     queue.partition !== pushQueueOptions.partition ||
     queue.policy !== pushQueueOptions.policy ||
     queue.retryLimit !== pushQueueOptions.retryLimit ||

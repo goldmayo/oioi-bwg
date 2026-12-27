@@ -1,7 +1,7 @@
 ---
 title: "Deployment / Migration Runbook"
 document_id: "12"
-version: "1.43"
+version: "1.44"
 status: "active"
 authority: "runbook"
 updated_at: "2026-12-27"
@@ -26,7 +26,7 @@ tags:
   - "nextjs"
 ---
 
-# oioi-bwg Deployment / Migration Runbook v1.43
+# oioi-bwg Deployment / Migration Runbook v1.44
 
 ## 1. 목적
 
@@ -236,28 +236,70 @@ pnpm --filter @oioi-bwg/server exec node --input-type=module -e 'import {getCons
 
 ### 푸시 워커 전환과 기존 작업 인계
 
-2026-12-27 · v1.43 · [#546](https://github.com/goldmayo/oioi-bwg/issues/546).
+2026-12-27 · v1.43 · [#546](https://github.com/goldmayo/oioi-bwg/issues/546). v1.44 · [#548](https://github.com/goldmayo/oioi-bwg/issues/548)에서 복귀 기준과 인계 중단 조건을 보강했다.
 아래는 별도 승인 후 수행할 절차다. 외부 발송이 시작될 수 있으므로 운영에서 시험 기동하지 않는다.
 
-1. **구 발송기 정지** · 먼저 푸시를 끈 릴리스를 배포해 정상 동작과 기존 프로세스 종료를 확인한다.
-   자동 복귀가 참조하는 이미지와 환경도 푸시 비활성이어야 한다. 이전 Dispatcher가 동작하거나 종료 확인이
-   안 되면 전환하지 않는다. 서로 다른 버전의 동시 실행은 인계 잠금으로 차단할 수 없다.
-2. **대조** · 백업·0026 마이그레이션·큐 설치와 권한을 확인한다. [인계 조회](../../packages/server/src/repositories/push-handoff-repository.ts)의
-   기준으로 발송 ID별 대기·기존 임대·기존 실패 코드·기한·활성 작업 수를 대조한다. 큐 입력 원문과 토큰은 출력하지 않는다.
-   기존 임대 및 제출 여부가 모호한 건은 재발송하지 않는다. 중복의 원인을 확인하기 전 수동 재등록하지 않는다.
+1. **복귀 기준 확보** · 백업과 호환성을 확인하고 새 앱 첫 배포 전에 [0026](../../drizzle/0026_console_push_outcome.sql)을 적용한다.
+   푸시를 꺼도 기기별 발송 대기는 저장한다. 먼저 `CONSOLE_PUSH_ENABLED=false`인 호환 릴리스로
+   [정상 배포를 확정](#19-rollback)해 `current-pair`의 이미지와 환경이 함께 복귀 기준이 되게 한다.
+   구 Dispatcher의 모든 프로세스가 종료됐는지 확인한다. 인증 중단이나 인계 잠금은 기존 발송기를 멈추지 않는다.
+2. **대조** · 큐 설치와 권한을 검증한다. 현행 호스트의 Web과 Console이 DB 앱 역할을 공유하므로 두 앱에 미치는 권한을 확인한다.
+   앱별 DB 풀(프로세스당 최대 10개)과 큐 클라이언트당 최대 2개, 관리·감시용 연결 여유를 점검한다.
+   워커가 기동한 뒤에는 등록에도 같은 클라이언트를 쓰지만 먼저 시작한 등록용 풀이 따로 남을 수 있다.
+   아래 집계와 [인계 조회](../../packages/server/src/repositories/push-handoff-repository.ts)로 대조하고 이상이 있으면 활성화를 보류한다.
 3. **활성화** · 승인한 전환에서만 [FCM 설정](../../ops/oci/README.md#922-console-fcm-알림-활성화)과
-   `CONSOLE_PUSH_ENABLED=true`로 시작한다. 시작 시 트랜잭션 잠금 아래 결과 불명·만료 건을 분리하고,
+   `CONSOLE_PUSH_ENABLED=true`로 시작한다. [Node 시작 훅](../../apps/console/src/instrumentation.ts)이 배포 검사 완료 전에 발송할 수 있다.
+   `/readyz`만으로 0026·큐 권한·FCM 접수 가능 여부를 확인할 수 없다. 기동 시 일시정지된 큐를 거절하고,
+   트랜잭션 잠금 아래 결과 불명·만료 건을 분리한 뒤
    유효 대기마다 `created`·`retry`·`active`가 합쳐서 한 건인지 확인한다. 없는 건만 예약하고 이미 실행 중인
    건은 회수하지 않는다. 구 대기 작업의 복구 설정과 너무 이른 시각은 ID를 유지해 갱신한다.
-   중복 또는 등록 누락이 남으면 인계 변경을 롤백하고 구독을 시작하지 않는다.
+   중복·차단 또는 등록 누락이 남으면 인계 변경을 롤백하고 구독을 시작하지 않는다. 활성화 뒤에도 아래 집계를 다시 대조한다.
 4. **중단 복구** · 작업별 시간 제한은 60초, 실행 오류 재시도는 30초 간격으로 최대 3회다.
    처리 도중 종료된 작업은 pg-boss의 감시 주기에 따라 회수된다. 이미 제출했을 수 있는 건은 다시 보내지 않는다.
    발송 가능 시각이 지난 유효 대기에 실행 가능한 작업이 없다면 큐·DB 오류와 재시도 소진을 확인한다.
    원인 해소 후 승인된 재기동으로 누락을 대조한다. 정상 종료는 최대 25초의 워커 정리를 요청하지만
    Next 또는 컨테이너의 강제 종료가 먼저 일어날 수 있다.
-5. **복귀** · 워커 프로세스가 정지했는지 확인하고 푸시를 끈 호환 릴리스로 복귀한다. 큐와 확장된 스키마,
+5. **복귀** · 워커 프로세스가 정지했는지 확인하고 푸시를 끈 호환 릴리스로 복귀한다.
+   [자동 복귀](../../ops/oci/paired-release.py)는 직전 환경을 복원하므로 매 배포 전 그 환경의 푸시 설정을 다시 확인한다.
+   이미 제출한 요청은 취소되지 않는다. 큐와 확장된 스키마,
    인앱 이력과 기기별 결과를 유지한다. 구 발송기를 켜거나 결과 불명을 대기로 바꾸지 않는다.
    재개 시 2단계부터 다시 대조한다. [합성 자료 회귀](../../packages/server/tests/integration/notification-delivery.postgres.test.ts)를 참조한다.
+
+#### 인계 전후 읽기 전용 점검
+
+승인된 조회 환경에서 같은 시점의 집계를 비교한다. 아래 조건은 겹칠 수 있다. 큐의 입력·출력 JSON, 오류 원문,
+스택, 접속 정보와 기기 식별자를 출력하거나 이슈에 복사하지 않는다. 앱이 반환하는 고정 코드와 큐 자체의 오류를 구분한다.
+
+```sql
+with pending as (
+  select d.id, d.next_attempt_at, d.expires_at, d.lease_token is not null as leased,
+         d.last_error_code, count(j.id) as jobs, bool_or(j.blocked) as blocked,
+         bool_or(j.state = 'active' and d.next_attempt_at > now()) as premature,
+         bool_or(j.state in ('created', 'retry') and j.start_after >= d.expires_at) as late
+  from notification_delivery d
+  left join pgboss.job_common j on j.name = 'console-push'
+    and j.state in ('created', 'retry', 'active')
+    and j.data = jsonb_build_object('deliveryId', d.id)
+  where d.status = 'PENDING'
+  group by d.id, d.next_attempt_at, d.expires_at, d.lease_token, d.last_error_code
+)
+select count(*) as pending_total,
+       count(*) filter (where leased or last_error_code in ('NETWORK', 'AUTHENTICATION')) as uncertain,
+       count(*) filter (where expires_at <= now() or next_attempt_at >= expires_at) as expired,
+       count(*) filter (where jobs = 0) as missing,
+       count(*) filter (where jobs > 1) as multiple,
+       count(*) filter (where blocked) as blocked,
+       count(*) filter (where premature or late) as timing_conflict
+from pending;
+```
+
+- 전환 전 `uncertain`·`expired`·`missing`은 기존 임대와 오류, 기한, 비활성 기간의 미등록으로 설명되는지 확인한다.
+  인계 직후에는 결과 불명·기한 초과 분리와 유효 대기 등록을 확인한다. 실행 중 값은 바뀔 수 있으므로 단일 집계로 재발송하지 않는다.
+- `multiple`·`blocked` 또는 시각 충돌이 있으면 원인을 대조한다. 미래 제출 건이 이미 실행 중이거나 기한 이후로
+  예약됐다면 재시도 시각과 만료를 확인한다. 직접 작업을 복제하거나 예약을 앞당기지 않는다.
+- 별도로 큐 일시정지 여부, `notification.queue_error`·`notification.dispatch_failed`, 발송 상태별 건수와
+  [파형·알림·감사 이력](../../packages/server/tests/integration/waveform-notifications.postgres.test.ts)을 확인한다.
+  제출 중인 결과 불명도 포함되므로 접수 수와 인앱 알림 수가 같아야 하는 것은 아니다.
 
 ---
 

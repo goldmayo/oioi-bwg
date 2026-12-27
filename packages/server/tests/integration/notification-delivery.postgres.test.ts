@@ -546,6 +546,56 @@ describe("pg-boss 워커와 구 발송기 인계", () => {
     expect(report).not.toHaveBeenCalled();
   });
 
+  test("차단된 작업은 인계로 인정하거나 새 예약으로 우회하지 않는다", async () => {
+    const { rows } = await fixture();
+    const id = rows[0]!.id;
+    await db.transaction((tx) => enqueuePushDeliveries(tx, [{ deliveryId: id }]));
+    await client`update pgboss.job_common set blocked = true where name = ${pushQueue} and id = ${id}`;
+    await expect(reconcilePushDeliveries(boss)).rejects.toThrow("Blocked");
+    expect(await live(id)).toMatchObject([{ id, state: "created" }]);
+    expect((await readDelivery(id)).status).toBe("PENDING");
+  });
+
+  test("허용하지 않은 입력은 조회나 재시도 없이 고정 코드로만 종료한다", async () => {
+    const { rows } = await fixture();
+    const deliveryId = rows[0]!.id;
+    await change(deliveryId, { nextAttemptAt: new Date(Date.now() + 60_000).toISOString() });
+    const id = await boss.send(pushQueue, { deliveryId, extra: "unexpected" }, { retryLimit: 3 });
+    if (!id) throw new Error("Expected a synthetic job");
+    const read = vi.spyOn(deliveryRepository, "findPendingDelivery");
+    await startPushWorker(send, report);
+    await expect.poll(async () => (await boss.getJobById(pushQueue, id))?.state).toBe("failed");
+    expect((await boss.getJobById(pushQueue, id))?.output).toEqual({ code: "INVALID_INPUT" });
+    expect(read).not.toHaveBeenCalled();
+    expect(sender).not.toHaveBeenCalled();
+    expect(report.mock.calls).toEqual([["QUEUE"]]);
+  });
+
+  test("접수 기록이 계속 실패한 뒤 큐가 다시 실행돼도 같은 기기에는 재제출하지 않는다", async () => {
+    const { rows } = await fixture();
+    const id = rows[0]!.id;
+    await db.transaction((tx) => enqueuePushDeliveries(tx, [{ deliveryId: id }]));
+    const write = vi
+      .spyOn(deliveryRepository, "finishNotificationDelivery")
+      .mockRejectedValue(new Error("private-result"));
+    await startPushWorker(send, report);
+    await expect.poll(async () => (await boss.getJobById(pushQueue, id))?.state).toBe("retry");
+    await stopPushWorker();
+    expect(write).toHaveBeenCalledTimes(2);
+    write.mockRestore();
+    expect((await boss.getJobById(pushQueue, id))?.output).toEqual({ code: "PROCESSING_FAILED" });
+    await boss.update(pushQueue, undefined, { id, startAfter: new Date(Date.now() - 1000) });
+    await startPushWorker(send, report);
+    await expect.poll(async () => (await boss.getJobById(pushQueue, id))?.state).toBe("completed");
+    expect(await readDelivery(id)).toMatchObject({
+      status: "OUTCOME_UNKNOWN",
+      attemptCount: 1,
+      acceptedAt: null,
+    });
+    expect(sender).toHaveBeenCalledOnce();
+    expect(report.mock.calls).toEqual([["QUEUE"]]);
+  });
+
   test("누락·중복이 남으면 인계 전체를 롤백하고 워커를 시작하지 않는다", async () => {
     const { rows } = await fixture(3);
     const id = rows[0]!.id;
