@@ -1,7 +1,7 @@
 ---
 title: "Server / Data Access Architecture"
 document_id: "06"
-version: "1.12"
+version: "1.13"
 status: "active"
 authority: "architecture"
 updated_at: "2026-12-27"
@@ -20,7 +20,7 @@ tags:
   - "transaction"
 ---
 
-# oioi-bwg Server / Data Access Architecture v1.12
+# oioi-bwg Server / Data Access Architecture v1.13
 
 ## 1. 목적
 
@@ -198,9 +198,13 @@ P12 서버 검증 단계다. `0018_console_admin_access` 적용 후 런타임 �
   조직과 계정이 현재 멤버십에 일치해야 한다. 추가 슈퍼 지정·비상 복구가 준비되기 전에는
   이 계정의 회수·강등·정지·MFA 초기화를 막는다. 최초 등록·초대 수락 계정은 기존 Auth.js 로그인에서 제외한다.
 - 최초 등록 링크는 24시간, 일반 초대는 Better Auth 초대 행의 만료 시각까지 유효하다.
-  메일은 커밋 후 제출하며 실패 시 재발급한다. 재발급하면 이전 링크가 무효가 된다.
   링크 열람은 소모하지 않는다. 신규 비밀번호와 TOTP를 확인하고 초대자 자격·MFA 버전·조직·역할·
   초대 상태와 유효 기간을 재검사한다. 증명 소모·계정·인증 수단·멤버십·이력을 함께 커밋한다.
+- 일반 초대의 메일 경로는 초대·증명·`mail.requested`를 함께 커밋한 뒤 한 번 제출한다.
+  접수 또는 거절로 판정한 경우만 `mail.submission`을 별도로 기록한다. API의 `delivery: failed`에는
+  응답 유실도 포함된다. 결과 기록이 실패해도 이미 발급한 링크는 유효할 수 있다. 자동 재제출하지 않는다.
+  [수동 재발급](../guide/CONSOLE-AUTH.md#새-동료)이 커밋되면 새 메일의 접수 여부와 관계없이 이전 링크는
+  무효가 된다. 롤백되면 기존 증명을 유지한다. (2026-12-27 · v1.13 · [#547](https://github.com/goldmayo/oioi-bwg/issues/547))
 - 조직 행을 먼저 잠그고 현재 슈퍼의 세션·MFA와 최초 등록을 재확인한다. 동적 역할·초대 변경은
   Better Auth에 같은 트랜잭션을 전달한다. 멤버나 유효 초대가 있는 역할은 삭제할 수 없다.
   멤버십 회수 시 세션도 삭제한다. 같은 조직에 등록·이전한 일반 계정만 다시 배정한다.
