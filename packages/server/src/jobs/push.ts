@@ -90,6 +90,7 @@ export async function reconcilePushDeliveries(boss: PgBoss) {
     const gaps = await findPushHandoffGaps(tx);
     for (const gap of gaps) {
       if (gap.copies > 1) throw new Error("Duplicate pending push jobs");
+      if (gap.blocked) throw new Error("Blocked pending push job");
       if (!gap.job) {
         await schedulePush(boss, tx, gap.id, gap.scheduled);
       } else {

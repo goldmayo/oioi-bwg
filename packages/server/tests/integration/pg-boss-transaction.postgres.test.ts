@@ -169,6 +169,16 @@ test("앱은 스키마·버전·큐 정책과 비동기 마이그레이션을 �
   await expect(boss.createQueue("forbidden")).rejects.toMatchObject(denied);
 });
 
+test("일시정지된 큐의 검증은 실패하고 앱이 임의로 재개하지 않는다", async () => {
+  await migrator`update pgboss.queue set paused_on = now() where name = ${queue}`;
+  try {
+    await expect(verifyConsoleJobQueue(boss)).rejects.toThrow("incompatible");
+    expect((await boss.getQueue(queue))?.paused).toBe(true);
+  } finally {
+    await migrator`update pgboss.queue set paused_on = null where name = ${queue}`;
+  }
+});
+
 test("미설치와 버전 불일치에서 앱이 DDL을 실행하지 않는다", async () => {
   await boss.stop();
   const client = createConsoleJobClient(appUrl.toString(), { supervise: false });

@@ -28,8 +28,10 @@ export function findPushHandoffGaps(tx: Transaction) {
     scheduled: string;
     job: string | null;
     copies: number;
+    blocked: boolean | null;
   }>(sql`
-    select d.id, d.next_attempt_at as scheduled, min(j.id::text) as job, count(j.id)::int as copies
+    select d.id, d.next_attempt_at as scheduled, min(j.id::text) as job,
+      count(j.id)::int as copies, bool_or(j.blocked) as blocked
     from ${notificationDelivery} d
     left join pgboss.job_common j on j.name = ${pushQueue}
       and j.state in ('created', 'retry', 'active')
@@ -37,7 +39,7 @@ export function findPushHandoffGaps(tx: Transaction) {
     where d.status = 'PENDING'
     group by d.id
     having count(j.id) <> 1 or bool_or(
-      j.state in ('created', 'retry') and (
+      j.blocked or j.state in ('created', 'retry') and (
         j.retry_limit = 0 or j.start_after < date_trunc('milliseconds', d.next_attempt_at)
       )
     )

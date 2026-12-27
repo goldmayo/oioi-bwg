@@ -523,6 +523,8 @@ Firebase 프로젝트에 Web 앱과 Web Push VAPID 키를 등록하고 [공식 �
 `FIREBASE_MESSAGING_SENDER_ID`, `FIREBASE_VAPID_PUBLIC_KEY`를 설정한다. 이 공개 설정은 runtime에 주입하며 이미지를 다시 만들지 않는다.
 FCM 발송 권한을 가진 service account JSON은 한 줄 JSON으로 Vault에 보관하고
 `console-runtime-secrets.env`의 `FIREBASE_SERVICE_ACCOUNT_JSON`에 그 Secret OCID를 매핑한다.
+[환경 생성기](materialize-runtime-env.py)는 푸시가 꺼져도 매핑된 비밀을 조회한다. 비활성 복귀 기준을 만들 때도
+매핑의 조회 가능 여부를 확인한다. Vault 장애로 조회할 수 없으면 승인된 비활성 설정에서 해당 매핑 제외 여부를 검토한다.
 새 Secret은 기존 Auth/MFA와 같은 `secret_compartment_ocid` 범위에 생성하고, 기존 Resource Manager Stack의
 `runtime_secret_ocids` 목록을 보존한 채 새 OCID를 추가한다. Plan에서 해당 Secret의 `read secret-bundles`
 한 줄 추가와 다른 변경 유무를 검토한 뒤 승인한 Plan을 Apply한다. 목록에 없으면 VM의 Instance Principal은

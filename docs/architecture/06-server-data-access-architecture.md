@@ -1,7 +1,7 @@
 ---
 title: "Server / Data Access Architecture"
 document_id: "06"
-version: "1.13"
+version: "1.14"
 status: "active"
 authority: "architecture"
 updated_at: "2026-12-27"
@@ -20,7 +20,7 @@ tags:
   - "transaction"
 ---
 
-# oioi-bwg Server / Data Access Architecture v1.13
+# oioi-bwg Server / Data Access Architecture v1.14
 
 ## 1. 목적
 
@@ -626,6 +626,20 @@ pg-boss가 실행 시점·작업 획득·시간 초과 회수를 맡는다. API�
    재실행 시에도 발송 대기와 다음 제출 가능 시각을 확인한다. 오류 원문과 외부 응답을 작업에 저장하지 않는다.
 4. [인계](12-deployment-migration-runbook.md#152-console-작업-큐-설치)는 기동 시 잠금 안에서 대기 건을 대조한다.
    제한된 앱 역할은 고정 스키마의 공용 작업 테이블을 조회하고 pg-boss API로만 작업을 변경한다.
+
+### 다음 업무의 처리 방식 선택
+
+2026-12-27 · v1.14 · [#548](https://github.com/goldmayo/oioi-bwg/issues/548).
+응답에 결과가 필요한 변경과 일회 증명 발급은 동기 처리한다. 먼저 [초대·이미지 등의 복구 기준](https://github.com/goldmayo/oioi-bwg/issues/547)을 대조한다.
+요청이 끝나도 처리할 업무가 남고 안전하게 재개할 근거가 있을 때만 다음 순서로 큐를 검토한다.
+
+1. 서비스가 완료·거절·결과 불명의 근거와 중복 판정 단위를 정한다. 기존 업무 기록에서 확인할 수 있는 상태를 따로 복제하지 않는다.
+2. 서비스 트랜잭션 안에서 업무와 작업을 함께 저장한다. [푸시 등록](../../packages/server/src/jobs/push.ts)처럼
+   실제 등록 건수를 확인하고, 작업에는 다시 조회할 식별자만 넣는다. 작업 ID와 업무 ID가 항상 같다고 가정하지 않는다.
+3. 워커는 입력을 검증하고 현재 권한·기한·취소·중복을 확인한다. 외부 제출의 결과를 모를 수 있다면
+   제출 전 차단 근거를 먼저 커밋한다. 재실행은 그 근거부터 읽고, 결과 기록 실패를 외부 재제출 사유로 쓰지 않는다.
+4. 앱이 반환하는 오류는 고정 코드만 허용한다. 중단·경합·재기동·기존 대기 인계와 복귀를 모의 검증하고
+   운영자가 무엇을 대조해 멈추거나 재개할지 정한다. 큐별 권한·설치·기동 비용도 함께 검토한다.
 
 # 13. Nested transaction은 기본 패턴이 아니다
 
