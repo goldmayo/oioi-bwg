@@ -1,0 +1,3 @@
+ALTER TABLE "notification_delivery" DROP CONSTRAINT "notification_delivery_status_check";--> statement-breakpoint
+ALTER TABLE "notification_delivery" ADD COLUMN "stopped_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "notification_delivery" ADD CONSTRAINT "notification_delivery_status_check" CHECK ("notification_delivery"."status" in ('PENDING', 'ACCEPTED', 'DISCARDED', 'OUTCOME_UNKNOWN'));

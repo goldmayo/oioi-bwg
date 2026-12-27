@@ -239,7 +239,12 @@ test("시각과 ID가 겹치는 공용 이력을 원장 순으로 조회하고 �
       fid: "private-" + installationId,
       expiresAt: at,
     });
-    for (const status of ["DISCARDED", "ACCEPTED"] as const) {
+    for (const [status, acceptedAt] of [
+      ["DISCARDED", at],
+      ["OUTCOME_UNKNOWN", null],
+      ["ACCEPTED", null],
+      ["ACCEPTED", at],
+    ] as const) {
       const notificationId = createEntityId();
       await tx.insert(schema.notification).values({
         id: notificationId,
@@ -250,17 +255,19 @@ test("시각과 ID가 겹치는 공용 이력을 원장 순으로 조회하고 �
         eventKey: "private-" + notificationId,
       });
       await tx.insert(schema.notificationDelivery).values({
-        id: status === "ACCEPTED" ? id : createEntityId(),
+        id: status === "ACCEPTED" && acceptedAt ? id : createEntityId(),
         status,
         notificationId,
         installationId,
         bindingVersion: 1,
         expiresAt: at,
-        acceptedAt: at,
+        acceptedAt,
         lastErrorCode: "private",
       });
     }
-    const page = await listBusinessHistory(tx, organizationId, { scope: "all" }, 4);
+    // 공용 이력에 다른 테스트의 과거 콘텐츠가 남아도 이 작업의 모든 전달 건을 함께 검사한다.
+    const history = await listBusinessHistory(tx, organizationId, { scope: "all" }, 8);
+    const page = history.filter((row) => row.id === id || row.targetId === id);
     expect(page).toMatchObject([
       {
         id,

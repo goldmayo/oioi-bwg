@@ -526,7 +526,13 @@ Web·Runner·분석 worker에는 전달하지 않으며 Firebase Auth·Firestore
 foreground·background·닫힌 탭·알림 클릭과 로그아웃/권한 거부를 검증한 뒤 별도 Promotion에서 활성화한다.
 iOS/iPadOS는 홈 화면 웹 앱에서 검증한다. Service Worker는 API·HTML을 캐시하지 않는다.
 발송 장애 시 알림/작업 결과를 보존하고 `notification_delivery`의 상태·오류 코드와 `notification.dispatch_failed`를 확인한다.
-발송은 60초마다 미처리/lease 만료를 복구한다. FCM 접수와 사용자의 수신·읽음은 다르며, 생성 후 24시간이 지나면 push를 중단한다.
+발송기는 60초마다 기한이 된 `PENDING` 중 임대가 없거나 만료된 건만 회수한다.
+[기기별 상태](../../docs/domain/DOMAIN_SPECIFICATION.md#기기별-발송과-복구)에 따라 발송 ID·상태·시도 수·임대 만료·접수 및 중단 시각과 정제된 코드만 대조한다.
+`OUTCOME_UNKNOWN`의 임대가 유효하면 제출 중일 수 있다. 임대가 끝나도 접수 여부를 추정하거나 대기로 되돌리지 않는다.
+토큰과 기기 식별자, 응답 본문은 복사하지 않는다. 푸시가 빠질 수 있으므로 인앱 알림과 원래 작업 결과를 확인한다.
+FCM 접수와 사용자의 수신·읽음은 다르며, 생성 후 24시간이 지나면 push를 중단한다.
+전환 전 새 코드보다 먼저 0026을 적용한다. 이전 발송기를 멈춘 뒤 기존 임대 중인 건과 `NETWORK` 재시도 건은
+제출 여부를 대조할 때까지 신규 발송기를 활성화하지 않는다. 복귀 시에도 불명 건과 확장한 스키마를 보존한다.
 비활성화는 flag를 false로 바꾸고 기존 Promotion/rollback 절차를 따른다. 알림 내역은 삭제하지 않는다.
 
 ### 9.2.3. Console GA4 조회 설정

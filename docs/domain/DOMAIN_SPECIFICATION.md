@@ -7,7 +7,7 @@
 > 프로젝트: **어이어이 바위게**
 >
 > 문서 성격: Product Domain Specification / Development Contract / Test Oracle / Operations Policy  
-> 상태: **Baseline v1.16 — 2026-12-26 Console 업무별 감사와 최소 수집 기준 채택**
+> 상태: **Baseline v1.17 — 2026-12-27 Console 푸시 제출과 접수 증거 구분**
 > 목적: 본 문서는 서비스의 도메인 용어, 정책, 권한, 상태 전이, 데이터 생명주기, 핵심 워크플로, ERD, 테스트 기준, 운영 규칙을 하나의 기준으로 고정한다.  
 > 우선순위: 구현 편의보다 **도메인 일관성, 이력 보존, 운영 가능성, 개인정보 최소화, 어뷰징 내성**을 우선한다.
 
@@ -1101,6 +1101,24 @@ ADMIN은 schedule별로 recommendedGuideMode를 override할 수 있다.
 - 푸시는 일반 안내와 알림 식별자만 포함한다. 대상 접근은 Console의 현재 인가로 다시 판단한다.
 - 발송 재시도·FCM TTL은 알림 생성부터 24시간이다. 알림 내역은 v1에서 자동 삭제하지 않는다. 이메일은 후속이다.
 
+### 기기별 발송과 복구
+
+2026-12-27 · [#544](https://github.com/goldmayo/oioi-bwg/issues/544). 푸시는 중복 제출을 줄이기 위해
+결과를 알 수 없는 경우 자동 재제출을 중단한다. 인앱 알림과 읽음 상태는 발송 결과와 독립적이다.
+
+| 상태 | 판정 근거와 다음 행동 |
+| --- | --- |
+| `PENDING` | 제출 전이거나 재시도가 허용된 건이다. 토큰 획득 실패, 명시적인 429·500·503 거절은 지수 백오프와 무작위 지연을 적용한다. 최소 10초(429는 60초)를 기다리며 유효한 Retry-After가 더 길면 그 값을 따른다. 다음 시도가 만료 시각 이상이면 중단한다. |
+| `OUTCOME_UNKNOWN` | 외부 요청 직전 임대와 수신 자격을 다시 확인하면서 자동 재제출을 차단한다. 제출 중에는 같은 시도만 결과를 기록한다. 응답 유실, 시간 초과, 502·504 등 불확실한 응답과 기록 전 중단은 이 상태를 유지한다. |
+| `ACCEPTED` | FCM 2xx와 접수 시각이 확인됐다. 응답 본문 정리 실패는 접수를 취소하지 않는다. |
+| `DISCARDED` | 수신 자격 상실, 만료, 명시적 영구 거절 또는 재시도 기한 초과다. 제출 후 401·403은 재시도하지 않는다. 404에서 기기 등록 해제 근거가 있을 때만 같은 연결 버전을 해제한다. |
+
+외부 호출은 DB 트랜잭션 밖에서 수행한다. 결과 저장이 실패하면 같은 시도의 조건부 저장만 한 번 더 한다.
+저장 응답만 유실된 경우 이미 확정한 결과를 덮어쓰지 않는다. 제출 직전 차단 기록과 실제 호출 사이에
+중단되면 푸시가 빠질 수 있다. 결과 불명은 접수나 거절로 추정하지 않으며 인앱 알림으로 결과를 확인한다.
+거절 분류는 [FCM 오류 코드](https://firebase.google.com/docs/cloud-messaging/error-codes)와
+[재시도 안내](https://firebase.google.com/docs/cloud-messaging/scale-fcm#errors)를 따른다.
+
 ---
 
 ## 15.2 Notification Types
@@ -1371,7 +1389,7 @@ PII를 metadata에 불필요하게 복제하지 않는다.
 | 빈 응원법 삭제·일괄 이관 | 신규·보완 | 삭제는 응원법과 곡 ID, 이관은 작업 ID·실행 주체·건수. 이관 지정 계정을 원저자로 간주하지 않는다. |
 | Operator 승인·교환·해제·강제 회수 | 신규 | 승인 계정과 비밀이 아닌 연결 식별자, 결과·회수 원인. 세션 삭제 뒤 필요한 근거를 구분한다. |
 | 파형 등록·교체 | 보완 | Job ID와 실제 등록 주체, Console·Operator·자동 작업 경로, 교체 여부. 공동 요청자를 등록자로 추정하지 않는다. |
-| 파형 결과·알림 전달 | 재사용 | 작업 상태·실패 코드와 기존 전달 기록을 사용한다. 작업 또는 곡 삭제에 따른 증거 수명을 점검한다. |
+| 파형 결과·알림 전달 | 재사용 | 작업 상태·실패 코드와 기존 전달 기록을 사용한다. 푸시 접수 증거는 `ACCEPTED`와 `accepted_at`이 모두 있을 때만 표시한다. 기기 수신과 읽음은 추정하지 않는다. |
 
 ### 접근과 실패 처리
 
@@ -1876,7 +1894,7 @@ Index: (recipient_account_id, created_at DESC, id DESC), 미읽음 recipient par
 
 푸시 persistence는 notification과 분리한다.
 - push_installation: 브라우저별 Firebase 등록 식별자·수신 계정·MFA version·binding version·활성/만료 시각. 로그아웃·계정 전환 시 해제한다.
-- notification_delivery: notification/installation/binding version별 유일한 발송 대기. 재시도 시각·attempt·lease·접수/중단 시각을 유지한다.
+- notification_delivery: notification/installation/binding version별 유일한 발송 기록. 재시도 시각·attempt·lease·접수 시각과 자동 재제출을 중단한 시각(`stopped_at`)을 유지한다. 기존 중단 건의 시각은 추정해서 채우지 않는다.
 - WaveformJob 요청자는 (job_id, account_id)로 유일하다. terminal 반영과 요청자 등록은 Job 행 잠금으로 직렬화한다.
 
 ---
