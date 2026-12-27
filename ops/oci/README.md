@@ -507,14 +507,24 @@ Sentry는 기존 공용 프로젝트를 유지한다. GitHub `oci-development-im
 각 앱의 로컬 입력은 자신의 `.env.local`에 명시한다. `local`에서는 전송하지 않는다.
 새 프로젝트·DSN·GitHub 변수 생성을 이번 회수의 선행 조건으로 추가하지 않는다.
 
+#### 이미지 업로드 결과가 불명확할 때
+
+1. 감사 이력의 `image.requested` 기록 ID와 `image.storage`의 요청 ID를 대조한다. 서버는 확인된 결과의 DB 기록만 한 번 더 시도한다. 결과가 없으면 전체가 저장됐을 수도 있고, 거절 기록이 있어도 앞서 저장한 파생본은 남을 수 있다. 업로드를 자동 반복하지 않는다.
+2. 조회 승인을 받은 범위에서 요청의 자산 ID로 R2 객체 목록과 크기를 확인한다. 단일 파일은 `images/albums/<자산 ID>.<확장자>` 또는 `images/home-carousel/<자산 ID>.webp`다. 앨범 묶음은 `images/albums/v1/<자산 ID>/` 아래의 [기본 파일과 폭별 WebP](../../docs/architecture/11-content-i18n-assets-runtime-architecture.md)를 함께 확인한다. 감사 원장의 예정 바이트는 묶음 합계다. 합계만으로 완전성을 판단하지 않는다.
+3. `album.image_url`과 `home_carousel`의 `draft_slides`·`published_slides`에서 이미지 주소를 대조한다. 기본 파일을 참조하면 화면에서 파생본도 사용할 수 있다. DB에 참조가 없어도 저장 전 편집본이나 외부에서 쓸 수 있으므로 미사용 후보로만 남긴다.
+4. 불완전한 묶음을 재사용하거나 삭제하지 않는다. 담당자가 다시 업로드하기로 결정하면 새 자산 ID로 저장된다. 자산 파기는 보존 조건과 승인을 별도로 확인한다.
+
 ### 9.2.2. Console FCM 알림 활성화
 
 `CONSOLE_PUSH_ENABLED=false`가 기본이다. 알림 schema migration·앱 runtime role 권한을 먼저 검토하고 적용한다.
+활성 환경은 앱 갱신 전에 [Console 작업 큐 설치와 권한 검증](../../docs/architecture/12-deployment-migration-runbook.md#152-console-작업-큐-설치)을 마친다.
 Firebase 프로젝트에 Web 앱과 Web Push VAPID 키를 등록하고 [공식 시작 절차](https://firebase.google.com/docs/cloud-messaging/web/get-started)를 따른다.
 `console-runtime-public.env`에 `FIREBASE_PROJECT_ID`, `FIREBASE_API_KEY`, `FIREBASE_APP_ID`,
 `FIREBASE_MESSAGING_SENDER_ID`, `FIREBASE_VAPID_PUBLIC_KEY`를 설정한다. 이 공개 설정은 runtime에 주입하며 이미지를 다시 만들지 않는다.
 FCM 발송 권한을 가진 service account JSON은 한 줄 JSON으로 Vault에 보관하고
 `console-runtime-secrets.env`의 `FIREBASE_SERVICE_ACCOUNT_JSON`에 그 Secret OCID를 매핑한다.
+[환경 생성기](materialize-runtime-env.py)는 푸시가 꺼져도 매핑된 비밀을 조회한다. 비활성 복귀 기준을 만들 때도
+매핑의 조회 가능 여부를 확인한다. Vault 장애로 조회할 수 없으면 승인된 비활성 설정에서 해당 매핑 제외 여부를 검토한다.
 새 Secret은 기존 Auth/MFA와 같은 `secret_compartment_ocid` 범위에 생성하고, 기존 Resource Manager Stack의
 `runtime_secret_ocids` 목록을 보존한 채 새 OCID를 추가한다. Plan에서 해당 Secret의 `read secret-bundles`
 한 줄 추가와 다른 변경 유무를 검토한 뒤 승인한 Plan을 Apply한다. 목록에 없으면 VM의 Instance Principal은
@@ -525,9 +535,14 @@ Web·Runner·분석 worker에는 전달하지 않으며 Firebase Auth·Firestore
 실제 수신을 검증할 로컬 Console은 자신의 `.env.local`에 같은 이름으로 설정한다.
 foreground·background·닫힌 탭·알림 클릭과 로그아웃/권한 거부를 검증한 뒤 별도 Promotion에서 활성화한다.
 iOS/iPadOS는 홈 화면 웹 앱에서 검증한다. Service Worker는 API·HTML을 캐시하지 않는다.
+큐 클라이언트의 비동기 오류는 `notification.queue_error`로 확인한다.
 발송 장애 시 알림/작업 결과를 보존하고 `notification_delivery`의 상태·오류 코드와 `notification.dispatch_failed`를 확인한다.
-발송은 60초마다 미처리/lease 만료를 복구한다. FCM 접수와 사용자의 수신·읽음은 다르며, 생성 후 24시간이 지나면 push를 중단한다.
-비활성화는 flag를 false로 바꾸고 기존 Promotion/rollback 절차를 따른다. 알림 내역은 삭제하지 않는다.
+Console Node의 pg-boss 워커가 기기별 발송을 담당한다. [워커 전환과 인계 절차](../../docs/architecture/12-deployment-migration-runbook.md#푸시-워커-전환과-기존-작업-인계)를 따른다.
+[기기별 상태](../../docs/domain/DOMAIN_SPECIFICATION.md#기기별-발송과-복구)에 따라 발송 ID·상태·시도 수·다음 가능 시각·접수 및 중단 시각과 정제된 코드만 대조한다.
+`OUTCOME_UNKNOWN`은 제출 중이거나 제출 결과가 불분명한 건이다. 큐 작업이 끝나도 접수 여부를 추정하거나 대기로 되돌리지 않는다.
+토큰과 기기 식별자, 응답 본문은 복사하지 않는다. 푸시가 빠질 수 있으므로 인앱 알림과 원래 작업 결과를 확인한다.
+FCM 접수와 사용자의 수신·읽음은 다르며, 생성 후 24시간이 지나면 push를 중단한다.
+전환과 복귀 모두 이전 Dispatcher와 워커의 동시 실행을 금지한다. 자동 복귀 시에도 발송이 꺼지도록 이전 릴리스의 설정을 확인한다.
 
 ### 9.2.3. Console GA4 조회 설정
 

@@ -702,23 +702,72 @@ test("최근 MFA 시간이 지나면 조회만 허용하고 로그아웃 후에�
   await expect(run({ action: "list" })).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
 });
 
-test("초대자의 MFA가 회수되면 남은 초대와 기존 관리 세션을 모두 거절한다", async () => {
-  const { config, accountId, run, deliveries } = await management();
+test.each(["MFA", "멤버십"])(
+  "초대자의 %s 변경으로 자격을 잃으면 재발급과 진행 중인 수락을 거절한다",
+  async (change) => {
+    const { config, accountId, run, deliveries } = await management();
+    await run(create);
+    const email = address();
+    const invite = await run({ action: "invite", role, email });
+    if (!("targetId" in invite) || !invite.targetId) throw new Error("Missing invitation");
+    const token = deliveries[0]!;
+    const enrollment = await beginAdminEnrollment(config, token);
+    // 합성 자료에서 발급과 수락 사이에 현재 자격이 달라진 상황을 만든다.
+    if (change === "MFA") {
+      await db.update(adminMfa).set({ version: 2 }).where(eq(adminMfa.accountId, accountId));
+    } else {
+      await db.update(auth.member).set({ role }).where(eq(auth.member.userId, accountId));
+    }
+    const before = await auditRows(config.organizationId);
+    await expect(run({ action: "list" })).rejects.toMatchObject(denied);
+    await expect(run({ action: "resend", invitationId: invite.targetId })).rejects.toMatchObject(
+      denied,
+    );
+    expect(deliveries).toHaveLength(1);
+    const after = await auditRows(config.organizationId);
+    if (change === "MFA") expect(after).toEqual(before);
+    else
+      expect(after.slice(before.length).map((event) => event.action)).toEqual([
+        auditAction.accessDenied,
+        auditAction.accessDenied,
+      ]);
+    await expect(
+      completeAdminEnrollment(config, token, {
+        ...enrollment,
+        password,
+        otp: generateSync({ secret: enrollment.secret }),
+      }),
+    ).rejects.toMatchObject(denied);
+    expect(await db.$count(auth.user, eq(auth.user.email, email))).toBe(0);
+  },
+);
+
+test("커밋 직후 제출 전 중단은 대기 초대와 요청만 남기고 수동 재발급 때 기존 증명을 교체한다", async () => {
+  const { config, run, deliveries } = await management();
   await run(create);
-  await run({ action: "invite", role, email: address() });
-  const token = deliveries[0]!;
-  const enrollment = await beginAdminEnrollment(config, token);
-  await db.update(adminMfa).set({ version: 2 }).where(eq(adminMfa.accountId, accountId));
   const before = await auditRows(config.organizationId);
-  await expect(run({ action: "list" })).rejects.toMatchObject(denied);
-  expect(await auditRows(config.organizationId)).toEqual(before);
-  await expect(
-    completeAdminEnrollment(config, token, {
-      ...enrollment,
-      password,
-      otp: generateSync({ secret: enrollment.secret }),
-    }),
-  ).rejects.toMatchObject(denied);
+  const read = vi.spyOn(repo, "loadGrant").mockRejectedValueOnce(new Error("interrupted"));
+  await expect(run({ action: "invite", email: address(), role })).rejects.toThrow(
+    /^CONSOLE_ADMIN_OPERATION_FAILED$/,
+  );
+  expect(deliveries).toHaveLength(0);
+  const grantId = read.mock.calls[0]![1];
+  expect(await repo.loadGrant(db, grantId)).toBeDefined();
+  const requests = (await auditRows(config.organizationId)).slice(before.length);
+  expect(requests.map((row) => row.action)).toEqual([auditAction.mailRequested]);
+  const overview = await run({ action: "list" });
+  if (!("invitations" in overview)) throw new Error("Missing overview");
+  expect(overview.invitations).toHaveLength(1);
+  await run({ action: "resend", invitationId: overview.invitations[0]!.id });
+  expect(deliveries).toHaveLength(1);
+  expect(await repo.loadGrant(db, grantId)).toBeUndefined();
+  await beginAdminEnrollment(config, deliveries[0]!);
+  const records = await auditRows(config.organizationId);
+  const issued = records.filter((row) => row.action === auditAction.mailRequested);
+  expect(issued).toHaveLength(2);
+  expect(records.filter((row) => row.action === auditAction.mailSubmission)).toMatchObject([
+    { outcome: "submitted", details: { requestId: issued[1]!.id } },
+  ]);
 });
 
 test("제출 요청은 초대와 함께 커밋하고 확정되지 않은 결과를 재시도하거나 성공으로 기록하지 않는다", async () => {
@@ -732,25 +781,73 @@ test("제출 요청은 초대와 함께 커밋하고 확정되지 않은 결과�
   await expect(run(invite)).rejects.toThrow(/^CONSOLE_ADMIN_OPERATION_FAILED$/);
   expect(deliveries).toHaveLength(0);
   expect(await auditRows(config.organizationId)).toEqual(before);
-  const unconfirmed = await run(invite, undefined, async () => {
+  const unconfirmed = await run(invite, undefined, async (_email, token) => {
+    deliveries.push(token);
     throw new Error("timeout");
   });
+  expect(deliveries).toHaveLength(1);
+  const originalToken = deliveries[0]!;
+  await beginAdminEnrollment(config, originalToken);
   expect(unconfirmed).toMatchObject({ delivery: "failed" });
   if (!("targetId" in unconfirmed) || !unconfirmed.targetId) throw new Error("Missing invitation");
   const resend = { action: "resend", invitationId: unconfirmed.targetId } as const;
   fail();
   await expect(run(resend)).rejects.toThrow(/^CONSOLE_ADMIN_OPERATION_FAILED$/);
-  const submit = vi.fn(async () => {
+  await beginAdminEnrollment(config, originalToken);
+  const submit = vi.fn(async (_email: string, token: string) => {
+    deliveries.push(token);
     fail();
   });
   await expect(run(resend, undefined, submit)).rejects.toThrow(/^CONSOLE_ADMIN_OPERATION_FAILED$/);
   expect(submit).toHaveBeenCalledOnce();
+  await expect(beginAdminEnrollment(config, originalToken)).rejects.toMatchObject(denied);
   expect(
     (await auditRows(config.organizationId)).slice(before.length).map((row) => row.action),
   ).toEqual([auditAction.mailRequested, auditAction.invitationResent, auditAction.mailRequested]);
   expect(
     await db.$count(consoleAdminEvent, eq(consoleAdminEvent.targetId, resend.invitationId)),
   ).toBe(2);
+  // 결과 감사 저장만 실패했다. 수신자가 받은 최신 링크는 한 번 사용할 수 있다.
+  const latestToken = deliveries[1]!;
+  const enrollment = await beginAdminEnrollment(config, latestToken);
+  await completeAdminEnrollment(config, latestToken, {
+    ...enrollment,
+    password,
+    otp: generateSync({ secret: enrollment.secret }),
+  });
+  await expect(beginAdminEnrollment(config, latestToken)).rejects.toMatchObject(denied);
+  await expect(run(resend)).rejects.toMatchObject(denied);
+  expect(deliveries).toHaveLength(2);
+});
+
+test("제출 중 취소하고 같은 주소를 재초대해도 늦은 접수 기록은 이전 링크를 되살리지 않는다", async () => {
+  const { config, run, deliveries } = await management();
+  await run(create);
+  const invite = { action: "invite", role, email: address() } as const;
+  let firstId = "";
+  let replacementId = "";
+  const first = await run(invite, undefined, async (_email, token) => {
+    deliveries.push(token);
+    const overview = await run({ action: "list" });
+    if (!("invitations" in overview)) throw new Error("Missing overview");
+    firstId = overview.invitations[0]!.id;
+    await run({ action: "cancel", invitationId: firstId });
+    const replacement = await run(invite);
+    if (!("targetId" in replacement) || !replacement.targetId)
+      throw new Error("Missing invitation");
+    replacementId = replacement.targetId;
+  });
+  expect(first).toMatchObject({ targetId: firstId, delivery: "submitted" });
+  expect(replacementId).not.toBe(firstId);
+  expect(deliveries).toHaveLength(2);
+  await expect(beginAdminEnrollment(config, deliveries[0]!)).rejects.toMatchObject(denied);
+  await beginAdminEnrollment(config, deliveries[1]!);
+  const records = await auditRows(config.organizationId);
+  const requests = records.filter((row) => row.action === auditAction.mailRequested);
+  expect(requests).toHaveLength(2);
+  expect(
+    records.filter((row) => row.action === auditAction.mailSubmission).map((row) => row.details),
+  ).toEqual([{ requestId: requests[1]!.id }, { requestId: requests[0]!.id }]);
 });
 
 test("보호 파일에 쓰는 로컬 초대는 메일 제출로 기록하지 않는다", async () => {

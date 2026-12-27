@@ -4,13 +4,21 @@ import { waveformDataSchema } from "@oioi-bwg/contracts/waveform";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import postgres from "postgres";
-import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { auditAction } from "../../src/audit/console-actions";
 import { buildAbility } from "../../src/auth/ability";
 import { buildSuperAdminAbility, createOperatorContext } from "../../src/auth/console-ability";
 import { createEntityId } from "../../src/db/entity-id";
 import * as schema from "../../src/db/schema";
+import * as consoleJobs from "../../src/jobs/console";
+import {
+  setPushQueueErrorReporter,
+  startPushWorker,
+  stopPushProducer,
+  stopPushWorker,
+} from "../../src/jobs/push";
 import * as audit from "../../src/repositories/console-audit-repository";
+import * as notificationRepository from "../../src/repositories/notification-repository";
 import { listConsoleAudit } from "../../src/services/console-audit-query";
 import * as notifications from "../../src/services/notification-service";
 import { deleteSong } from "../../src/services/song-service";
@@ -25,6 +33,7 @@ import {
   startWaveformJob,
 } from "../../src/services/waveform-service";
 vi.mock("../../src/db", () => ({ getDatabase: () => db }));
+const { pushJobSchema, pushQueue } = consoleJobs;
 const url = new URL(process.env.DATABASE_URL ?? "http://invalid");
 if (
   !["localhost", "127.0.0.1"].includes(url.hostname) ||
@@ -34,6 +43,9 @@ if (
 const client = postgres(url.toString(), { max: 6 });
 const db = drizzle(client, { schema });
 const accounts = [createEntityId(), createEntityId()];
+const multiDevice = createEntityId();
+const noDevice = createEntityId();
+const allAccounts = [...accounts, multiDevice, noDevice];
 const albumId = createEntityId();
 const ctx = (id = accounts[0]!, role: "ADMIN" | "USER" = "ADMIN") => ({
   user: { id },
@@ -60,7 +72,7 @@ const result = {
 beforeAll(async () => {
   await db
     .insert(schema.account)
-    .values(accounts.map((id) => ({ id, role: "ADMIN" as const, status: "ACTIVE" as const })));
+    .values(allAccounts.map((id) => ({ id, role: "ADMIN" as const, status: "ACTIVE" as const })));
   await db.insert(schema.album).values({
     id: albumId,
     name: "waveform fixture",
@@ -68,35 +80,53 @@ beforeAll(async () => {
     imgUrl: "https://example.test/album.png",
     color: "#000000",
   });
-  await db.insert(schema.pushInstallation).values(
-    accounts.map((accountId) => ({
-      fid: `c${createEntityId().replaceAll("-", "")}`,
-      accountId,
-      mfaVersion: 1,
-      expiresAt: new Date(Date.now() + 3600000).toISOString(),
-    })),
-  );
+  const installation = (accountId: string) => ({
+    fid: `c${createEntityId().replaceAll("-", "")}`,
+    accountId,
+    mfaVersion: 1,
+    expiresAt: new Date(Date.now() + 3600000).toISOString(),
+  });
+  await db
+    .insert(schema.pushInstallation)
+    .values([
+      ...accounts.map(installation),
+      installation(multiDevice),
+      installation(multiDevice),
+      { ...installation(noDevice), enabled: false },
+      { ...installation(noDevice), expiresAt: new Date(Date.now() - 3600000).toISOString() },
+    ]);
+});
+beforeEach(() => {
+  vi.stubEnv("CONSOLE_PUSH_ENABLED", "true");
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 afterAll(async () => {
+  await stopPushProducer();
   const ids = (
     await db
       .select({ id: schema.notification.id })
       .from(schema.notification)
-      .where(inArray(schema.notification.recipientAccountId, accounts))
+      .where(inArray(schema.notification.recipientAccountId, allAccounts))
   ).map((r) => r.id);
-  if (ids.length)
+  if (ids.length) {
+    await client`delete from pgboss.job_common where name = ${pushQueue} and id in
+      (select id from notification_delivery where notification_id = any(${ids}::uuid[]))`;
     await db
       .delete(schema.notificationDelivery)
       .where(inArray(schema.notificationDelivery.notificationId, ids));
+  }
   await db
     .delete(schema.notification)
-    .where(inArray(schema.notification.recipientAccountId, accounts));
+    .where(inArray(schema.notification.recipientAccountId, allAccounts));
   await db
     .delete(schema.pushInstallation)
-    .where(inArray(schema.pushInstallation.accountId, accounts));
+    .where(inArray(schema.pushInstallation.accountId, allAccounts));
   await db.delete(schema.song).where(eq(schema.song.albumId, albumId));
   await db.delete(schema.album).where(eq(schema.album.id, albumId));
-  await db.delete(schema.account).where(inArray(schema.account.id, accounts));
+  await db.delete(schema.account).where(inArray(schema.account.id, allAccounts));
   await client.end();
 });
 async function song(youtubeId = videoId, title = "waveform fixture") {
@@ -113,6 +143,33 @@ async function song(youtubeId = videoId, title = "waveform fixture") {
 }
 async function events(jobId: string) {
   return db.select().from(schema.notification).where(eq(schema.notification.resourceId, jobId));
+}
+async function expectPushJobs(jobId: string, count: number, enabled = true) {
+  const deliveries = await client<{ id: string; status: string }[]>`
+    select d.id, d.status from notification_delivery d
+    join notification n on n.id = d.notification_id where n.resource_id = ${jobId}
+    order by d.id`;
+  expect(deliveries).toHaveLength(count);
+  expect(deliveries.every((d) => d.status === "PENDING")).toBe(true);
+  const jobs = await client`
+    select id, data, output, state from pgboss.job_common
+    where name = ${pushQueue} and id = any(${deliveries.map((d) => d.id)}::uuid[]) order by id`;
+  expect(jobs).toEqual(
+    enabled
+      ? deliveries.map(({ id }) => ({
+          id,
+          data: { deliveryId: id },
+          output: null,
+          state: "created",
+        }))
+      : [],
+  );
+}
+async function jobCount() {
+  const [row] = await client<
+    { count: number }[]
+  >`select count(*)::int as count from pgboss.job_common where name = ${pushQueue}`;
+  return row!.count;
 }
 async function registrations(jobId: string) {
   const e = schema.consoleAuditEvent;
@@ -142,6 +199,164 @@ async function start(id: string) {
   expect(ack.started).toBe(true);
   return ack.attemptId!;
 }
+test("파형 한 건의 두 기기 중 접수된 건만 감사에 남고 응답 유실 뒤 재기동해도 다시 제출하지 않는다", async () => {
+  vi.stubEnv("OIOI_EPHEMERAL_BUILD", undefined);
+  const track = await song();
+  const organizationId = createEntityId();
+  const viewer = { user: { id: multiDevice }, organizationId, ability: buildSuperAdminAbility() };
+  const submitted: string[] = [];
+  const report = vi.fn();
+  await db.insert(schema.adminMfa).values({
+    accountId: multiDevice,
+    encryptedSecret: "fixture",
+    enabledAt: new Date().toISOString(),
+    lastUsedStep: 1,
+    version: 1,
+  });
+  try {
+    const job = await importSongWaveform(viewer, track.id, result);
+    await expectPushJobs(job.id, 2);
+    const [notice] = await events(job.id);
+    const deliveries = () =>
+      db
+        .select()
+        .from(schema.notificationDelivery)
+        .where(eq(schema.notificationDelivery.notificationId, notice!.id))
+        .orderBy(schema.notificationDelivery.id);
+    const rows = await deliveries();
+    const ids = rows.map(({ id }) => id);
+    const jobs = () => client`
+      select data, state, output from pgboss.job_common
+      where name = ${pushQueue} and data->>'deliveryId' = any(${ids}::text[]) order by id`;
+    const startWorker = () =>
+      startPushWorker(async (target, begin) => {
+        if (!(await begin())) return;
+        submitted.push(target.installationId);
+        if (target.installationId === rows[1]!.installationId) throw new Error("private-response");
+      }, report);
+    await startWorker();
+    const completed = ids.map((deliveryId) => ({
+      data: { deliveryId },
+      state: "completed",
+      output: null,
+    }));
+    await expect.poll(jobs, { timeout: 8000 }).toEqual(completed);
+    await stopPushWorker();
+    await startWorker();
+    expect((await importSongWaveform(viewer, track.id, result)).id).toBe(job.id);
+    await stopPushWorker();
+    expect(await jobs()).toEqual(completed);
+    expect(submitted.sort()).toEqual(rows.map((row) => row.installationId).sort());
+    expect(report.mock.calls).toEqual([["OUTCOME_UNKNOWN"]]);
+    expect(await deliveries()).toMatchObject([
+      { status: "ACCEPTED", attemptCount: 1, acceptedAt: expect.any(String) },
+      { status: "OUTCOME_UNKNOWN", attemptCount: 1, acceptedAt: null },
+    ]);
+    expect(await events(job.id)).toMatchObject([{ id: notice!.id, readAt: null }]);
+    expect(await registrations(job.id)).toHaveLength(1);
+    expect(await getSongWaveform(viewer, track.id)).toEqual(result);
+    const { items } = await listConsoleAudit(viewer, { scope: "operator" }, "direct");
+    expect(
+      items.filter((item) => item.action === "notification.delivery" && item.target.id === job.id),
+    ).toMatchObject([{ id: ids[0], outcome: "submitted" }]);
+  } finally {
+    await stopPushWorker();
+    await db.delete(schema.adminMfa).where(eq(schema.adminMfa.accountId, multiDevice));
+  }
+}, 20000);
+
+test("푸시 비활성과 만료·해제 기기만 있는 경우 큐 연결 없이 업무를 완료한다", async () => {
+  await stopPushProducer();
+  vi.stubEnv("DATABASE_URL", undefined);
+  const before = await jobCount();
+  const empty = await importSongWaveform(ctx(noDevice), (await song()).id, result);
+  expect(await events(empty.id)).toHaveLength(1);
+  await expectPushJobs(empty.id, 0);
+  vi.stubEnv("CONSOLE_PUSH_ENABLED", "false");
+  const disabled = await importSongWaveform(ctx(multiDevice), (await song()).id, result);
+  expect(await events(disabled.id)).toHaveLength(1);
+  await expectPushJobs(disabled.id, 2, false);
+  expect(await jobCount()).toBe(before);
+});
+test("큐 초기화 실패는 함께 롤백하며 설정 복구 후 기기별로 한 번씩 등록한다", async () => {
+  await stopPushProducer();
+  const before = await jobCount();
+  const track = await song();
+  const { job } = await requestWaveformJob(ctx(multiDevice), track.id);
+  const boss = consoleJobs.createConsoleJobClient(url.toString(), { supervise: false });
+  const stop = vi.spyOn(boss, "stop");
+  vi.spyOn(consoleJobs, "createConsoleJobClient").mockReturnValueOnce(boss);
+  vi.spyOn(boss, "getQueue").mockResolvedValueOnce(null);
+  await expect(importSongWaveform(ctx(multiDevice), track.id, result)).rejects.toThrow(
+    "Failed to enqueue",
+  );
+  expect(stop).toHaveBeenCalledTimes(1);
+  expect(await getRunnerWaveformJob(job.id)).toMatchObject({ status: "QUEUED" });
+  expect(await events(job.id)).toEqual([]);
+  expect(await registrations(job.id)).toEqual([]);
+  expect(await saved(track.id)).toEqual([]);
+  await importSongWaveform(ctx(multiDevice), track.id, result);
+  await importSongWaveform(ctx(multiDevice), track.id, result);
+  expect(await events(job.id)).toHaveLength(1);
+  await expectPushJobs(job.id, 2);
+  expect(await jobCount()).toBe(before + 2);
+});
+test.each(["일부 충돌", "전체 충돌"])(
+  "두 번째 요청자 작업의 %s 시 앞선 작업·발송·감사·파형도 롤백한다",
+  async (collision) => {
+    const track = await song();
+    const { job } = await requestWaveformJob(ctx(), track.id);
+    await requestWaveformJob(ctx(accounts[1]), track.id);
+    const attemptId = await start(job.id);
+    const before = await jobCount();
+    const insert = notificationRepository.insertNotificationDeliveries;
+    let first: Awaited<ReturnType<typeof insert>>;
+    const spy = vi
+      .spyOn(notificationRepository, "insertNotificationDeliveries")
+      .mockImplementationOnce(async (tx, row) => {
+        first = await insert(tx, row);
+        return first;
+      })
+      .mockImplementationOnce(async (tx, row) => {
+        const rows = await insert(tx, row);
+        // 배치 내부의 중복은 pg-boss가 먼저 거절하므로 앞선 배치와 충돌시킨다.
+        return collision === "일부 충돌" ? [...rows, ...first] : first;
+      });
+    const input = { jobId: job.id, attemptId, status: "SUCCEEDED" as const, result };
+    await expect(completeWaveformJob(input)).rejects.toThrow("Failed to enqueue");
+    expect(spy).toHaveBeenCalledTimes(2);
+    expect(await jobCount()).toBe(before);
+    expect(await events(job.id)).toEqual([]);
+    expect(await saved(track.id)).toEqual([]);
+    expect(await registrations(job.id)).toEqual([]);
+    expect(await getRunnerWaveformJob(job.id)).toMatchObject({ status: "RUNNING", attemptId });
+    await completeWaveformJob(input);
+    await expectPushJobs(job.id, 2);
+  },
+);
+test("작업 입력·등록 예외·비동기 오류에 원문이나 접속 정보를 전달하지 않는다", async () => {
+  await stopPushProducer();
+  const raw = "private@example.test https://example.test/private?token=private-message";
+  const data = { deliveryId: createEntityId() };
+  expect(pushJobSchema.safeParse({ ...data, raw }).success).toBe(false);
+  expect(pushJobSchema.safeParse({ deliveryId: raw }).success).toBe(false);
+  const report = vi.fn();
+  setPushQueueErrorReporter(report);
+  const boss = consoleJobs.createConsoleJobClient(url.toString(), { supervise: false });
+  vi.spyOn(consoleJobs, "createConsoleJobClient").mockReturnValueOnce(boss);
+  vi.spyOn(boss, "insert").mockRejectedValueOnce(new Error(raw));
+  const before = await jobCount();
+  const track = await song();
+  const failed = importSongWaveform(ctx(), track.id, result);
+  await expect(failed).rejects.toMatchObject({
+    message: "Failed to enqueue Console push deliveries",
+  });
+  await expect(failed).rejects.not.toHaveProperty("cause");
+  boss.emit("error", new Error(raw));
+  expect(report.mock.calls).toEqual([[]]);
+  expect(await jobCount()).toBe(before);
+  expect(await saved(track.id)).toEqual([]);
+});
 test("동시·중복 요청은 활성 Job 하나를 공유하며 요청자별 알림과 기기 발송을 한 번 저장한다", async () => {
   const track = await song();
   const requests = await Promise.all(
@@ -182,17 +397,7 @@ test("동시·중복 요청은 활성 Job 하나를 공유하며 요청자별 �
   expect(notices).toHaveLength(2);
   expect(new Set(notices.map((r) => r.recipientAccountId))).toEqual(new Set(accounts));
   expect(notices.every((r) => r.readAt === null)).toBe(true);
-  expect(
-    await db
-      .select()
-      .from(schema.notificationDelivery)
-      .where(
-        inArray(
-          schema.notificationDelivery.notificationId,
-          notices.map((r) => r.id),
-        ),
-      ),
-  ).toHaveLength(2);
+  await expectPushJobs(id, 2);
   expect(await saved(track.id)).toHaveLength(1);
   expect(await getWaveformJob(ctx(), id)).toMatchObject({
     status: "SUCCEEDED",
@@ -250,6 +455,7 @@ test("참조 영상이 바뀐 성공 결과는 저장하지 않고 최종 실패
     errorCode: "SOURCE_CHANGED",
   });
   expect(await events(job.id)).toMatchObject([{ type: "WAVEFORM_FAILED" }]);
+  await expectPushJobs(job.id, 1);
   expect(await registrations(job.id)).toEqual([]);
 });
 test("알림 저장 실패는 JSON·terminal·모든 알림을 함께 rollback한다", async () => {
@@ -359,13 +565,7 @@ test("확정 미전달의 동시 terminal은 한 번만 반영하고 요청자 �
   const copies = await Promise.all(Array.from({ length: 4 }, () => completeWaveformJob(input)));
   expect(copies.filter((r) => r.applied)).toHaveLength(1);
   expect(await events(job.id)).toHaveLength(2);
-  const ids = (await events(job.id)).map((r) => r.id);
-  expect(
-    await db
-      .select()
-      .from(schema.notificationDelivery)
-      .where(inArray(schema.notificationDelivery.notificationId, ids)),
-  ).toHaveLength(2);
+  await expectPushJobs(job.id, 2);
 });
 test("확정 실패의 늦은 반영은 이미 전달 확인되거나 실행된 Job을 뒤집지 않는다", async () => {
   for (const state of ["enqueued", "running"] as const) {
@@ -494,6 +694,7 @@ test("동시 JSON 업로드는 Job·파형·알림을 한 번 저장하고 기�
     }),
   ).toMatchObject({ applied: false, status: "SUCCEEDED" });
   expect((await getRunnerWaveformJob(job.id)).attemptId).not.toBe(oldAttempt);
+  await expectPushJobs(job.id, 2);
   expect(await registrations(job.id)).toEqual([
     {
       organizationId: null,
@@ -603,6 +804,7 @@ test("Operator 교체 감사에 실패하면 작업·요청자·파형을 복원
   expect(await requesters()).toHaveLength(2);
   const notices = await events(job.id);
   expect(notices).toHaveLength(2);
+  await expectPushJobs(job.id, 2);
   // 두 수신자 중 하나만 제공자가 접수했다. 나머지는 전송 대기 상태다.
   const recipient = notices.find((n) => n.recipientAccountId === accounts[0])!;
   const [accepted] = await db

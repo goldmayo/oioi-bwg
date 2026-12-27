@@ -529,7 +529,7 @@ describe.sequential("M7 content, authorization, and persistence PostgreSQL regre
     });
   });
 
-  test("applies tracked migrations 0000 through 0025 with exact hashes", async () => {
+  test("applies tracked migrations 0000 through 0026 with exact hashes", async () => {
     const journal = JSON.parse(readFileSync("drizzle/meta/_journal.json", "utf8")) as {
       entries: { tag: string }[];
     };
@@ -564,6 +564,7 @@ describe.sequential("M7 content, authorization, and persistence PostgreSQL regre
       "0023_console_content_scope",
       "0024_console_operator_scope",
       "0025_console_access_scope",
+      "0026_console_push_outcome",
     ]);
     expect(rows.map(({ hash }) => hash)).toEqual(
       journal.entries.map(({ tag }) =>

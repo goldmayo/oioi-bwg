@@ -1,10 +1,10 @@
 ---
 title: "Deployment / Migration Runbook"
 document_id: "12"
-version: "1.40"
+version: "1.44"
 status: "active"
 authority: "runbook"
-updated_at: "2026-12-26"
+updated_at: "2026-12-27"
 depends_on:
   - "01"
   - "02"
@@ -26,7 +26,7 @@ tags:
   - "nextjs"
 ---
 
-# oioi-bwg Deployment / Migration Runbook v1.40
+# oioi-bwg Deployment / Migration Runbook v1.44
 
 ## 1. 목적
 
@@ -188,8 +188,118 @@ Migration 실행 주체는 CI 자동 단계 또는 수동 승인 단계 중 하�
 
 Drizzle PostgreSQL 기본 migrator의 무조건적인 `CREATE SCHEMA IF NOT EXISTS drizzle`은 기존 schema에도
 database `CREATE`를 요구한다. Repository migration entrypoint는 schema 존재를 먼저 확인하고 최초
-bootstrap에서만 schema를 생성한다. 정상 migrator는 기존 `public`/`drizzle` 내부 DDL만 수행하며 임의
-schema를 생성할 수 없어야 한다.
+bootstrap에서만 schema를 생성한다. Drizzle migrator는 기존 `public`/`drizzle` 내부 DDL을 수행하며 임의
+schema를 생성할 수 없어야 한다. Console 작업 큐는 아래 별도 절차를 따른다.
+
+## 15.2. Console 작업 큐 설치
+
+2026-12-27 · v1.41 · [#543](https://github.com/goldmayo/oioi-bwg/issues/543).
+pg-boss 12.43.0의 스키마 49를 전용 `pgboss`에 설치한다. 실행 주체는 Console Node 프로세스의 푸시 워커다.
+설치와 큐 준비만으로 워커를 시작하지 않는다.
+
+2026-12-27 · v1.42 · [#545](https://github.com/goldmayo/oioi-bwg/issues/545).
+`CONSOLE_PUSH_ENABLED=true`인 환경에서는 이 버전의 앱을 시작하기 전에 아래 설치와 권한 검증을 끝낸다.
+기기별 발송 대기가 새로 생길 때 큐에 등록하지 못하면 파형 결과 저장도 실패한다.
+[발송 대기와 등록 조건](../domain/DOMAIN_SPECIFICATION.md#기기별-발송과-복구)에 따라 비활성 기간의 대기 건은
+큐에 없을 수 있고, 기존 Dispatcher가 이미 발송한 건도 큐에 남을 수 있다. 워커 전환 전 발송 ID와 상태를 대조한다.
+
+1. **Bootstrap** · 처음 구성하는 DB는 Drizzle 적용 후 [역할 설정](../../scripts/configure-postgres-runtime-roles.ts)에서
+   관리자만 `pgboss`를 생성하고 제한된 migrator를 소유자로 지정한다. 다른 소유자의 스키마는 인수하지 않는다.
+   이미 역할이 있는 환경은 별도 승인 후 관리자가 이 스키마 준비 부분만 수행한다. 전체 역할 설정을 다시 실행하면
+   비밀번호와 기존 권한도 바뀐다. 앱에 스키마 생성 권한을 주지 않는다.
+2. **검토와 설치** · [설치기](../../tools/repository/src/operators/install-pg-boss.ts)는 제한된 migrator로 실행한다.
+   로컬 Compose에서 migrator 전용 `DATABASE_URL`을 지정해 `pnpm db:install-jobs`를 실행한다.
+   앱 역할은 기본 `oioi_app`이며 별도 이름은 `CONSOLE_JOB_APP_ROLE`로 지정한다.
+   설치 SQL은 아래 명령으로 DB 접속 없이 검토한다. 공식 계획의 자체 트랜잭션과 잠금, 확장·스키마 생성 여부,
+   함수·테이블·파티션과 권한 변경을 확인한다. 검토한 원문과 해시가 다르면 실행을 중단한다.
+3. **권한과 큐 확인** · 설치기는 공용 작업 테이블을 쓰는 `console-push`를 준비한다. 기본 자동 재시도는 0회다.
+   앱은 마지막 권한 트랜잭션 후에만 새 스키마를 사용할 수 있다. 작업 처리와 감독에 필요한 테이블·열 및
+   `job_now()`만 허용한다. 큐 생성·삭제, 발송 정책 변경, 버전 변경과 `bam` 쓰기를 허용하지 않는다.
+   [실행 설정](../../packages/server/src/jobs/console.ts)에서 자동 설치·재색인·예약·통계 이력 생성을 끈다.
+   워커 등록 전 버전과 큐 정책을 검사하고 실패하면 연결을 닫는다.
+4. **검증과 배포** · 로컬과 CI의 PostgreSQL 통합 검사는 임시 DB에서 제한 계정으로 두 번 설치한 뒤
+   [앱 계정 회귀](../../packages/server/tests/integration/pg-boss-transaction.postgres.test.ts)를 실행한다.
+   일반 빌드·개발 서버·이미지 smoke·Next 시작 훅에는 설치나 migrator 비밀을 넣지 않는다.
+   운영은 백업과 호환성 확인 후 승인된 관리 환경에서 같은 릴리스의 설치기와 권한 SQL을 검토해 적용한다.
+   로컬 명령의 가드를 운영용으로 해제하지 않는다. 실제 워커 전환은 기존 발송기 정지와 대기 건 대조 후 별도 승인한다.
+
+```sh
+pnpm --filter @oioi-bwg/server exec node --input-type=module -e 'import {getConstructionPlans} from "pg-boss"; process.stdout.write(getConstructionPlans("pgboss", {createSchema:false}))'
+```
+
+**실패와 복귀** · 생성 SQL과 큐 준비, 권한 부여는 서로 다른 커밋이다. 실패 시 소유자·버전·큐 정책을 확인하고
+같은 버전의 설치기를 재실행한다. 버전 테이블이 없는 비어 있지 않은 스키마, 다른 버전, 기존 큐 정책 충돌은
+자동 수정하지 않는다. [공식 버전 호환 규칙](https://github.com/timgit/pg-boss/blob/12.43.0/docs/install.md#upgrades)상
+새 스키마에서 경고만 하는 조합도 있으므로 이 프로젝트는 일치하는 버전만 워커에 사용한다.
+업그레이드는 변경 SQL·권한·구버전 복귀를 격리 DB에서 다시 검증한다. 이전 앱으로 복귀할 때도
+미처리 작업을 보존하고 발송 주체가 중복되지 않게 한다. 스키마 삭제나 버전 숫자 수정을 복구 절차로 쓰지 않는다.
+
+### 푸시 워커 전환과 기존 작업 인계
+
+2026-12-27 · v1.43 · [#546](https://github.com/goldmayo/oioi-bwg/issues/546). v1.44 · [#548](https://github.com/goldmayo/oioi-bwg/issues/548)에서 복귀 기준과 인계 중단 조건을 보강했다.
+아래는 별도 승인 후 수행할 절차다. 외부 발송이 시작될 수 있으므로 운영에서 시험 기동하지 않는다.
+
+1. **복귀 기준 확보** · 백업과 호환성을 확인하고 새 앱 첫 배포 전에 [0026](../../drizzle/0026_console_push_outcome.sql)을 적용한다.
+   푸시를 꺼도 기기별 발송 대기는 저장한다. 먼저 `CONSOLE_PUSH_ENABLED=false`인 호환 릴리스로
+   [정상 배포를 확정](#19-rollback)해 `current-pair`의 이미지와 환경이 함께 복귀 기준이 되게 한다.
+   구 Dispatcher의 모든 프로세스가 종료됐는지 확인한다. 인증 중단이나 인계 잠금은 기존 발송기를 멈추지 않는다.
+2. **대조** · 큐 설치와 권한을 검증한다. 현행 호스트의 Web과 Console이 DB 앱 역할을 공유하므로 두 앱에 미치는 권한을 확인한다.
+   앱별 DB 풀(프로세스당 최대 10개)과 큐 클라이언트당 최대 2개, 관리·감시용 연결 여유를 점검한다.
+   워커가 기동한 뒤에는 등록에도 같은 클라이언트를 쓰지만 먼저 시작한 등록용 풀이 따로 남을 수 있다.
+   아래 집계와 [인계 조회](../../packages/server/src/repositories/push-handoff-repository.ts)로 대조하고 이상이 있으면 활성화를 보류한다.
+3. **활성화** · 승인한 전환에서만 [FCM 설정](../../ops/oci/README.md#922-console-fcm-알림-활성화)과
+   `CONSOLE_PUSH_ENABLED=true`로 시작한다. [Node 시작 훅](../../apps/console/src/instrumentation.ts)이 배포 검사 완료 전에 발송할 수 있다.
+   `/readyz`만으로 0026·큐 권한·FCM 접수 가능 여부를 확인할 수 없다. 기동 시 일시정지된 큐를 거절하고,
+   트랜잭션 잠금 아래 결과 불명·만료 건을 분리한 뒤
+   유효 대기마다 `created`·`retry`·`active`가 합쳐서 한 건인지 확인한다. 없는 건만 예약하고 이미 실행 중인
+   건은 회수하지 않는다. 구 대기 작업의 복구 설정과 너무 이른 시각은 ID를 유지해 갱신한다.
+   중복·차단 또는 등록 누락이 남으면 인계 변경을 롤백하고 구독을 시작하지 않는다. 활성화 뒤에도 아래 집계를 다시 대조한다.
+4. **중단 복구** · 작업별 시간 제한은 60초, 실행 오류 재시도는 30초 간격으로 최대 3회다.
+   처리 도중 종료된 작업은 pg-boss의 감시 주기에 따라 회수된다. 이미 제출했을 수 있는 건은 다시 보내지 않는다.
+   발송 가능 시각이 지난 유효 대기에 실행 가능한 작업이 없다면 큐·DB 오류와 재시도 소진을 확인한다.
+   원인 해소 후 승인된 재기동으로 누락을 대조한다. 정상 종료는 최대 25초의 워커 정리를 요청하지만
+   Next 또는 컨테이너의 강제 종료가 먼저 일어날 수 있다.
+5. **복귀** · 워커 프로세스가 정지했는지 확인하고 푸시를 끈 호환 릴리스로 복귀한다.
+   [자동 복귀](../../ops/oci/paired-release.py)는 직전 환경을 복원하므로 매 배포 전 그 환경의 푸시 설정을 다시 확인한다.
+   이미 제출한 요청은 취소되지 않는다. 큐와 확장된 스키마,
+   인앱 이력과 기기별 결과를 유지한다. 구 발송기를 켜거나 결과 불명을 대기로 바꾸지 않는다.
+   재개 시 2단계부터 다시 대조한다. [합성 자료 회귀](../../packages/server/tests/integration/notification-delivery.postgres.test.ts)를 참조한다.
+
+#### 인계 전후 읽기 전용 점검
+
+승인된 조회 환경에서 같은 시점의 집계를 비교한다. 아래 조건은 겹칠 수 있다. 큐의 입력·출력 JSON, 오류 원문,
+스택, 접속 정보와 기기 식별자를 출력하거나 이슈에 복사하지 않는다. 앱이 반환하는 고정 코드와 큐 자체의 오류를 구분한다.
+
+```sql
+with pending as (
+  select d.id, d.next_attempt_at, d.expires_at, d.lease_token is not null as leased,
+         d.last_error_code, count(j.id) as jobs, bool_or(j.blocked) as blocked,
+         bool_or(j.state = 'active' and d.next_attempt_at > now()) as premature,
+         bool_or(j.state in ('created', 'retry') and j.start_after >= d.expires_at) as late
+  from notification_delivery d
+  left join pgboss.job_common j on j.name = 'console-push'
+    and j.state in ('created', 'retry', 'active')
+    and j.data = jsonb_build_object('deliveryId', d.id)
+  where d.status = 'PENDING'
+  group by d.id, d.next_attempt_at, d.expires_at, d.lease_token, d.last_error_code
+)
+select count(*) as pending_total,
+       count(*) filter (where leased or last_error_code in ('NETWORK', 'AUTHENTICATION')) as uncertain,
+       count(*) filter (where expires_at <= now() or next_attempt_at >= expires_at) as expired,
+       count(*) filter (where jobs = 0) as missing,
+       count(*) filter (where jobs > 1) as multiple,
+       count(*) filter (where blocked) as blocked,
+       count(*) filter (where premature or late) as timing_conflict
+from pending;
+```
+
+- 전환 전 `uncertain`·`expired`·`missing`은 기존 임대와 오류, 기한, 비활성 기간의 미등록으로 설명되는지 확인한다.
+  인계 직후에는 결과 불명·기한 초과 분리와 유효 대기 등록을 확인한다. 실행 중 값은 바뀔 수 있으므로 단일 집계로 재발송하지 않는다.
+- `multiple`·`blocked` 또는 시각 충돌이 있으면 원인을 대조한다. 미래 제출 건이 이미 실행 중이거나 기한 이후로
+  예약됐다면 재시도 시각과 만료를 확인한다. 직접 작업을 복제하거나 예약을 앞당기지 않는다.
+- 별도로 큐 일시정지 여부, `notification.queue_error`·`notification.dispatch_failed`, 발송 상태별 건수와
+  [파형·알림·감사 이력](../../packages/server/tests/integration/waveform-notifications.postgres.test.ts)을 확인한다.
+  제출 중인 결과 불명도 포함되므로 접수 수와 인앱 알림 수가 같아야 하는 것은 아니다.
 
 ---
 

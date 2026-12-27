@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import sharp from "sharp";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { auditAction } from "../audit/console-actions";
 import type { AccountRole } from "../db/schema";
 import { AppError } from "../errors/app-error";
 
@@ -23,6 +24,7 @@ import { buildAbility } from "../auth/ability";
 import type { RequestContext } from "../auth/request-context";
 
 import { uploadAlbumImage } from "./album-image-service";
+import { recordConsoleAudit } from "./console-audit";
 
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 
@@ -208,13 +210,49 @@ describe("uploadAlbumImage validation", () => {
     expect(uploadPublicAsset).not.toHaveBeenCalled();
   });
 
-  it("파생본 저장 실패 시 기본 URL을 발행하지 않는다", async () => {
-    uploadPublicAsset
-      .mockResolvedValueOnce({ url })
-      .mockRejectedValueOnce(new Error("storage unavailable"));
-    await expect(upload(await fixture().resize(512).png().toBuffer(), "image/png")).rejects.toThrow(
-      "storage unavailable",
-    );
-    expect(uploadPublicAsset).toHaveBeenCalledTimes(2);
-  });
+  it.each([
+    ["두 번째 파생본", 2],
+    ["기본 파일", 3],
+  ] as const)(
+    "%s 저장 후 응답이 유실되면 자동 재전송하지 않고 새 요청은 별도 자산으로 남긴다",
+    async (_stage, lostAt) => {
+      const bytes = await fixture().resize(300).png().toBuffer();
+      const stored: string[] = [];
+      const timeout = new Error("PUBLIC_ASSET_UPLOAD_UNCONFIRMED");
+      uploadPublicAsset.mockImplementation(async ({ objectKey }) => {
+        stored.push(objectKey);
+        if (stored.length === lostAt) throw timeout;
+        return { url: "/" + objectKey };
+      });
+      const audits = vi.mocked(recordConsoleAudit).mock.calls;
+      await expect(upload(bytes, "image/png")).rejects.toBe(timeout);
+      const files = ["96.webp", "192.webp", "300.png"];
+      const firstAsset = stored[0]!.split("/")[3]!;
+      const prefix = (assetId: string) => `images/albums/v1/${assetId}/96-192/`;
+      expect(stored).toEqual(files.slice(0, lostAt).map((file) => prefix(firstAsset) + file));
+      expect(audits).toHaveLength(1);
+      expect(audits[0]![1]).toMatchObject({
+        action: auditAction.imageRequested,
+        details: { assetId: firstAsset, kind: "album" },
+      });
+
+      // 운영자가 별도로 다시 요청해도 이전 묶음을 덮어쓰거나 그 요청에 성공을 기록하지 않는다.
+      const result = await upload(bytes, "image/png");
+      const newAsset = stored[lostAt]!.split("/")[3]!;
+      expect(newAsset).not.toBe(firstAsset);
+      expect(stored.slice(lostAt)).toEqual(files.map((file) => prefix(newAsset) + file));
+      expect(result.url).toBe("/" + prefix(newAsset) + "300.png");
+      expect(audits).toHaveLength(3);
+      expect(audits[1]![1]).toMatchObject({
+        action: auditAction.imageRequested,
+        details: { assetId: newAsset },
+      });
+      expect(audits[1]![1].id).not.toBe(audits[0]![1].id);
+      expect(audits[2]![1]).toMatchObject({
+        action: auditAction.imageStored,
+        outcome: "success",
+        details: { requestId: audits[1]![1].id },
+      });
+    },
+  );
 });

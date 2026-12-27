@@ -17,6 +17,7 @@
     "db:generate": "node --import tsx -- scripts/run-local-database-tool.ts generate",
     "db:plan-uuid": "node --conditions=react-server --import tsx scripts/plan-uuid-cutover.ts",
     "db:migrate": "node --import tsx -- scripts/run-local-database-tool.ts migrate",
+    "db:install-jobs": "node --import tsx -- scripts/run-local-database-tool.ts install-jobs",
     "db:restore-local": "sh scripts/restore-local-dump.sh",
     "db:configure-runtime-roles": "tsx scripts/configure-postgres-runtime-roles.ts",
     "db:pull": "node --import tsx -- scripts/run-local-database-tool.ts pull",

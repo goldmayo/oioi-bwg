@@ -7,7 +7,6 @@ import { z } from "zod";
 
 import { jsonResponse, toErrorResponse } from "@/server/http/api-response";
 import { readBoundedJsonBody } from "@/server/http/bounded-json-body";
-import { wakeNotificationDispatcher } from "@/server/notifications/dispatcher";
 import { authorizeOperatorRequest, operatorNoStore } from "@/server/operator/boundary";
 
 import { readRequestObservation } from "@/shared/lib/observability-correlation";
@@ -39,7 +38,6 @@ export async function PUT(request: Request, params: { params: Promise<{ id: stri
     const job = await importSongWaveform(context, id, input, {
       replaceExisting: writeMode === "replace",
     });
-    wakeNotificationDispatcher();
     return operatorNoStore(jsonResponse(waveformJobSchema, job));
   } catch (error) {
     await recordSensitiveDenial(error, context, "waveform");

@@ -156,6 +156,15 @@ export async function configurePostgresRuntimeRoles({
       await sql`grant usage on schema public to ${sql(appRole)}`;
       await sql`grant usage, create on schema public to ${sql(migratorRole)}`;
 
+      // Only bootstrap may create a schema. Never take over an unrelated installation.
+      const [jobs] = await sql<{ owner: string }[]>`
+        select pg_get_userbyid(nspowner) as owner from pg_namespace where nspname = 'pgboss'
+      `;
+      if (jobs && jobs.owner !== migratorRole) throw new Error("Unexpected pg-boss schema owner");
+      if (!jobs) await sql`create schema pgboss authorization ${sql(migratorRole)}`;
+      await sql`revoke all on schema pgboss from public`;
+      await sql`revoke create on schema pgboss from ${sql(appRole)}`;
+
       // This allowlist mirrors the tracked Drizzle schema/migrations. Do not broaden it to all
       // public relations: the production database also contains extension- and host-owned objects.
       for (const table of APPLICATION_TABLES) {
