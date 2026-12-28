@@ -3,6 +3,8 @@ import { NuqsAdapter } from "nuqs/adapters/next/app";
 
 import { getAdminPageContext } from "@/server/auth/admin-page-context";
 
+import { AdminListSession } from "../_ui/AdminListSession";
+
 import { NotificationHistory } from "./_ui/NotificationHistory";
 export default async function NotificationsPage({
   searchParams,
@@ -13,7 +15,9 @@ export default async function NotificationsPage({
   const parsed = entityIdSchema.safeParse((await searchParams).notificationId);
   return (
     <NuqsAdapter>
-      <NotificationHistory selectedId={parsed.success ? parsed.data : undefined} />
+      <AdminListSession>
+        <NotificationHistory selectedId={parsed.success ? parsed.data : undefined} />
+      </AdminListSession>
     </NuqsAdapter>
   );
 }

@@ -132,7 +132,8 @@ export function ListFilterSheet<T extends FieldValues>({
         side="bottom"
         showCloseButton={false}
         aria-describedby={undefined}
-        className="bg-popover mx-auto max-h-[min(100dvh,40rem)] max-w-lg gap-0 overflow-hidden rounded-t-xl transition-none data-[state=closed]:duration-150 data-[state=open]:duration-200 motion-reduce:animate-none"
+        overlayClassName="motion-reduce:animate-none!"
+        className="bg-popover mx-auto max-h-[min(100dvh,40rem)] max-w-lg gap-0 overflow-hidden rounded-t-xl transition-none data-[state=closed]:duration-150 data-[state=open]:duration-200 motion-reduce:animate-none!"
       >
         <div className="border-border flex shrink-0 items-center justify-between gap-3 border-b py-2 pr-2 pl-5">
           <SheetTitle className="text-base">{title}</SheetTitle>

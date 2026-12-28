@@ -113,7 +113,7 @@ const components = { Button: TableButton };
 | 열 필터     | `columnFilteringFeature`           | `Filter columnId`, `column.setFilterValue`                    |
 | 전역 검색   | `globalFilteringFeature` + 열 필터 | `Search`: 초안과 제출을 구분하고 페이지 초기화                |
 | 패싯        | `columnFacetingFeature`            | `Filter`의 select 변형, 값·건수, 자기 열 필터 제외            |
-| 페이징      | `rowPaginationFeature`             | `Pagination`: 이전/다음·페이지 수·선택적 page size            |
+| 페이징      | `rowPaginationFeature`             | `Pagination`의 [페이지 이동](#페이지-이동)·범위·표시 개수     |
 | 행 선택     | `rowSelectionFeature`              | `RowSelect`, `Selection`: 현재 페이지 선택·전체 선택 수·해제  |
 | 펼침        | `rowExpandingFeature`              | `ExpandRow`, `Body`의 그룹 펼침                               |
 | 그룹핑      | `columnGroupingFeature`            | `Grouping`, 그룹/placeholder 셀 분리                          |
@@ -169,12 +169,24 @@ const components = { Button: TableButton };
 - 행 고정을 현재 페이지 안에서만 표시하려면 `keepPinnedRows: false`를 사용한다. 별도 viewport sticky row
   정책은 없다. 열의 sticky offset에는 `columnPinningFeature`와 `columnSizingFeature`가 함께 필요하다.
 
+## 페이지 이동
+
+`DataTable.Pagination`은 첫 페이지·이전·다음·마지막 페이지 버튼을 제공한다. 넓은 화면에서는
+현재 페이지 주변과 양끝의 번호를 표시하고, 좁은 화면에서는 현재 페이지와 전체 페이지 수를 표시한다.
+표시 개수를 바꾸면 첫 페이지로 이동한다.
+
+서버 페이징은 `manualPagination`과 전체 건수 `rowCount`를 함께 전달한다. 전체 페이지 수만 아는
+경우 `pageCount`를 전달하면 현재 범위만 표시한다. 페이지 수도 불명인 `pageCount: -1`은
+번호를 생략하고 마지막 이동을 막는다. 별도 커서 응답으로 다음 페이지 여부를 판단하는 화면은
+해당 커서 전용 탐색을 유지한다.
+
 ## 표 너비
 
 열 sizing을 사용하는 표는 기본적으로 열 너비 합에 맞춘다. 열 고정 없이 본문 너비를 채우는 목록은
-`<DataTable.Table fillWidth ...>`를 선택할 수 있다. 이 모드에서는 여유 너비를 브라우저 표 레이아웃이
-마지막 표시 열에 배분하며, 앞선 열은 공식 sizing의 픽셀 너비를 그대로 사용한다. 마지막 열은
-`enableResizing: false`로 선언해 남는 공간을 채우는 열로 사용한다. 열 너비 합은 최소 표 너비이며,
+`<DataTable.Table fillWidth ...>`로 마지막 표시 열에 여유 공간을 배분하거나
+`<DataTable.Table fillWidth="name" ...>`으로 여유 공간을 채울 열 ID를 지정한다.
+지정한 열이 숨겨지면 마지막 표시 열이 대신 채운다. 다른 열은 공식 sizing의 픽셀 너비를 유지한다.
+여유 공간을 채우는 열은 `enableResizing: false`로 선언한다. 열 너비 합은 최소 표 너비이며,
 작은 화면에서는 표 내부에서 가로 스크롤한다.
 기존 소비처의 너비와 열 고정 offset은 기본 동작을 유지한다.
 

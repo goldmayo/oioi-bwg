@@ -38,6 +38,7 @@ export const adminCheerGuideSummarySchema = z.object({
   song: adminSongSummarySchema.pick({ id: true, slug: true }).extend({
     title: z.string(),
     albumName: z.string(),
+    albumImageUrl: z.string().optional(),
   }),
   currentPublication: z
     .object({

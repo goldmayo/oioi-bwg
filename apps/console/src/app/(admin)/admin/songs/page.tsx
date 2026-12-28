@@ -11,6 +11,8 @@ import { getRequestAuthorization } from "@/server/auth/request-context";
 
 import { getQueryClient } from "@/shared/api/query/get-query-client";
 
+import { AdminListSession } from "../_ui/AdminListSession";
+
 import { AdminSongManager } from "./_ui/AdminSongManager";
 
 /**
@@ -44,7 +46,9 @@ export default async function AdminSongsPage() {
               </div>
             }
           >
-            <AdminSongManager />
+            <AdminListSession>
+              <AdminSongManager />
+            </AdminListSession>
           </Suspense>
         </HydrationBoundary>
       </div>

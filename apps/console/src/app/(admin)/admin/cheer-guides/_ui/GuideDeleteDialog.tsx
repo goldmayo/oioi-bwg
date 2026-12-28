@@ -28,7 +28,13 @@ export function GuideDeleteDialog({
         if (!open) deletion.close();
       }}
     >
-      <DialogContent>
+      <DialogContent
+        onCloseAutoFocus={(event) => {
+          if (!deletion.message) return;
+          event.preventDefault();
+          document.querySelector<HTMLElement>("main h1")?.focus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>응원법 삭제</DialogTitle>
           <DialogDescription>
@@ -44,7 +50,7 @@ export function GuideDeleteDialog({
           ))}
         </ul>
         <AdminReauthenticationNotice recovery={deletion.recovery} />
-        {deletion.message && (
+        {deletion.targets.length > 0 && deletion.message && (
           <p role="status" className="text-sm">
             {deletion.message}
           </p>

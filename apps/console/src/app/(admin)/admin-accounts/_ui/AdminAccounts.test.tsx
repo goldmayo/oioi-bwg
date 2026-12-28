@@ -8,6 +8,7 @@ import { announceSessionChange } from "@/entities/console-admin";
 
 import { http } from "@/shared/api/http-client";
 import { ApiError } from "@/shared/api/http-errors";
+import { useMediaQuery } from "@/shared/model/useMediaQuery";
 
 import { AdminAccounts } from "./AdminAccounts";
 
@@ -17,7 +18,7 @@ const { send, load, toast } = vi.hoisted(() => ({
   toast: { error: vi.fn(), success: vi.fn() },
 }));
 vi.mock("sonner", () => ({ toast }));
-vi.mock("@/shared/model/useMediaQuery", () => ({ useMediaQuery: () => false }));
+vi.mock("@/shared/model/useMediaQuery", () => ({ useMediaQuery: vi.fn(() => false) }));
 vi.mock("@/features/auth/api/actions", () => ({ signIn: vi.fn(), signOut: vi.fn() }));
 vi.mock("@/entities/console-admin", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/entities/console-admin")>()),
@@ -55,11 +56,13 @@ function show(permission: Permission = { HomeCarousel: ["read"] }) {
   vi.spyOn(http, "get").mockImplementation((path, options) =>
     path === "/api/auth/ability" ? ability() : load(options?.signal, options?.headers),
   );
-  render(
+  const tree = () => (
     <ConsoleSessionBoundary linked initial={initial}>
       <AdminAccounts />
-    </ConsoleSessionBoundary>,
+    </ConsoleSessionBoundary>
   );
+  const { rerender } = render(tree());
+  return () => rerender(tree());
 }
 afterEach(() => {
   cleanup();
@@ -78,6 +81,44 @@ it("목록 머리글의 초대 동작은 역할 선택 전에는 요청을 보�
   fireEvent.click(dialog.getByRole("button", { name: "초대 메일 보내기" }));
   expect((await dialog.findByRole("alert")).textContent).toContain("역할을 선택");
   expect(send).not.toHaveBeenCalled();
+});
+
+it("이메일 열을 늘린 뒤 모바일로 전환해도 역할과 관리 동작이 남는다", async () => {
+  vi.mocked(useMediaQuery).mockReturnValue(true);
+  const resize = show();
+  const handle = await screen.findByRole("separator", { name: "이메일 크기 조절" });
+  fireEvent.keyDown(handle, { key: "ArrowRight" });
+  expect(handle.getAttribute("aria-valuenow")).toBe("288");
+  vi.mocked(useMediaQuery).mockReturnValue(false);
+  resize();
+  expect(screen.getByRole("table").style.minWidth).toBe("280px");
+  expect(screen.getByText("editor")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "회수" })).toBeTruthy();
+});
+
+it("같은 세션에서 탭마다 페이지를 유지하고 정렬을 바꾸면 첫 페이지부터 본다", async () => {
+  load.mockResolvedValueOnce(
+    adminOverviewSchema.parse({
+      ...overview,
+      members: Array.from({ length: 21 }, (_, index) => ({
+        ...overview.members[0],
+        userId: `019a0170-0000-7000-8000-${String(index + 1).padStart(12, "0")}`,
+      })),
+      roles: [{ id, role: "editor", permission: { HomeCarousel: ["read"] } }],
+    }),
+  );
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: "마지막 페이지" }));
+  await screen.findByText("21–21 / 21개");
+  expect(screen.getByText("#00000021")).toBeTruthy();
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  fireEvent.mouseDown(screen.getByRole("tab", { name: /초대 대기/ }), { button: 0 });
+  expect(screen.getByText("in***@e***")).toBeTruthy();
+  fireEvent.mouseDown(screen.getByRole("tab", { name: /계정/ }), { button: 0 });
+  expect(screen.getByText("21–21 / 21개")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /이메일/ }));
+  await screen.findByText("1–10 / 21개");
+  expect(load).toHaveBeenCalledOnce();
 });
 
 it("슈퍼 관리자를 보호하고 회수 확인 전에 변경을 보내지 않는다", async () => {

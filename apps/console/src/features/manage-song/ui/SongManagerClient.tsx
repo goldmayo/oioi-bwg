@@ -3,6 +3,8 @@
 import { type ReactNode, useCallback, useRef, useState } from "react";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import type { OnChangeFn, RowSelectionState } from "@tanstack/react-table";
+import { Download, Plus } from "lucide-react";
+import { useQueryStates } from "nuqs";
 
 import { albumQueries } from "@/entities/album/api";
 import type { AdminSongSummary } from "@/entities/song";
@@ -10,9 +12,15 @@ import { songQueryKeys } from "@/entities/song";
 import { songMutations, songQueries } from "@/entities/song/api";
 
 import { adminLinks, adminPaths } from "@/shared/config/admin-routes";
+import { useListPagination } from "@/shared/model/use-list-pagination";
 import { Button } from "@/shared/ui/button";
-import { ListHeader, ListSelection, ListToolbar } from "@/shared/ui/list-layout";
+import { ListHeader } from "@/shared/ui/list-layout";
 
+import {
+  serializeSongList,
+  songListSearchParams,
+  withSongList,
+} from "../model/song-list-search-params";
 import { createWaveformDownload } from "../model/waveform-manifest";
 
 import { SongDeleteDialog } from "./SongDeleteDialog";
@@ -31,12 +39,13 @@ export function SongManagerClient({
   onMutationError,
 }: SongManagerClientProps) {
   const queryClient = useQueryClient();
-  const {
-    data: { items: songs },
-  } = useSuspenseQuery(songQueries.adminList());
-  const {
-    data: { items: albums },
-  } = useSuspenseQuery(albumQueries.adminList());
+  const songList = useSuspenseQuery(songQueries.adminList());
+  const albumList = useSuspenseQuery(albumQueries.adminList());
+  const songs = songList.data.items;
+  const [query, setQuery] = useQueryStates(songListSearchParams, { scroll: false });
+  const { search, album: albumFilter } = query;
+  const pagination = useListPagination(query, setQuery);
+  const returnTo = serializeSongList(adminPaths.songList, query);
   const [selection, setSelection] = useState<RowSelectionState>({});
   const [downloadError, setDownloadError] = useState("");
   const selectedSongs = songs.filter((song) => selection[song.id]);
@@ -61,8 +70,6 @@ export function SongManagerClient({
       setDownloadError(error instanceof Error ? error.message : "작업 파일을 만들지 못했습니다.");
     }
   }
-  const [search, setSearch] = useState("");
-  const [albumFilter, setAlbumFilter] = useState("all");
   const [deleteTarget, setDeleteTarget] = useState<AdminSongSummary | null>(null);
   const deletingId = useRef<string | null>(null);
   const changeDeleteTarget = useCallback((target: AdminSongSummary | null) => {
@@ -73,9 +80,12 @@ export function SongManagerClient({
     () => queryClient.invalidateQueries({ queryKey: songQueryKeys.adminList() }),
     [queryClient],
   );
-  const handleEdit = useCallback((song: AdminSongSummary) => {
-    window.location.assign(adminLinks.songEdit(song.id));
-  }, []);
+  const handleEdit = useCallback(
+    (song: AdminSongSummary) => {
+      window.location.assign(withSongList(adminLinks.songEdit(song.id), returnTo));
+    },
+    [returnTo],
+  );
   const handleDelete = useCallback(() => {
     if (!canManage || !deleteTarget || deletingId.current !== null) return;
     deletingId.current = deleteTarget.id;
@@ -94,41 +104,32 @@ export function SongManagerClient({
       <ListHeader
         title="곡 관리"
         compactOnMobile
-        description="곡을 추가, 수정, 삭제할 수 있습니다. 곡 추가 시 LRC 파일이 필요합니다."
+        description={canManage ? "곡 추가 시 LRC 파일이 필요합니다." : undefined}
         action={
           canManage && (
-            <Button variant="q" className="h-11 md:h-9" asChild>
-              <a href={adminPaths.songCreate}>곡 추가</a>
+            <Button className="h-11 md:h-9" asChild>
+              <a href={withSongList(adminPaths.songCreate, returnTo)}>
+                <Plus aria-hidden />곡 추가
+              </a>
             </Button>
           )
         }
       />
-      <ListToolbar
-        selection={
-          <ListSelection
-            count={selectedSongs.length}
-            onClear={() => {
-              setSelection({});
-              setDownloadError("");
-            }}
-          />
+      <SongManagerToolbar
+        search={search}
+        albumFilter={albumFilter}
+        albums={albumList.data.items}
+        onSearchChange={(value) =>
+          void setQuery({ search: value, page: 0 }, { history: "replace" })
         }
-        actions={
-          selectedSongs.length > 0 && (
-            <Button variant="outline" disabled={!canManage} onClick={downloadManifest}>
-              waveform 작업 파일 다운로드 ({selectedSongs.length})
-            </Button>
-          )
-        }
-      >
-        <SongManagerToolbar
-          search={search}
-          albumFilter={albumFilter}
-          albums={albums}
-          onSearchChange={setSearch}
-          onAlbumChange={setAlbumFilter}
-        />
-      </ListToolbar>
+        onAlbumChange={(value) => setQuery({ album: value, page: 0 }, { history: "push" })}
+        onClear={() => void setQuery({ search: "", album: "all", page: 0 }, { history: "push" })}
+      />
+      {(songList.isRefetchError || albumList.isRefetchError) && (
+        <p role="alert" className="text-destructive text-sm">
+          곡 또는 앨범 목록을 갱신하지 못했습니다. 다시 조회해 주세요.
+        </p>
+      )}
       {downloadError && (
         <p role="alert" className="text-destructive text-sm">
           {downloadError}
@@ -136,6 +137,24 @@ export function SongManagerClient({
       )}
       <SongManagerTable
         songs={songs}
+        {...pagination}
+        returnTo={returnTo}
+        refreshing={songList.isFetching || albumList.isFetching}
+        onRefresh={() => {
+          void songList.refetch();
+          void albumList.refetch();
+        }}
+        selectionActions={
+          <>
+            <Button variant="ghost" size="sm" onClick={() => onSelectionChange({})}>
+              선택 해제
+            </Button>
+            <Button variant="outline" size="sm" disabled={!canManage} onClick={downloadManifest}>
+              <Download aria-hidden />
+              파형 작업 파일 다운로드 ({selectedSongs.length}곡)
+            </Button>
+          </>
+        }
         search={search}
         albumFilter={albumFilter}
         selection={selection}

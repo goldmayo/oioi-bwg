@@ -9,13 +9,16 @@ import { songMutations, songQueries } from "@/entities/song/api";
 import { adminLinks } from "@/shared/config/admin-routes";
 
 import { type SongEditValues, toAdminSongUpdate } from "./schemas";
+import { withSongList } from "./song-list-search-params";
 
 export function useSongScreen({
+  returnTo,
   id,
   canManage,
   onMutationError,
 }: {
   id?: string;
+  returnTo?: string;
   canManage: boolean;
   onMutationError?: (error: unknown) => void;
 }) {
@@ -49,7 +52,8 @@ export function useSongScreen({
     albums,
     submit,
     saved: () => {
-      if (savedId.current) window.location.replace(adminLinks.song(savedId.current));
+      if (savedId.current)
+        window.location.replace(withSongList(adminLinks.song(savedId.current), returnTo));
     },
   };
 }

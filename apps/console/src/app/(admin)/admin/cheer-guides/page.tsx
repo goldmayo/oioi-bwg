@@ -10,6 +10,8 @@ import { getRequestAuthorization } from "@/server/auth/request-context";
 
 import { getQueryClient } from "@/shared/api/query/get-query-client";
 
+import { AdminListSession } from "../_ui/AdminListSession";
+
 import { AdminGuideList } from "./_ui/AdminGuideList";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +29,9 @@ export default async function AdminCheerGuidesPage() {
         <HydrationBoundary state={dehydrate(client)}>
           <Suspense fallback={<p role="status">응원법을 불러오는 중입니다.</p>}>
             <NuqsAdapter>
-              <AdminGuideList />
+              <AdminListSession>
+                <AdminGuideList />
+              </AdminListSession>
             </NuqsAdapter>
           </Suspense>
         </HydrationBoundary>
