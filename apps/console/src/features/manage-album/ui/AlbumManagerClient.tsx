@@ -1,20 +1,16 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import type {
-  OnChangeFn,
-  PaginationState,
-  RowSelectionState,
-  SortingState,
-} from "@tanstack/react-table";
+import { Plus } from "lucide-react";
 import { useQueryStates } from "nuqs";
 
 import type { AdminAlbumSummary } from "@/entities/album";
 import { albumQueryKeys } from "@/entities/album";
 import { albumMutations, albumQueries } from "@/entities/album/api";
 
-import { adminLinks, adminPaths } from "@/shared/config/admin-routes";
+import { adminPaths } from "@/shared/config/admin-routes";
+import { useListPagination } from "@/shared/model/use-list-pagination";
 import { Button } from "@/shared/ui/button";
 import {
   Dialog,
@@ -24,8 +20,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/shared/ui/dialog";
-import { Input } from "@/shared/ui/input";
-import { ListHeader, ListSelection, ListToolbar } from "@/shared/ui/list-layout";
+import { ListFilters } from "@/shared/ui/list-filters";
+import { FilterChips, ListHeader } from "@/shared/ui/list-layout";
 
 import { albumListSearchParams, serializeAlbumList } from "../model/album-list-search-params";
 
@@ -45,49 +41,15 @@ export function AlbumManagerClient({
   const queryClient = useQueryClient();
   const {
     data: { items: albums },
+    refetch,
+    isFetching,
+    isRefetchError,
   } = useSuspenseQuery(albumQueries.adminList());
-  const [selection, setSelection] = useState<RowSelectionState>({});
-  const selectedCount = albums.filter((album) => selection[album.id]).length;
   const [query, setQuery] = useQueryStates(albumListSearchParams, { scroll: false });
-  const { search, sort, page, size } = query;
-  const pagination = useMemo<PaginationState>(
-    () => ({ pageIndex: page, pageSize: size }),
-    [page, size],
-  );
-  const onSortingChange = useCallback<OnChangeFn<SortingState>>(
-    (updater) => {
-      void setQuery(
-        (previous) => ({
-          sort: typeof updater === "function" ? updater(previous.sort) : updater,
-          page: 0,
-        }),
-        { history: "push" },
-      );
-    },
-    [setQuery],
-  );
-  const onPaginationChange = useCallback<OnChangeFn<PaginationState>>(
-    (updater) => {
-      void setQuery(
-        (previous) => {
-          const current = { pageIndex: previous.page, pageSize: previous.size };
-          const next = typeof updater === "function" ? updater(current) : updater;
-          return {
-            page: next.pageSize === previous.size ? Math.max(0, next.pageIndex) : 0,
-            size: albumListSearchParams.size.parse(String(next.pageSize)) ?? 10,
-          };
-        },
-        { history: "push" },
-      );
-    },
-    [setQuery],
-  );
-  const onPageOverflow = useCallback(
-    (pageIndex: number) => {
-      void setQuery({ page: pageIndex }, { history: "replace" });
-    },
-    [setQuery],
-  );
+  const { search } = query;
+  const pagination = useListPagination(query, setQuery);
+  const changeSearch = (value: string) =>
+    void setQuery({ search: value, page: 0 }, { history: "replace" });
   const returnTo = serializeAlbumList(adminPaths.albumList, query);
 
   // 삭제 확인 다이얼로그
@@ -101,15 +63,6 @@ export function AlbumManagerClient({
     ...albumMutations.delete(),
     onError: onMutationError,
   });
-
-  const handleEdit = useCallback(
-    (album: AdminAlbumSummary) => {
-      window.location.assign(
-        `${adminLinks.albumEdit(album.id)}?${new URLSearchParams({ returnTo })}`,
-      );
-    },
-    [returnTo],
-  );
 
   const invalidateAlbums = useCallback(
     () => queryClient.invalidateQueries({ queryKey: albumQueryKeys.adminList() }),
@@ -136,44 +89,41 @@ export function AlbumManagerClient({
       <ListHeader
         title="앨범 관리"
         compactOnMobile
-        description="앨범을 추가, 수정, 삭제할 수 있습니다."
         action={
           canManage && (
-            <Button variant="q" className="h-11 md:h-9" asChild>
+            <Button className="h-11 md:h-9" asChild>
               <a href={`${adminPaths.albumCreate}?${new URLSearchParams({ returnTo })}`}>
+                <Plus aria-hidden />
                 앨범 추가
               </a>
             </Button>
           )
         }
       />
-      <ListToolbar
-        selection={<ListSelection count={selectedCount} onClear={() => setSelection({})} />}
-      >
-        <Input
-          aria-label="앨범 검색"
-          placeholder="앨범 이름 또는 slug로 검색..."
-          value={search}
-          onChange={(event) =>
-            void setQuery({ search: event.target.value, page: 0 }, { history: "replace" })
-          }
-          className="h-11 md:h-9 md:max-w-xs"
-        />
-      </ListToolbar>
+      <ListFilters
+        label="앨범 검색"
+        placeholder="앨범 이름 또는 slug 검색"
+        search={search}
+        onSearch={changeSearch}
+      />
+      {search && (
+        <FilterChips items={[{ label: `검색 · ${search}`, onRemove: () => changeSearch("") }]} />
+      )}
+      {isRefetchError && (
+        <p role="alert" className="text-destructive text-sm">
+          앨범 목록을 갱신하지 못했습니다. 이전 결과를 표시합니다. 다시 조회해 주세요.
+        </p>
+      )}
 
       <AlbumManagerTable
         albums={albums}
         search={search}
-        sorting={sort}
-        pagination={pagination}
-        onSortingChange={onSortingChange}
-        onPaginationChange={onPaginationChange}
-        onPageOverflow={onPageOverflow}
-        selection={selection}
-        onSelectionChange={setSelection}
+        {...pagination}
+        onRefresh={() => void refetch()}
+        refreshing={isFetching}
         canManage={canManage}
         hasFilter={!!search}
-        onEdit={handleEdit}
+        returnTo={returnTo}
         onDelete={changeDeleteTarget}
       />
 

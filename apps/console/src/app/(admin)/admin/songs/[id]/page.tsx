@@ -8,8 +8,14 @@ export default async function SongInformationPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ edit?: string | string[] }>;
+  searchParams: Promise<{ edit?: string | string[]; returnTo?: string | string[] }>;
 }) {
   const [{ id }, query] = await Promise.all([params, searchParams]);
-  return <SongScreenServer id={id} mode={query.edit === "true" ? "edit" : "view"} />;
+  return (
+    <SongScreenServer
+      id={id}
+      returnTo={query.returnTo}
+      mode={query.edit === "true" ? "edit" : "view"}
+    />
+  );
 }

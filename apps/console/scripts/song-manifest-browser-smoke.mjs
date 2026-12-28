@@ -28,14 +28,15 @@ const song = {
 await build({
   stdin: {
     contents: `import React from 'react';import {createRoot} from 'react-dom/client';import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
-import {SongManagerClient} from '${app}/src/features/manage-song/ui/SongManagerClient.tsx';
-import {songQueryKeys} from '${app}/src/entities/song';import {albumQueryKeys} from '${app}/src/entities/album';
+import {NuqsAdapter} from "nuqs/adapters/react";
+import {SongManagerClient} from './src/features/manage-song/ui/SongManagerClient.tsx';
+import {songQueryKeys} from './src/entities/song';import {albumQueryKeys} from './src/entities/album';
 const client=new QueryClient({defaultOptions:{queries:{staleTime:Infinity,retry:false}}});
 const song=${JSON.stringify(song)};if(location.search.includes('invalid'))song.youtubeId='';
 const songs=location.search.includes('pages')?[song,...Array.from({length:15},(_,i)=>({...song,id:'row-'+i,title:'추가 검증곡 '+i,youtubeId:'video'+String(i).padStart(6,'0')}))]:[song];
 client.setQueryData(songQueryKeys.adminList(),{items:songs,nextCursor:null});
 client.setQueryData(albumQueryKeys.adminList(),{items:[],nextCursor:null});
-createRoot(document.getElementById('root')).render(<QueryClientProvider client={client}><main className="p-4"><h1 className="mb-6 text-2xl">곡 관리</h1><SongManagerClient canManage /></main></QueryClientProvider>);`,
+createRoot(document.getElementById('root')).render(<QueryClientProvider client={client}><main className="p-4"><NuqsAdapter><SongManagerClient canManage /></NuqsAdapter></main></QueryClientProvider>);`,
     loader: "tsx",
     resolveDir: app,
   },
@@ -125,9 +126,10 @@ try {
       version: 1,
       videoIds: ["pbELDkeLdho"],
     });
-    const search = page.getByPlaceholder("곡 제목, slug, 앨범명으로 검색...");
+    const search = page.getByRole("textbox", { name: "곡 검색" });
     await search.fill("검색 결과 없음");
     assert.equal(await button.isEnabled(), true);
+    await page.getByText(/필터 밖 1개/).waitFor();
     await search.fill("");
     await page.screenshot({ path: join(out, `manifest-${width}.png`), fullPage: true });
     assert.equal(

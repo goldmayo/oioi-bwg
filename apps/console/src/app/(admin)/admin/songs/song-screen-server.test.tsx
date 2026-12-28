@@ -100,3 +100,13 @@ it("uses one URL mode owner and treats ambiguous values as read-only", async () 
     expect(result.props.mode).toBe(mode);
   }
 });
+it.each([
+  ["/admin/songs?search=name&page=2#other", "/admin/songs?search=name&page=2"],
+  ["//example.org/admin/songs", "/admin/songs"],
+  ["/admin/albums", "/admin/songs"],
+])("곡 목록만 복귀 주소로 허용하고 원래 곡을 가리킨다 (%s)", async (returnTo, list) => {
+  const result = await SongScreenServer({ id, mode: "view", returnTo });
+  const [location, boundary] = result.props.children.props.children;
+  expect(location.props.parentHref).toBe(`${list}#song-${id}`);
+  expect(boundary.props.children.props.returnTo).toBe(list);
+});
