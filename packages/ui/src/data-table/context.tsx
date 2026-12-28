@@ -18,7 +18,7 @@ export interface DataTableComponents {
   ResizeHandleIcon?: ComponentType<{ className?: string }>;
 }
 
-export const fillWidthContext = createContext(false);
+export const fillWidthContext = createContext<boolean | string>(false);
 
 const defaultComponents: DataTableComponents = {};
 const componentsContext = createContext(defaultComponents);
@@ -96,15 +96,21 @@ export function columnLabel(column: Column<UiFeatures, RowData>) {
   );
 }
 
-export function isFillColumn(column: Column<UiFeatures, RowData>, fillWidth: boolean) {
+export function isFillColumn(column: Column<UiFeatures, RowData>, fillWidth: boolean | string) {
   if (!fillWidth) return false;
   const columns = column.table.options.features.columnVisibilityFeature
     ? column.table.getVisibleLeafColumns()
     : column.table.getAllLeafColumns();
+  if (typeof fillWidth === "string" && columns.some((leaf) => leaf.id === fillWidth)) {
+    return column.id === fillWidth;
+  }
   return columns.at(-1)?.id === column.id;
 }
 
-export function columnStyle(column: Column<UiFeatures, RowData>, fillWidth = false): CSSProperties {
+export function columnStyle(
+  column: Column<UiFeatures, RowData>,
+  fillWidth: boolean | string = false,
+): CSSProperties {
   const features = column.table.options.features;
   const pinned =
     features.columnPinningFeature && features.columnSizingFeature ? column.getIsPinned() : false;

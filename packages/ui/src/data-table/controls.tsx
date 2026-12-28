@@ -447,6 +447,57 @@ export function ColumnWidth({ columnId }: { columnId: string }) {
   );
 }
 
+// 서버 목록도 전체 페이지 수에 비례하는 배열을 만들지 않는다.
+function pageLinks(current: number, count: number) {
+  if (count <= 7) return Array.from({ length: count }, (_, index) => index + 1);
+  if (current <= 4) return [1, 2, 3, 4, 5, "after", count] as const;
+  if (current >= count - 3)
+    return [1, "before", count - 4, count - 3, count - 2, count - 1, count] as const;
+  return [1, "before", current - 1, current, current + 1, "after", count] as const;
+}
+
+const pageButtonClass =
+  "text-muted-foreground hover:bg-accent focus-visible:ring-ring inline-flex min-w-8 h-8 items-center justify-center rounded-md px-1 text-[13px] focus-visible:ring-2 focus-visible:outline-none disabled:opacity-40 aria-[current=page]:bg-secondary aria-[current=page]:text-foreground aria-[current=page]:font-bold";
+const pageArrows = {
+  "첫 페이지": "m11 17-5-5 5-5m7 10-5-5 5-5",
+  이전: "m15 17-5-5 5-5",
+  다음: "m9 17 5-5-5-5",
+  "마지막 페이지": "m6 17 5-5-5-5m7 10 5-5-5-5",
+};
+
+function PageArrow({
+  label,
+  disabled,
+  onClick,
+}: {
+  label: keyof typeof pageArrows;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <Button
+      title={label}
+      aria-label={label}
+      className={`${pageButtonClass} has-[>svg]:px-0 max-md:h-11 max-md:min-w-11`}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        className="size-4 rtl:rotate-180"
+        fill="none"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="2"
+      >
+        <path d={pageArrows[label]} />
+      </svg>
+    </Button>
+  );
+}
+
 export function Pagination({
   label = "목록 페이지",
   pageSizes,
@@ -465,17 +516,29 @@ export function Pagination({
               .filter((size) => Number.isInteger(size) && size > 0)
               .sort((a, b) => a - b)
           : [];
-        const total = table.getRowCount();
-        const first = total === 0 ? 0 : pagination.pageIndex * pagination.pageSize + 1;
-        const last = Math.min(total, (pagination.pageIndex + 1) * pagination.pageSize);
+        const current = pagination.pageIndex + 1;
+        const pageCount = table.getPageCount();
+        const knownPages = Number.isFinite(pageCount) && pageCount >= 0;
+        const count = Math.max(1, pageCount);
+        // 서버가 전체 건수를 보내지 않으면 현재 페이지 건수를 전체로 표시하지 않는다.
+        const total = table.options.manualPagination ? table.options.rowCount : table.getRowCount();
+        const offset = pagination.pageIndex * pagination.pageSize;
+        const last =
+          total == null
+            ? offset + table.getPrePaginatedRowModel().rows.length
+            : Math.min(total, offset + pagination.pageSize);
+        const range = last > offset ? `${offset + 1}–${last}` : "0–0";
         return (
-          <nav aria-label={label} className="flex flex-wrap items-center justify-between gap-3">
-            {pageSizes ? (
-              <label className="flex items-center gap-2 text-sm">
-                <span className="sr-only">표시 개수</span>
+          <nav
+            aria-label={label}
+            className="text-muted-foreground flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-[13px] tabular-nums"
+          >
+            {pageSizes && (
+              <label className="flex items-center gap-2">
+                <span className="hidden md:inline">페이지당</span>
                 <select
                   aria-label="표시 개수"
-                  className={inputClass}
+                  className="bg-control-surface text-foreground focus-visible:ring-ring h-10 rounded-md border px-2 focus-visible:ring-2 focus-visible:outline-none md:h-8"
                   value={pagination.pageSize}
                   onChange={(event) =>
                     table.setPagination({ pageIndex: 0, pageSize: Number(event.target.value) })
@@ -488,32 +551,55 @@ export function Pagination({
                   ))}
                 </select>
               </label>
-            ) : (
-              <span />
             )}
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <span className="text-muted-foreground mr-2 text-sm tabular-nums" aria-live="polite">
-                {first}-{last} of {total}
-              </span>
-              <Button
-                type="button"
-                className={buttonClass}
+            <span aria-live="polite" aria-atomic="true">
+              {total == null ? `${range}개` : `${range} / ${total}개`}
+            </span>
+            <div className="flex items-center justify-center gap-1 max-md:basis-full md:ml-auto">
+              <PageArrow
+                label="첫 페이지"
+                disabled={!table.getCanPreviousPage()}
+                onClick={() => table.firstPage()}
+              />
+              <PageArrow
+                label="이전"
                 disabled={!table.getCanPreviousPage()}
                 onClick={() => table.previousPage()}
+              />
+              <span
+                className={`bg-secondary text-foreground inline-flex h-11 min-w-12 items-center justify-center rounded-md px-2 font-semibold ${knownPages ? "md:hidden" : ""}`}
               >
-                이전
-              </Button>
-              <span className="text-muted-foreground text-sm tabular-nums">
-                {pagination.pageIndex + 1} / {Math.max(1, table.getPageCount())}
+                {knownPages ? `${current} / ${count}` : `${current}페이지`}
               </span>
-              <Button
-                type="button"
-                className={buttonClass}
+              {knownPages &&
+                pageLinks(current, count).map((page) =>
+                  typeof page === "number" ? (
+                    <Button
+                      key={page}
+                      className={`${pageButtonClass} max-md:hidden`}
+                      aria-label={`${page}페이지`}
+                      aria-current={page === current ? "page" : undefined}
+                      disabled={pageCount === 0}
+                      onClick={() => table.setPageIndex(page - 1)}
+                    >
+                      {page}
+                    </Button>
+                  ) : (
+                    <span key={page} className="px-1 max-md:hidden" aria-hidden="true">
+                      …
+                    </span>
+                  ),
+                )}
+              <PageArrow
+                label="다음"
                 disabled={!table.getCanNextPage()}
                 onClick={() => table.nextPage()}
-              >
-                다음
-              </Button>
+              />
+              <PageArrow
+                label="마지막 페이지"
+                disabled={!table.getCanLastPage()}
+                onClick={() => table.lastPage()}
+              />
             </div>
           </nav>
         );
