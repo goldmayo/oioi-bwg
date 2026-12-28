@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/shared/api/http-errors";
@@ -9,6 +9,7 @@ import { HomeCarouselScreen } from "./home-carousel-screen";
 
 const state = vi.hoisted(() => ({
   ability: vi.fn(),
+  read: vi.fn(),
   upload: vi.fn(),
   save: vi.fn(),
   publish: vi.fn(),
@@ -28,7 +29,7 @@ vi.mock("@/entities/home-carousel/api", () => ({
   homeCarouselQueries: {
     admin: () => ({
       queryKey: ["home-carousel", "admin"],
-      queryFn: async () => empty,
+      queryFn: state.read,
       staleTime: Infinity,
     }),
   },
@@ -45,6 +46,7 @@ afterEach(() => {
 });
 beforeEach(() => {
   vi.clearAllMocks();
+  state.read.mockReset().mockResolvedValue(empty);
   state.upload.mockResolvedValue({
     url: "https://assets.example.test/banner.webp",
     width: 1600,
@@ -72,6 +74,7 @@ const existing = {
   lockVersion: 1,
   draftSlides: [
     {
+      id: "019a0170-0000-7000-8000-000000000002",
       name: "첫 이미지",
       alt: "첫 안내",
       href: null,
@@ -86,12 +89,130 @@ function renderEditor(access: typeof fullAccess, data: typeof existing | typeof 
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   client.setQueryData(["home-carousel", "admin"], data);
-  return render(
+  render(
     <QueryClientProvider client={client}>
       <HomeCarouselEditor access={access} />
     </QueryClientProvider>,
   );
+  return client;
 }
+
+const latest = {
+  ...existing,
+  lockVersion: 2,
+  draftSlides: [{ ...existing.draftSlides[0]!, name: "서버 초안" }],
+};
+
+function submitConflict() {
+  state.save.mockRejectedValueOnce(
+    new ApiError(409, { code: "HOME_CAROUSEL_CONFLICT", message: "변경 충돌" }),
+  );
+  const client = renderEditor(fullAccess, existing);
+  fireEvent.change(screen.getByLabelText("관리용 이름"), { target: { value: "내 입력" } });
+  fireEvent.click(screen.getByRole("button", { name: "초안 저장" }));
+  return client;
+}
+
+it("충돌 후 조회 지연·연속 실패·같은 버전에서는 캐시로 입력을 교체할 수 없다", async () => {
+  const pending = Promise.withResolvers<typeof latest>();
+  state.read
+    .mockReturnValueOnce(pending.promise)
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce(existing)
+    .mockResolvedValueOnce(latest);
+  submitConflict();
+  await waitFor(() => expect(state.read).toHaveBeenCalledOnce());
+  fireEvent.change(screen.getByLabelText("관리용 이름"), {
+    target: { value: "조회 중 추가 입력" },
+  });
+  expect(screen.getByText(/최신 초안을 조회하고 있습니다/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "최신 초안 확인" })).toBeNull();
+  await act(async () => pending.reject(new Error("offline")));
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    await screen.findByText(
+      attempt === 3 ? /새로운 버전을 확인하지 못했습니다/ : /최신 초안을 조회하지 못했습니다/,
+    );
+    expect(state.read).toHaveBeenCalledTimes(attempt);
+    expect(screen.getByDisplayValue("조회 중 추가 입력")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "최신 초안 확인" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "최신 초안 다시 조회" }));
+  }
+  await screen.findByRole("button", { name: "최신 초안 확인" });
+  expect(screen.getByDisplayValue("조회 중 추가 입력")).toBeTruthy();
+  expect(state.save).toHaveBeenCalledOnce();
+});
+
+it("계속 편집하거나 확인 중 버전이 바뀌면 입력을 보존하고 직접 확인한 버전만 적용한다", async () => {
+  state.read.mockResolvedValueOnce(latest);
+  const client = submitConflict();
+  const review = await screen.findByRole("button", { name: "최신 초안 확인" });
+  fireEvent.click(review);
+  expect(screen.getByText(/저장하지 않은 변경 사항은 사라집니다/)).toBeTruthy();
+  expect(screen.getByText(/달라지는 항목 · 관리용 이름/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "계속 편집" }));
+  const field = screen.getByDisplayValue("내 입력");
+  fireEvent.change(field, { target: { value: "계속 편집한 내용" } });
+  await act(async () => {
+    fireEvent.submit(field.closest("form")!);
+  });
+  expect(state.save).toHaveBeenCalledOnce();
+  fireEvent.click(review);
+  const newer = {
+    ...latest,
+    lockVersion: 3,
+    draftSlides: [{ ...latest.draftSlides[0]!, name: "새 버전" }],
+  };
+  client.setQueryData(["home-carousel", "admin"], newer);
+  await screen.findByText(/최신 초안을 다시 확인해 주세요/);
+  const replace = screen.getByRole("button", { name: "최신 초안으로 교체" });
+  expect(replace.matches(":disabled")).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "계속 편집" }));
+  expect(screen.getByDisplayValue("계속 편집한 내용")).toBeTruthy();
+  fireEvent.click(review);
+  fireEvent.click(screen.getByRole("button", { name: "최신 초안으로 교체" }));
+  await screen.findByDisplayValue("새 버전");
+  expect(screen.getByText("최신 초안으로 교체했습니다.")).toBeTruthy();
+  expect(state.read).toHaveBeenCalledOnce();
+  expect(state.save).toHaveBeenCalledOnce();
+});
+
+it("교체 클릭 직전에 캐시가 바뀌면 화면 갱신 전에도 입력을 지우지 않는다", async () => {
+  state.read.mockResolvedValueOnce(latest);
+  const client = submitConflict();
+  fireEvent.click(await screen.findByRole("button", { name: "최신 초안 확인" }));
+  const replace = screen.getByRole("button", { name: "최신 초안으로 교체" });
+  client.setQueryData(["home-carousel", "admin"], { ...latest, lockVersion: 3 });
+  fireEvent.click(replace);
+  expect(screen.getByDisplayValue("내 입력")).toBeTruthy();
+  expect(screen.getByText(/홈 이미지가 변경되었습니다/)).toBeTruthy();
+  expect(screen.queryByText("최신 초안으로 교체했습니다.")).toBeNull();
+});
+
+it("초안 저장과 공개·전체 숨김은 각 응답의 버전과 공개본을 반영한다", async () => {
+  const published = { ...latest, lockVersion: 3, publishedSlides: latest.draftSlides };
+  const hidden = { ...latest, lockVersion: 4 };
+  state.save.mockResolvedValueOnce(latest);
+  state.publish.mockResolvedValueOnce(published);
+  state.hide.mockResolvedValueOnce(hidden);
+  state.read
+    .mockResolvedValueOnce(latest)
+    .mockResolvedValueOnce(published)
+    .mockResolvedValueOnce(hidden);
+  renderEditor(fullAccess, existing);
+  fireEvent.change(screen.getByLabelText("관리용 이름"), { target: { value: "서버 초안" } });
+  fireEvent.click(screen.getByRole("button", { name: "초안 저장" }));
+  await screen.findByText(/초안을 저장했습니다/);
+  expect(screen.getByText(/현재 공개 0개/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "저장된 초안 공개" }));
+  await screen.findByText(/저장된 초안을 공개했습니다/);
+  expect(screen.getByText(/현재 공개 1개/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "전체 숨김" }));
+  await screen.findByText(/홈 이미지를 모두 숨겼습니다/);
+  expect(screen.getByText(/현재 공개 0개/)).toBeTruthy();
+  expect(screen.getByDisplayValue("서버 초안")).toBeTruthy();
+  expect(state.publish.mock.calls[0]![0]).toEqual({ expectedLockVersion: 2 });
+  expect(state.hide.mock.calls[0]![0]).toEqual({ expectedLockVersion: 3 });
+});
 
 it("세션이 만료되면 캐러셀 조작을 차단하고 같은 계정의 재인증 후 입력을 복원한다", async () => {
   const client = new QueryClient();
