@@ -13,13 +13,24 @@ import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-q
 import { homeCarouselQueryKeys } from "@/entities/home-carousel";
 import { homeCarouselMutations, homeCarouselQueries } from "@/entities/home-carousel/api";
 
-import { ApiError, ClientTransportError } from "@/shared/api/http-errors";
+import { ApiError, ClientContractError, ClientTransportError } from "@/shared/api/http-errors";
 
 function values(data: AdminHomeCarousel): SaveHomeCarouselDraft {
   return {
     expectedLockVersion: data.lockVersion,
     items: data.draftSlides.map((slide) => ({ ...slide, href: slide.href ?? "" })),
   };
+}
+
+function blockedQueryMessage(error: unknown) {
+  if (error instanceof ClientContractError) return "최신 초안의 응답 형식을 확인할 수 없습니다.";
+  if (
+    (error instanceof ApiError || error instanceof ClientTransportError) &&
+    error.status !== undefined &&
+    error.status < 500
+  )
+    return error.message;
+  return null;
 }
 
 export interface CarouselAccess {
@@ -35,7 +46,13 @@ export function useCarouselEditor(
   access: CarouselAccess,
   onMutationError?: (reason: unknown) => void,
 ) {
-  const { data, isFetching } = useSuspenseQuery({
+  const {
+    data,
+    fetchStatus,
+    isSuccess,
+    error: queryError,
+    refetch,
+  } = useSuspenseQuery({
     ...homeCarouselQueries.admin(),
     refetchOnMount: access.canView,
     refetchOnWindowFocus: access.canView,
@@ -45,7 +62,10 @@ export function useCarouselEditor(
   const [base, setBase] = useState(data);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
-  const [conflict, setConflict] = useState(false);
+  const [hasConflict, setHasConflict] = useState(false);
+  const conflict = hasConflict || data.lockVersion !== base.lockVersion;
+  const latest =
+    isSuccess && fetchStatus === "idle" && data.lockVersion > base.lockVersion ? data : undefined;
   // 폼 입력의 빈 링크는 HTTP 계약의 null로 변환한 뒤 resolver에서 검증한다.
   const form = useForm<SaveHomeCarouselDraft>({
     defaultValues: values(base),
@@ -68,6 +88,12 @@ export function useCarouselEditor(
   const fail = (reason: unknown) => {
     onMutationError?.(reason);
     setNotice("");
+    if (reason instanceof ApiError && reason.code === "HOME_CAROUSEL_CONFLICT") {
+      setError("");
+      setHasConflict(true);
+      void refetch();
+      return;
+    }
     if (reason instanceof ApiError && reason.status === 401) {
       setError("");
       return;
@@ -77,25 +103,39 @@ export function useCarouselEditor(
         ? reason.message
         : "요청을 처리하지 못했습니다. 다시 시도해 주세요.",
     );
-    if (reason instanceof ApiError && reason.code === "HOME_CAROUSEL_CONFLICT") {
-      setConflict(true);
-      void client.invalidateQueries({ queryKey: homeCarouselQueryKeys.admin() });
-    }
   };
-  const accept = (next: AdminHomeCarousel, message: string) => {
+  const resetDraft = (next: AdminHomeCarousel, message: string) => {
     setBase(next);
     form.reset(values(next));
-    client.setQueryData(homeCarouselQueryKeys.admin(), next);
-    void client.invalidateQueries({ queryKey: homeCarouselQueryKeys.admin() });
-    setConflict(false);
+    setHasConflict(false);
     setError("");
     setNotice(message);
   };
+  const acceptMutation = (next: AdminHomeCarousel, message: string) => {
+    resetDraft(next, message);
+    client.setQueryData(homeCarouselQueryKeys.admin(), next);
+    void client.invalidateQueries({ queryKey: homeCarouselQueryKeys.admin() });
+  };
+  const replaceDraft = (confirmedVersion: number) => {
+    // 확인창을 연 뒤 시작한 재조회가 렌더보다 먼저 캐시를 바꿀 수 있다.
+    const current = client.getQueryState<AdminHomeCarousel>(homeCarouselQueryKeys.admin());
+    if (
+      !access.canView ||
+      busy ||
+      !latest ||
+      latest.lockVersion !== confirmedVersion ||
+      current?.fetchStatus !== "idle" ||
+      current.status !== "success" ||
+      current.data !== latest
+    )
+      return;
+    resetDraft(latest, "최신 초안으로 교체했습니다.");
+  };
   const saveDraft = form.handleSubmit(
     async (input) => {
-      if (!access.canSaveDraft) return;
+      if (!access.canSaveDraft || busy || conflict) return;
       try {
-        accept(
+        acceptMutation(
           await save.mutateAsync(input),
           access.canPublish
             ? "초안을 저장했습니다. 공개본에 반영하려면 저장된 초안 공개를 눌러 주세요."
@@ -112,10 +152,10 @@ export function useCarouselEditor(
   );
   const changePublication = async (show: boolean) => {
     if (show ? !access.canPublish : !access.canUnpublish) return;
-    if (form.formState.isDirty || busy || conflict || data.lockVersion !== base.lockVersion) return;
+    if (form.formState.isDirty || busy || conflict) return;
     try {
       const input = { expectedLockVersion: base.lockVersion };
-      accept(
+      acceptMutation(
         await (show ? publish : unpublish).mutateAsync(input),
         show
           ? "저장된 초안을 공개했습니다. 사용자 웹을 새로 열면 반영됩니다."
@@ -168,13 +208,17 @@ export function useCarouselEditor(
     uploadedImage: upload.data,
     data,
     busy,
-    isFetching,
+    fetchStatus,
+    queryError,
+    blockedMessage: blockedQueryMessage(queryError),
     error,
     notice,
-    conflict: conflict || data.lockVersion !== base.lockVersion,
+    conflict,
     saveDraft,
     changePublication,
     uploadImage,
-    loadLatest: () => accept(data, "최신 초안을 불러왔습니다."),
+    latest,
+    refetch,
+    replaceDraft,
   };
 }

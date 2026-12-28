@@ -7,20 +7,13 @@ import { ImageCarousel } from "@oioi-bwg/ui/image-carousel";
 
 import { useFormLeaveConfirmation } from "@/shared/model/use-form-leave-confirmation";
 import { Button } from "@/shared/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
 import { UnsavedChangesDialog } from "@/shared/ui/unsaved-changes-dialog";
 
 import { type CarouselAccess, useCarouselEditor } from "../_model/use-carousel-editor";
 
 import { CarouselSlideEditor } from "./carousel-slide-editor";
+import { DraftConflict } from "./draft-conflict";
 
 function UploadedImageAddress({ image }: { image: HomeCarouselImage }) {
   const [message, setMessage] = useState("");
@@ -83,7 +76,9 @@ function CarouselToolbar({
             : base.lockVersion === 0
               ? "아직 저장한 초안 없음"
               : "저장된 초안"}
-          {editor.isFetching && <span className="text-muted-foreground ml-2">확인 중…</span>}
+          {!editor.conflict && editor.fetchStatus === "fetching" && (
+            <span className="text-muted-foreground ml-2">확인 중…</span>
+          )}
         </span>
         {access.canUnpublish && (
           <Button
@@ -134,7 +129,6 @@ export function HomeCarouselEditor({
   const replacement = useRef<number | undefined>(undefined);
   const [preview, setPreview] = useState<"draft" | "public">("draft");
   const [mobile, setMobile] = useState(false);
-  const [reloadOpen, setReloadOpen] = useState(false);
   // 같은 계정이 재인증하는 동안 초안은 보존하고 내용과 조작은 숨긴다.
   if (!access.canView) return null;
   const previewItems =
@@ -166,22 +160,7 @@ export function HomeCarouselEditor({
           {editor.notice}
         </p>
       )}
-      {editor.conflict && (
-        <div className="bg-muted mb-5 flex flex-wrap items-center gap-3 rounded-md border p-4">
-          <p className="min-w-0 flex-1 text-sm">
-            다른 관리자가 내용을 변경했습니다. 입력은 보존되어 있습니다. 최신 초안을 불러오면 현재
-            입력이 바뀝니다.
-          </p>
-          <Button
-            variant="outline"
-            type="button"
-            disabled={busy || editor.isFetching}
-            onClick={() => (dirty ? setReloadOpen(true) : editor.loadLatest())}
-          >
-            최신 초안 불러오기
-          </Button>
-        </div>
-      )}
+      {editor.conflict && <DraftConflict editor={editor} />}
       {access.canUploadImage && (
         <input
           ref={fileInput}
@@ -332,31 +311,6 @@ export function HomeCarouselEditor({
         </aside>
       </div>
       <UnsavedChangesDialog open={leave.open} onStay={leave.stay} onLeave={leave.leave} />
-      <Dialog open={reloadOpen} onOpenChange={setReloadOpen}>
-        <DialogContent showCloseButton={false}>
-          <DialogHeader>
-            <DialogTitle>최신 초안으로 바꿀까요?</DialogTitle>
-            <DialogDescription>
-              현재 입력은 사라지고 다른 관리자가 저장한 초안을 불러옵니다.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setReloadOpen(false)}>
-              계속 편집
-            </Button>
-            <Button
-              type="button"
-              disabled={busy || editor.isFetching}
-              onClick={() => {
-                editor.loadLatest();
-                setReloadOpen(false);
-              }}
-            >
-              최신 초안 불러오기
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
