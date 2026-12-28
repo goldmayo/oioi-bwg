@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { useAdminReauthentication } from "@/features/auth";
@@ -22,13 +22,20 @@ export function useGuideDeletion(canManage: boolean, onDeleted: (ids: string[]) 
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  function requestDelete(guides: AdminCheerGuideSummary[]) {
-    if (busy.current || !canManage || !guides.length || guides.some((guide) => !guide.deletable))
-      return;
-    setTargets([...guides]);
-    setError("");
-    setMessage("");
-  }
+  const requestDelete = useCallback(
+    (guides: AdminCheerGuideSummary[]) => {
+      if (busy.current || !canManage || !guides.length || guides.some((guide) => !guide.deletable))
+        return;
+      setTargets([...guides]);
+      setError("");
+      setMessage("");
+    },
+    [canManage],
+  );
+  const requestSingleDelete = useCallback(
+    (guide: AdminCheerGuideSummary) => requestDelete([guide]),
+    [requestDelete],
+  );
   function close() {
     if (busy.current) return;
     setTargets([]);
@@ -81,5 +88,15 @@ export function useGuideDeletion(canManage: boolean, onDeleted: (ids: string[]) 
       setPending(false);
     }
   }
-  return { targets, pending, message, error, recovery, requestDelete, close, confirm };
+  return {
+    targets,
+    pending,
+    message,
+    error,
+    recovery,
+    requestDelete,
+    requestSingleDelete,
+    close,
+    confirm,
+  };
 }

@@ -61,7 +61,13 @@ export async function listAdminCheerGuides(ctx: RequestContext): Promise<AdminCh
       updatedAt: guide.updatedAt,
       deletable: guide.hasHistory === false,
       draftEditorAvailable: guide.hasHistory === true,
-      song: { id: song.id, title: song.title ?? "", slug: song.slug, albumName: song.album.name },
+      song: {
+        id: song.id,
+        title: song.title ?? "",
+        slug: song.slug,
+        albumName: song.album.name,
+        albumImageUrl: song.album.imgUrl,
+      },
       currentPublication: currentPublication
         ? {
             action: currentPublication.action,
