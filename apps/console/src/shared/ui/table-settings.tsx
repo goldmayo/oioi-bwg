@@ -131,7 +131,10 @@ export function TableSettings({
         </fieldset>
         {columns.length > 0 && (
           <fieldset>
-            <legend className="mb-2 text-sm font-medium">데스크톱에 표시할 열</legend>
+            <legend className="mb-2 text-sm font-medium">표시할 항목</legend>
+            <p className="text-muted-foreground mb-1 text-xs md:hidden">
+              좁은 화면에서는 주요 정보를 한 열에 모아 표시합니다.
+            </p>
             {columns.map(({ id, label }) => (
               <label key={id} className="flex min-h-10 cursor-pointer items-center gap-2 text-sm">
                 <Checkbox
