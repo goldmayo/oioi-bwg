@@ -14,7 +14,7 @@ import { Button } from "@/shared/ui/button";
 import { ListHeader, ListTab, ListTabs } from "@/shared/ui/list-layout";
 
 import { AdminDialog } from "./AdminDialog";
-import { AdminTable } from "./AdminTable";
+import { type AdminSection, AdminTable, type AdminTableState } from "./AdminTable";
 
 const timing = "관리자 초대와 역할 변경은 다단계 인증 후 15분 동안 가능합니다.";
 const sections = [
@@ -78,6 +78,8 @@ function AccountList({
   markRetry: () => void;
 }) {
   const overview = useQuery(adminOverviewOptions(revision, takeSource));
+  // 계정이나 권한을 다시 확인하면 목록과 함께 폐기한다. 식별자와 이메일은 보존하지 않는다.
+  const [tables, setTables] = useState<Partial<Record<AdminSection, AdminTableState>>>({});
   function retry() {
     markRetry();
     void overview.refetch();
@@ -120,7 +122,7 @@ function AccountList({
           )}
         </div>
       ) : data ? (
-        <Tabs.Root value={section} onValueChange={setSection} className="space-y-3 md:space-y-4">
+        <Tabs.Root value={section} onValueChange={setSection} className="space-y-3">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
             <ListTabs aria-label="관리자 계정">
               {sections.map(([key, label]) => (
@@ -144,7 +146,13 @@ function AccountList({
           </div>
           {sections.map(([key, label]) => (
             <Tabs.Content key={key} value={key} className="focus-visible:outline-ring min-w-0">
-              <AdminTable section={key} label={label} data={data} />
+              <AdminTable
+                section={key}
+                label={label}
+                data={data}
+                state={tables[key]}
+                onChange={(next) => setTables((previous) => ({ ...previous, [key]: next }))}
+              />
             </Tabs.Content>
           ))}
         </Tabs.Root>
