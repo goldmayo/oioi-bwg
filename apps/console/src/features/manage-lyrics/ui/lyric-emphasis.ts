@@ -5,8 +5,9 @@ export function lyricEmphasisClass(
   segment: Pick<LyricSegment, "isCheer" | "isEcho">,
   isExtra: boolean,
 ) {
-  if (isExtra) return "text-qwer-e";
-  if (segment.isEcho) return "text-qwer-r underline underline-offset-4";
-  if (segment.isCheer) return "text-qwer-bwg brightness-125 underline underline-offset-4";
+  if (isExtra) return "text-cyan-900 dark:text-qwer-e";
+  if (segment.isEcho) return "text-lime-900 dark:text-qwer-r underline underline-offset-4";
+  if (segment.isCheer)
+    return "text-sky-900 dark:text-qwer-bwg dark:brightness-150 underline underline-offset-4";
   return "text-foreground";
 }

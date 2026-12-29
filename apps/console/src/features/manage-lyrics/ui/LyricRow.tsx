@@ -73,7 +73,7 @@ function LyricRowInner({
             aria-label={`${index + 1}행 선택`}
             className={cn(
               "text-muted-foreground hidden h-9 text-xs tabular-nums sm:block",
-              isCurrent && "text-qwer-e",
+              isCurrent && "text-cyan-800 dark:text-qwer-e",
             )}
           >
             {String(index + 1).padStart(2, "0")}
@@ -116,7 +116,7 @@ function LyricRowInner({
             <Button
               variant="ghost"
               size="icon"
-              className="size-7 opacity-0 group-hover/lyric-row:opacity-100 focus-visible:opacity-100"
+              className="size-7 opacity-0 group-hover/lyric-row:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
               title="행 상세 편집"
               aria-label={`${index + 1}행 상세 편집`}
               aria-expanded={detailsOpen && isCurrent}
