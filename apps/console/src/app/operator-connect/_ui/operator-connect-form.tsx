@@ -11,14 +11,43 @@ import Link from "next/link";
 
 import { ConsoleLogoutButton } from "@/features/console-logout";
 
+import { getAccessRateLimitMessage } from "@/entities/console-admin";
+
 import { captureClientErrorOnce } from "@/shared/api/capture-client-error";
 import { http } from "@/shared/api/http-client";
-import { ApiError, parseClientResponse } from "@/shared/api/http-errors";
+import { ApiError, getHttpErrorStatus, parseClientResponse } from "@/shared/api/http-errors";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 
 const subscribeToHydration = () => () => undefined;
+
+type ApprovalProblem = { message: string; action?: "check-login" | "check-cli" };
+
+function approvalProblem(failure: unknown): ApprovalProblem {
+  const status = getHttpErrorStatus(failure);
+  // 만료되거나 일치하지 않는 연결 코드도 세션 만료와 같은 401을 반환한다.
+  if (status === 401)
+    return {
+      message:
+        "연결 코드와 로그인 상태를 확인해 주세요. 코드가 만료됐다면 CLI에서 로그인을 다시 시작해 주세요.",
+      action: "check-login",
+    };
+  if (status === 403)
+    return {
+      message: "연결을 승인할 수 없습니다. 운영자에게 승인 권한과 연결 설정을 확인해 주세요.",
+    };
+  if (status === 404)
+    return { message: "현재 CLI 연결을 사용할 수 없습니다. 운영자에게 연결 설정을 확인해 주세요." };
+  const limit = getAccessRateLimitMessage(failure);
+  if (limit) return { message: limit };
+  if (status === 400) return { message: "CLI에 표시된 연결 코드를 확인해 주세요." };
+  return {
+    message:
+      "연결 승인 결과를 확인하지 못했습니다. 먼저 CLI 상태를 확인해 주세요. 연결됐다면 다시 승인할 필요가 없습니다.",
+    action: "check-cli",
+  };
+}
 
 /** 연결 코드는 폼 메모리에만 두며 URL·Query cache·storage에 보관하지 않는다. */
 export function OperatorConnectForm({
@@ -38,7 +67,7 @@ export function OperatorConnectForm({
     defaultValues: { userCode: "" },
   });
   const [approved, setApproved] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ApprovalProblem | null>(null);
   const active = useRef<AbortController | null>(null);
   useEffect(() => () => active.current?.abort(), []);
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -62,23 +91,14 @@ export function OperatorConnectForm({
         }
       } catch (failure) {
         if (controller.signal.aborted) return;
-        if (failure instanceof ApiError) {
-          setError(
-            failure.code === "FORBIDDEN"
-              ? "연결 코드와 로그인 상태를 확인해 주세요. 코드가 만료됐다면 CLI에서 로그인을 다시 시작해 주세요."
-              : failure.message +
-                  (failure.retryAfterSeconds
-                    ? ` ${failure.retryAfterSeconds}초 후 다시 시도해 주세요.`
-                    : ""),
-          );
-        } else {
+        const problem = approvalProblem(failure);
+        if (problem.action) form.reset({ userCode: "" });
+        if (problem.action === "check-cli" && !(failure instanceof ApiError)) {
           captureClientErrorOnce(new Error("Operator approval request failed"), {
             source: "operator-connect-form",
           });
-          setError(
-            "연결 승인 결과를 확인하지 못했습니다. CLI 상태를 확인한 뒤 다시 시도해 주세요.",
-          );
         }
+        setError(problem);
       } finally {
         if (active.current === controller) active.current = null;
       }
@@ -135,7 +155,15 @@ export function OperatorConnectForm({
             </div>
             {error && (
               <p role="alert" className="text-destructive text-sm">
-                {error}
+                {error.message}
+                {error.action === "check-login" && (
+                  <a
+                    className="text-foreground ml-2 inline-block underline"
+                    href="/admin-login?next=operator"
+                  >
+                    다시 로그인
+                  </a>
+                )}
               </p>
             )}
             <Button

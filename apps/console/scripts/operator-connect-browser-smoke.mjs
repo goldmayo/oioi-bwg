@@ -76,7 +76,11 @@ const results = [];
 try {
   browser = await chromium.launch({ headless: true });
   for (const width of [1440, 390]) {
-    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    const page = await browser.newPage({
+      viewport: { width, height: 900 },
+      hasTouch: width === 390,
+      reducedMotion: "reduce",
+    });
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     let calls = 0;
@@ -89,13 +93,15 @@ try {
         assert.deepEqual(request.postDataJSON(), { userCode: "ABCD-2345" });
         calls++;
         return route.fulfill({
-          status: calls === 1 ? 429 : 200,
+          status: calls === 1 ? 429 : calls === 2 ? 500 : 200,
           contentType: "application/json",
           headers: { "Retry-After": "12" },
           body: JSON.stringify(
             calls === 1
               ? { code: "OPERATOR_RATE_LIMITED", message: "잠시 후 다시 시도해 주세요." }
-              : { approved: true },
+              : calls === 2
+                ? { code: "INTERNAL_SERVER_ERROR", message: "처리 오류" }
+                : { approved: true },
           ),
         });
       }
@@ -119,8 +125,16 @@ try {
     await page.getByRole("alert").filter({ hasText: "12초" }).waitFor();
     assert.equal(await page.getByLabel("연결 코드").inputValue(), "abcd-2345");
     await page.screenshot({ path: join(out, `connect-error-${width}.png`), fullPage: true });
+    const approve = page.getByRole("button", { name: "연결 승인" });
+    if (width === 390) await approve.tap();
+    else await approve.click();
+    await page.getByRole("alert").filter({ hasText: "CLI 상태" }).waitFor();
+    assert.equal(await page.getByLabel("연결 코드").inputValue(), "");
+    assert.equal(calls, 2);
+    await page.getByLabel("연결 코드").fill("abcd-2345");
     await page.getByRole("button", { name: "연결 승인" }).click();
     await page.getByRole("status").waitFor();
+    assert.equal(calls, 3);
     assert.equal(await page.getByLabel("연결 코드").count(), 0);
     await page.screenshot({ path: join(out, `connect-success-${width}.png`), fullPage: true });
     assert.equal(
