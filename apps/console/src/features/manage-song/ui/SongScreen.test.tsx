@@ -63,12 +63,12 @@ afterEach(() => {
   vi.clearAllMocks();
   vi.unstubAllGlobals();
 });
-function setup(mode: "view" | "edit", canManage = true) {
+function setup(mode: "view" | "edit", canManage = true, source = song) {
   const fixture = createClient({
     defaultOptions: { queries: { staleTime: Infinity, retry: false }, mutations: { retry: false } },
   });
   client = fixture.client;
-  client.setQueryData(songQueryKeys.adminInformation(id), song);
+  client.setQueryData(songQueryKeys.adminInformation(id), source);
   client.setQueryData(albumQueryKeys.adminList(), {
     items: [{ id, name: "앨범" }],
     nextCursor: null,
@@ -156,4 +156,56 @@ it("재인증 전에는 곡 정보가 무효화돼도 다시 요청하지 않고
   expect(request).not.toHaveBeenCalled();
   expect(screen.getByLabelText("곡 제목")).toHaveProperty("value", song.title);
   request.mockRestore();
+});
+async function chooseLrc() {
+  const file = new File(["[00:10.00]새 가사"], "concert.lrc");
+  Object.defineProperty(file, "text", { value: async () => "[00:10.00]새 가사" });
+  fireEvent.change(document.querySelector("input[type=file]")!, { target: { files: [file] } });
+  await screen.findByText("concert.lrc");
+}
+
+it("공개 중단된 이관 응원법은 LRC를 제거한 뒤 곡 정보만 저장할 수 있다", async () => {
+  setup("edit");
+  await chooseLrc();
+  expect(screen.getByRole("button", { name: "저장" })).toHaveProperty("disabled", true);
+  expect(screen.getByText(/콘서트 응원법이 공개 중이 아닙니다/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "선택한 LRC 파일 제거" }));
+  expect(screen.getByRole("button", { name: "저장" })).toHaveProperty("disabled", false);
+  expect(http.patch).not.toHaveBeenCalled();
+});
+
+it("연결된 공연 모드 공개 가사는 확인 후 한 번만 저장하고 조회만 재시도한다", async () => {
+  const source: AdminSongInformation = {
+    ...song,
+    cheerGuides: [
+      { id, mode: "FESTIVAL", currentPublication: { action: "PUBLISH", sourceType: "FANDOM" } },
+    ],
+  };
+  setup("edit", true, source);
+  let reads = 0;
+  server.use(
+    handlers.patch("*/api/admin/songs/:id", () =>
+      HttpResponse.json({ id, guideWrite: { guideId: id, lockVersion: 2 } }),
+    ),
+    handlers.get("*/api/admin/songs/:id", () =>
+      ++reads === 1
+        ? HttpResponse.json({ code: "INTERNAL_ERROR", message: "조회 실패" }, { status: 500 })
+        : HttpResponse.json(source),
+    ),
+  );
+  await chooseLrc();
+  fireEvent.click(screen.getByRole("button", { name: "저장 전 확인" }));
+  const button = await screen.findByRole("button", { name: "가사 교체 및 저장" });
+  expect(screen.getByRole("dialog").textContent).toContain("페스티벌 공개 가사");
+  expect(http.patch).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  expect(await screen.findByText(/페스티벌 응원법 공개본에 새 가사/)).toBeTruthy();
+  fireEvent.click(await screen.findByRole("button", { name: "곡 정보 다시 불러오기" }));
+  expect(await screen.findByRole("link", { name: "곡 정보 보기" })).toBeTruthy();
+  expect(reads).toBe(2);
+  expect(http.patch).toHaveBeenCalledOnce();
+  expect(vi.mocked(http.patch).mock.calls[0][1]?.json).toMatchObject({
+    guideWrite: song.guideWrite,
+    lrcText: "[00:10.00]새 가사",
+  });
 });

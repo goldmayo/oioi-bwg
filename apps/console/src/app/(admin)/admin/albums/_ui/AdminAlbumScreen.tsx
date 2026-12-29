@@ -29,7 +29,8 @@ export function AdminAlbumScreen({
       canManage={consolePolicy.canManage(ability) && !recovery.requiresReauthentication}
       onUploadImage={async (file) => {
         const result = await uploadAlbumImageAction(file);
-        if (result.code) recovery.handleActionRejection(result.code);
+        if (result.code === "UNAUTHENTICATED" || result.code === "FORBIDDEN")
+          recovery.handleActionRejection(result.code);
         return result;
       }}
       onMutationError={recovery.handleMutationError}

@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AdminAlbumSummary } from "@/entities/album";
 
+import { ApiError } from "@/shared/api/http-errors";
+
 import { AlbumForm } from "./AlbumForm";
 
 vi.mock("@/shared/ui/switch", () => ({
@@ -140,11 +142,21 @@ it("저장 중 중복 제출을 방어하고 실패 후 초안을 유지한다",
   fireEvent.submit(form);
   await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
   expect((screen.getByRole("button", { name: "취소" }) as HTMLButtonElement).disabled).toBe(true);
-  reject(new Error("저장 실패"));
-  await screen.findByText("저장 실패");
+  reject(new Error("응답 유실"));
+  await screen.findByText("앨범 저장 결과를 확인할 수 없습니다.");
+  expect(document.activeElement).toBe(screen.getByRole("alert"));
+  expect(screen.getByRole("link", { name: "새 탭에서 앨범 확인" })).toHaveProperty(
+    "pathname",
+    `/admin/albums/${album.id}/edit`,
+  );
+  expect(screen.getByRole("button", { name: "저장" })).toHaveProperty("disabled", true);
+  fireEvent.submit(form);
+  fireEvent.click(screen.getByRole("button", { name: "미반영 확인 후 계속 편집" }));
+  expect(screen.getByRole("button", { name: "저장" })).toHaveProperty("disabled", false);
+  expect(onSubmit).toHaveBeenCalledOnce();
   expect((screen.getByLabelText("앨범 이름") as HTMLInputElement).value).toBe("미저장 앨범");
 });
-it("업로드 실패의 busy 상태를 해제하고 같은 파일을 다시 받을 수 있다", async () => {
+it("업로드 결과 불명 시 기존 URL을 유지하고 확인 전에는 재업로드와 저장을 막는다", async () => {
   const upload = vi
     .fn()
     .mockRejectedValueOnce(new Error("network"))
@@ -161,7 +173,13 @@ it("업로드 실패의 busy 상태를 해제하고 같은 파일을 다시 받�
   const input = container.querySelector('input[type="file"]')!;
   const file = new File(["fixture"], "album.webp", { type: "image/webp" });
   fireEvent.change(input, { target: { files: [file] } });
-  await screen.findByText("이미지를 업로드하지 못했습니다. 다시 시도해주세요.");
+  await screen.findByText("업로드 결과를 확인할 수 없습니다.");
+  expect(document.activeElement).toBe(screen.getByRole("alert"));
+  expect(screen.getByLabelText("이미지 URL")).toHaveProperty("value", album.imgUrl);
+  expect(screen.getByRole("button", { name: "저장" })).toHaveProperty("disabled", true);
+  fireEvent.change(input, { target: { files: [file] } });
+  expect(upload).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByRole("button", { name: "기존 URL 유지" }));
   expect(
     (screen.getByRole("button", { name: "앨범 이미지 업로드" }) as HTMLButtonElement).disabled,
   ).toBe(false);
@@ -171,4 +189,68 @@ it("업로드 실패의 busy 상태를 해제하고 같은 파일을 다시 받�
       "https://assets.example.com/new.webp",
     ),
   );
+});
+
+it("업로드 확인 뒤 저장 거절 시 같은 URL로 저장만 다시 실행한다", async () => {
+  const url = "https://assets.example.com/new.webp";
+  const onUploadImage = vi.fn().mockResolvedValue({ success: true, url });
+  const onSubmit = vi
+    .fn()
+    .mockRejectedValueOnce(
+      new ApiError(409, { code: "ALBUM_SLUG_ALREADY_EXISTS", message: "중복된 Slug입니다." }),
+    )
+    .mockResolvedValueOnce(undefined);
+  const onSaved = vi.fn();
+  const { container } = render(
+    <AlbumForm
+      album={album}
+      onUploadImage={onUploadImage}
+      onSubmit={onSubmit}
+      onSaved={onSaved}
+      onCancel={vi.fn()}
+    />,
+  );
+  const file = new File(["fixture"], "album.webp", { type: "image/webp" });
+  fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [file] } });
+  await screen.findByText(/이미지 업로드를 완료했습니다/);
+  expect(onSubmit).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "저장" }));
+  await screen.findByText("중복된 Slug입니다.");
+  expect(document.activeElement).toBe(screen.getByLabelText("Slug"));
+  expect(screen.getByLabelText("이미지 URL")).toHaveProperty("value", url);
+  expect(onSaved).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("Slug"), { target: { value: "new-album" } });
+  fireEvent.click(screen.getByRole("button", { name: "저장" }));
+  await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+  expect(onSubmit).toHaveBeenLastCalledWith(
+    expect.objectContaining({ imgUrl: url, slug: "new-album" }),
+  );
+  expect(onUploadImage).toHaveBeenCalledOnce();
+});
+
+it("저장 후 갱신만 실패하면 재제출 없이 목록 복귀만 제공한다", async () => {
+  const onSaved = vi.fn();
+  const onSubmit = vi.fn().mockResolvedValue("refresh-failed");
+  render(
+    <AlbumForm
+      album={album}
+      onUploadImage={vi.fn()}
+      onSubmit={onSubmit}
+      onSaved={onSaved}
+      onCancel={vi.fn()}
+    />,
+  );
+  fireEvent.change(screen.getByLabelText("앨범 이름"), { target: { value: "저장한 앨범" } });
+  fireEvent.click(screen.getByRole("button", { name: "저장" }));
+  await screen.findByText("앨범을 저장했지만 관련 목록을 갱신하지 못했습니다.");
+  expect(document.activeElement).toBe(screen.getByRole("alert"));
+  expect(screen.queryByText("저장 안 됨")).toBeNull();
+  expect(screen.queryByRole("button", { name: "저장" })).toBeNull();
+  expect(screen.getByLabelText("앨범 이름").matches(":disabled")).toBe(true);
+  expect(onSaved).not.toHaveBeenCalled();
+  const back = screen.getByRole("button", { name: "앨범 목록으로" });
+  fireEvent.submit(back.closest("form")!);
+  fireEvent.click(back);
+  expect(onSaved).toHaveBeenCalledOnce();
+  expect(onSubmit).toHaveBeenCalledOnce();
 });

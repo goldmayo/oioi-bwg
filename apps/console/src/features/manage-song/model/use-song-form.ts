@@ -1,12 +1,17 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useForm, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 
 import type { AdminSongSummary } from "@/entities/song";
 
-import { ApiError, getValidationFieldErrors } from "@/shared/api/http-errors";
+import {
+  ApiError,
+  getValidationFieldErrors,
+  isMutationOutcomeUnknown,
+} from "@/shared/api/http-errors";
 
 import { getSongFormDefaults } from "../lib/song-form";
+import type { SongEditSource } from "../lib/song-lyrics-impact";
 
 import { type SongEditInput, songEditSchema, type SongEditValues } from "./schemas";
 
@@ -54,7 +59,7 @@ export function useSongForm({
   onSubmit,
   onSaved,
 }: {
-  song?: AdminSongSummary;
+  song?: SongEditSource;
   canSubmit?: boolean;
   onSubmit: (values: SongEditValues, guideWrite?: AdminSongSummary["guideWrite"]) => Promise<void>;
   onSaved: () => void;
@@ -62,8 +67,8 @@ export function useSongForm({
   const [initialSong] = useState(song);
   const pending = useRef(false);
   const isEdit = !!initialSong;
-  const hasImmutableSlug = initialSong !== undefined && initialSong.slug !== null;
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [unknownOutcome, setUnknownOutcome] = useState(false);
   const [lrcError, setLrcError] = useState<string | null>(null);
 
   // songEditSchema(lrcText optional)로 통일하여 타입 호환성 문제를 피한다.
@@ -73,11 +78,18 @@ export function useSongForm({
     defaultValues: getSongFormDefaults(initialSong),
   });
 
+  // 서버가 필드 오류를 보냈을 때는 fieldset 잠금이 풀린 다음 초점을 이동한다.
+  useEffect(() => {
+    if (isSubmitting || !canSubmit) return;
+    const first = songFormFieldNames.find((name) => form.formState.errors[name]);
+    if (first) form.setFocus(first);
+  }, [canSubmit, form, isSubmitting]);
+
   const handleSubmit = useCallback(
     async (values: SongEditValues) => {
-      if (!canSubmit || pending.current) return;
+      if (!canSubmit || unknownOutcome || pending.current) return;
       if (!isEdit && values.slug === "") {
-        form.setError("slug", { message: "slug를 입력해주세요." });
+        form.setError("slug", { message: "slug를 입력해주세요." }, { shouldFocus: true });
         return;
       }
       // 생성 시 lrcText 필수 검증
@@ -92,21 +104,25 @@ export function useSongForm({
       setIsSubmitting(true);
       try {
         await onSubmit(values, initialSong?.guideWrite);
-        onSaved();
       } catch (error) {
-        applySongFormError(error, form, setLrcError);
+        if (isMutationOutcomeUnknown(error)) setUnknownOutcome(true);
+        else applySongFormError(error, form, setLrcError);
         pending.current = false;
         setIsSubmitting(false);
+        return;
       }
+      onSaved();
     },
-    [canSubmit, form, initialSong, isEdit, onSaved, onSubmit],
+    [canSubmit, unknownOutcome, form, initialSong, isEdit, onSaved, onSubmit],
   );
 
   return {
     form,
     handleSubmit,
+    initialSong,
+    unknownOutcome,
+    acknowledgeOutcome: () => setUnknownOutcome(false),
     isEdit,
-    hasImmutableSlug,
     isSubmitting,
     lrcError,
     clearLrcError: () => setLrcError(null),

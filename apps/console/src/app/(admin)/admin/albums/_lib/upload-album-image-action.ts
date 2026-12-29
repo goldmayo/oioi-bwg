@@ -34,7 +34,11 @@ export async function uploadAlbumImageAction(formData: FormData) {
     return { success: true, url };
   } catch (error) {
     if (error instanceof ZodError) {
-      return { success: false, error: error.issues[0]?.message ?? FALLBACK_ERROR_MESSAGE };
+      return {
+        success: false,
+        code: "VALIDATION_ERROR" as const,
+        error: error.issues[0]?.message ?? FALLBACK_ERROR_MESSAGE,
+      };
     }
 
     if (error instanceof AppError) {

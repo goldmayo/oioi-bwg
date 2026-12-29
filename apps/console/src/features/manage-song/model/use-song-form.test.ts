@@ -3,6 +3,8 @@ import { expect, it, vi } from "vitest";
 
 import type { AdminSongSummary } from "@/entities/song";
 
+import { ApiError } from "@/shared/api/http-errors";
+
 import { getSongFormDefaults } from "../lib/song-form";
 
 import { songEditSchema } from "./schemas";
@@ -61,7 +63,9 @@ it("재조회 뒤에도 시작 버전으로 한 번만 제출하고 저장 성�
 it("저장 실패 시 입력을 보존하고 재시도를 허용한다", async () => {
   const submit = vi
     .fn()
-    .mockRejectedValueOnce(new Error("저장 실패"))
+    .mockRejectedValueOnce(
+      new ApiError(409, { code: "CHEER_GUIDE_CONFLICT", message: "저장 실패" }),
+    )
     .mockResolvedValueOnce(undefined);
   const saved = vi.fn();
   const { result } = renderHook(() => useSongForm({ song, onSubmit: submit, onSaved: saved }));
@@ -74,4 +78,17 @@ it("저장 실패 시 입력을 보존하고 재시도를 허용한다", async (
   await act(() => result.current.handleSubmit(values));
   expect(submit).toHaveBeenCalledTimes(2);
   expect(saved).toHaveBeenCalledTimes(1);
+});
+it("결과를 모르는 요청은 확인하기 전까지 재제출하지 않는다", async () => {
+  const submit = vi.fn().mockRejectedValue(new Error("lost"));
+  const saved = vi.fn();
+  const { result } = renderHook(() => useSongForm({ song, onSubmit: submit, onSaved: saved }));
+  const values = songEditSchema.parse(getSongFormDefaults(song));
+  await act(() => result.current.handleSubmit(values));
+  expect(result.current.unknownOutcome).toBe(true);
+  await act(() => result.current.handleSubmit(values));
+  expect(submit).toHaveBeenCalledOnce();
+  expect(saved).not.toHaveBeenCalled();
+  act(() => result.current.acknowledgeOutcome());
+  expect(result.current.unknownOutcome).toBe(false);
 });

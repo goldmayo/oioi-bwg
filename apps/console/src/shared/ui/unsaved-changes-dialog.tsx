@@ -1,3 +1,5 @@
+import { useRef } from "react";
+
 import { Button } from "@/shared/ui/button";
 import {
   Dialog,
@@ -17,6 +19,7 @@ export function UnsavedChangesDialog({
   onStay: () => void;
   onLeave: () => void;
 }) {
+  const opener = useRef<HTMLElement | null>(null);
   return (
     <Dialog
       open={open}
@@ -24,7 +27,19 @@ export function UnsavedChangesDialog({
         if (!value) onStay();
       }}
     >
-      <DialogContent showCloseButton={false} role="alertdialog">
+      <DialogContent
+        showCloseButton={false}
+        role="alertdialog"
+        onOpenAutoFocus={() => {
+          opener.current =
+            document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        }}
+        onCloseAutoFocus={(event) => {
+          if (!opener.current?.isConnected) return;
+          event.preventDefault();
+          opener.current.focus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>변경 사항을 저장하지 않고 나갈까요?</DialogTitle>
           <DialogDescription>입력한 내용은 저장되지 않습니다.</DialogDescription>

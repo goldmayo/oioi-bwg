@@ -109,3 +109,22 @@ it("실패는 재인증 조합에 전달하고 성공 캐시 처리를 실행하
   expect(onError.mock.calls[0][0]).toBe(received);
   expect(client.getQueryState(albumQueryKeys.adminList())?.isInvalidated).toBe(false);
 });
+
+it("저장 후 목록 조회 실패를 저장 실패와 구분하고 모든 관련 목록을 무효화한다", async () => {
+  const name = "이름 변경";
+  server.use(handlers.patch("*/api/admin/albums/:id", () => HttpResponse.json({ ...album, name })));
+  const { result, onError } = setup(album);
+  const invalidate = vi
+    .spyOn(client, "invalidateQueries")
+    .mockRejectedValueOnce(new Error("갱신 실패"));
+  await act(async () => {
+    await expect(result.current.submit({ ...values, name })).resolves.toBe("refresh-failed");
+  });
+  expect(invalidate).toHaveBeenCalledTimes(3);
+  expect(invalidate).toHaveBeenCalledWith(
+    { queryKey: albumQueryKeys.adminList() },
+    { throwOnError: true },
+  );
+  expect(http.patch).toHaveBeenCalledOnce();
+  expect(onError).not.toHaveBeenCalled();
+});

@@ -84,10 +84,18 @@ it("업로드 권한 거절 전에 시작된 조회를 취소하고 권한을 �
 
 it("업로드 파일 검증 오류는 권한 조회를 다시 시작하지 않는다", async () => {
   const get = vi.spyOn(http, "get");
-  vi.mocked(uploadAlbumImageAction).mockResolvedValueOnce({ success: false, error: "파일 오류" });
+  vi.mocked(uploadAlbumImageAction).mockResolvedValueOnce({
+    success: false,
+    code: "VALIDATION_ERROR",
+    error: "파일 오류",
+  });
   const upload = show(true);
   upload();
   await screen.findByText("파일 오류");
+  expect(screen.queryByText(/자산 확인/)).toBeNull();
+  expect(screen.getByRole("button", { name: "앨범 이미지 업로드" }).matches(":disabled")).toBe(
+    false,
+  );
   expect(get).not.toHaveBeenCalled();
   expect(screen.getByLabelText("앨범 이름").matches(":disabled")).toBe(false);
 });
