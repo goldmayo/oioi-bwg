@@ -6,12 +6,16 @@ import { consoleMfaSetupSchema } from "@oioi-bwg/contracts/console-mfa";
 
 import {
   AdminSetupCard,
+  type AdminSetupStep,
+  announceSessionChange,
   AuthenticatorFields,
   beginMfaRecovery,
   createAuthenticatorQr,
+  getAccessRateLimitMessage,
   replaceMfa,
 } from "@/entities/console-admin";
 
+import { isMutationOutcomeUnknown } from "@/shared/api/http-errors";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
@@ -30,7 +34,7 @@ export function AdminRecoveryForm() {
   );
 }
 
-function Recovery({ token, complete }: { token: string; complete: () => void }) {
+function Recovery({ token, finish }: AdminSetupStep) {
   const [setup, setSetup] = useState<Setup | null>(null);
   const [expired, setExpired] = useState(false);
   const request = useRef<AbortController | null>(null);
@@ -56,6 +60,15 @@ function Recovery({ token, complete }: { token: string; complete: () => void }) 
     return () => window.clearTimeout(timer);
   }, [setup]);
   useEffect(() => {
+    // 기한이 지나면 등록 키는 즉시 숨기되 이미 제출한 교체 결과를 먼저 확인한다.
+    if (expired && !isSubmitting) {
+      finish({
+        status: "stopped",
+        message: "복구 시간이 지났습니다. 운영자에게 새 복구 링크를 요청해 주세요.",
+      });
+    }
+  }, [expired, isSubmitting, finish]);
+  useEffect(() => {
     if (!isSubmitting && (setup || errors.root)) setFocus(setup ? "otp" : "password");
   }, [setup, isSubmitting, setFocus, errors.root]);
 
@@ -77,22 +90,45 @@ function Recovery({ token, complete }: { token: string; complete: () => void }) 
           return;
         }
         await replaceMfa({ token, secret: setup.secret, signature: setup.signature, otp }, signal);
-        if (!signal.aborted) complete();
+        if (!signal.aborted) {
+          finish({ status: "done" });
+          announceSessionChange();
+        }
       })(event);
-    } catch {
+    } catch (failure) {
       if (signal.aborted) return;
+      const limited = getAccessRateLimitMessage(failure);
+      if (!limited && isMutationOutcomeUnknown(failure)) {
+        if (setup) {
+          finish({
+            status: "unknown",
+            message:
+              "인증기 교체 결과를 확인하지 못했습니다. 새 인증기 앱에 다음 코드가 표시되면 로그인해 보세요. 로그인할 수 없다면 운영자와 교체 여부를 확인한 뒤 필요한 경우에만 새 복구를 요청해 주세요.",
+          });
+          announceSessionChange();
+        } else {
+          // 비밀번호 확인 시점에 일회용 증명이 새 등록 키에 묶였을 수 있다.
+          finish({
+            status: "stopped",
+            message:
+              "등록 정보를 받지 못했습니다. 등록 키가 이미 발급됐다면 같은 링크로 다시 볼 수 없습니다. 운영자와 복구 진행 상태를 확인한 뒤 필요한 경우에만 새 복구를 요청해 주세요.",
+          });
+        }
+        return;
+      }
       if (setup) resetField("otp");
       setError("root", {
-        message: setup
-          ? "인증기를 등록하지 못했습니다. 새 코드로 다시 시도하거나 운영자에게 새 복구 링크를 요청해 주세요."
-          : "복구 링크와 현재 비밀번호를 확인해 주세요. 링크가 만료되었다면 운영자에게 다시 요청해 주세요.",
+        message:
+          limited ??
+          (setup
+            ? "인증기를 등록하지 못했습니다. 새 코드를 입력해 주세요. 계속 실패하면 운영자에게 복구 상태를 확인해 주세요."
+            : "복구 링크와 현재 비밀번호를 확인해 주세요. 링크가 만료되었다면 운영자에게 다시 요청해 주세요."),
       });
     } finally {
       request.current = null;
     }
   }
-  if (expired)
-    return <p role="alert">복구 시간이 지났습니다. 운영자에게 새 복구 링크를 요청해 주세요.</p>;
+  if (expired) return <p role="status">인증기 교체 결과를 확인하고 있습니다.</p>;
   const error = errors.password?.message ?? errors.otp?.message ?? errors.root?.message;
   return (
     <form method="post" noValidate onSubmit={submit}>

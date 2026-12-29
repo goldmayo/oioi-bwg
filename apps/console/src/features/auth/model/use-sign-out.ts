@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 
-import { announceSessionChange } from "@/entities/console-admin";
+import { announceSessionChange, getLogoutErrorMessage } from "@/entities/console-admin";
 
 import { captureClientErrorOnce } from "@/shared/api/capture-client-error";
 import { useConfirmNavigation } from "@/shared/model/navigation-confirmation";
@@ -23,11 +23,11 @@ export function useSignOut(endSession = signOut) {
     try {
       await endSession();
       if (endSession === signOut) announceSessionChange();
-    } catch {
+    } catch (failure) {
       captureClientErrorOnce(new Error("Console sign-out request failed"), {
         source: "admin-sign-out",
       });
-      setError("로그아웃하지 못했습니다. 다시 시도해 주세요.");
+      setError(getLogoutErrorMessage(failure));
       setOpen(true);
     } finally {
       inFlight.current = false;

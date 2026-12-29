@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { onSessionChange } from "@/entities/console-admin";
 
 import { onAccessDenied } from "@/shared/api/http-client";
-import { ApiError, ClientTransportError } from "@/shared/api/http-errors";
+import { getHttpErrorStatus } from "@/shared/api/http-errors";
 import { createQueryClient } from "@/shared/api/query/query-client";
 
 import { abilityPath } from "../api/api";
@@ -32,10 +32,8 @@ export function useSessionReview() {
 }
 
 function denied(error: unknown) {
-  return (
-    (error instanceof ApiError || error instanceof ClientTransportError) &&
-    (error.status === 401 || error.status === 403)
-  );
+  const status = getHttpErrorStatus(error);
+  return status === 401 || status === 403;
 }
 
 // 관리 화면을 벗어나면 이 계정의 조회 캐시와 폼을 다시 사용하지 않는다.

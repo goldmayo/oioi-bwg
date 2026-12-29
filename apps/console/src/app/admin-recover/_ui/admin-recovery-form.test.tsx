@@ -2,6 +2,8 @@ import { StrictMode } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
+import { ApiError } from "@/shared/api/http-errors";
+
 import { AdminRecoveryForm } from "./admin-recovery-form";
 
 const { http, toDataURL } = vi.hoisted(() => ({
@@ -77,8 +79,10 @@ it("비밀번호 확인 전에는 키를 숨기고 일회용 코드로 교체한
 });
 
 it("잘못된 비밀번호와 입력한 코드는 즉시 비우고 QR 실패 시 수동 등록을 제공한다", async () => {
-  http.post.mockRejectedValueOnce(new Error(password)).mockResolvedValueOnce(setup);
-  http.postVoid.mockRejectedValue(new Error("private"));
+  http.post
+    .mockRejectedValueOnce(new ApiError(403, { code: "FORBIDDEN", message: password }))
+    .mockResolvedValueOnce(setup);
+  http.postVoid.mockRejectedValue(new ApiError(403, { code: "FORBIDDEN", message: "private" }));
   toDataURL.mockRejectedValue(new Error("QR"));
   openRecovery();
   const field = verifyPassword();
@@ -135,4 +139,42 @@ it("토큰이 중복된 링크는 입력창을 열지 않는다", () => {
   openRecovery("token=" + token + "&token=" + token);
   expect(screen.queryByLabelText("현재 비밀번호")).toBeNull();
   expect(http.post).not.toHaveBeenCalled();
+});
+
+it("복구 시작 응답이 유실되면 같은 링크로 등록 키를 다시 요청하지 않는다", async () => {
+  http.post.mockRejectedValueOnce(new Error(password));
+  openRecovery();
+  verifyPassword();
+  expect((await screen.findByRole("alert")).textContent).toContain("운영자와 복구 진행 상태");
+  expect(screen.queryByLabelText("현재 비밀번호")).toBeNull();
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.queryByRole("link")).toBeNull();
+  expect(http.post).toHaveBeenCalledOnce();
+  expect(http.postVoid).not.toHaveBeenCalled();
+});
+
+it("교체 제한은 대기 시간을 알리고 응답 유실은 새 인증기 확인을 안내한다", async () => {
+  http.post.mockResolvedValueOnce(setup);
+  http.postVoid
+    .mockRejectedValueOnce(new ApiError(429, { code: "OTP_RATE_LIMITED", message: "private" }, 16))
+    .mockRejectedValueOnce(new Error("private"));
+  toDataURL.mockResolvedValue("data:image/png;base64,AAAA");
+  openRecovery();
+  verifyPassword();
+  const otp = await screen.findByLabelText<HTMLInputElement>("인증 코드");
+  fireEvent.change(otp, { target: { value: "123456" } });
+  fireEvent.click(screen.getByRole("button", { name: "새 인증기 등록" }));
+  await screen.findByText(/16초 후/);
+  expect(otp.value).toBe("");
+  fireEvent.change(otp, { target: { value: "234567" } });
+  fireEvent.click(screen.getByRole("button", { name: "새 인증기 등록" }));
+  await screen.findByText(/운영자와 교체 여부/);
+  expect(screen.getByRole("link", { name: "관리자 로그인" }).getAttribute("href")).toBe(
+    "/admin-access",
+  );
+  expect(screen.queryByText(setup.secret)).toBeNull();
+  expect(screen.queryByAltText("인증기 등록 QR 코드")).toBeNull();
+  expect(screen.queryByLabelText("인증 코드")).toBeNull();
+  expect(http.post).toHaveBeenCalledOnce();
+  expect(http.postVoid).toHaveBeenCalledTimes(2);
 });
