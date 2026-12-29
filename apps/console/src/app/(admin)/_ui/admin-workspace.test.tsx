@@ -22,6 +22,27 @@ vi.mock("@/features/auth", () => ({
 vi.mock("./notification-bell", () => ({ NotificationBell: () => <button>알림</button> }));
 afterEach(cleanup);
 
+it.each(["", "edit=true&"])(
+  "응원법 편집에서 데스크톱 경로와 모바일 복귀가 원곡의 목록 조건을 유지한다 (%s)",
+  (edit) => {
+    route.pathname = "/admin/cheer-guides/456/edit";
+    const href = `/admin/songs/123?${edit}${new URLSearchParams({ returnTo: "/admin/songs?search=곡&album=abc&page=2" })}`;
+    render(
+      <AdminWorkspace access={legacy}>
+        <AdminPageLocation title="곡 A · 콘서트 편집" parentHref={href} guideSongId="123" />
+      </AdminWorkspace>,
+    );
+    const navigation = within(screen.getByRole("navigation", { name: "현재 위치" }));
+    for (const name of ["곡 정보", "곡 정보로 돌아가기"]) {
+      expect(navigation.getByRole("link", { name }).getAttribute("href")).toBe(href);
+    }
+    const sidebar = within(screen.getByRole("navigation", { name: "관리자 메뉴" }));
+    expect(sidebar.getByRole("link", { name: "응원법 관리" }).getAttribute("aria-current")).toBe(
+      "page",
+    );
+  },
+);
+
 it("홈 이미지 담당자에게 대시보드 링크나 알림을 제공하지 않는다", () => {
   route.pathname = "/admin/home-carousel";
   const access = { canManage: false, canViewCarousel: true, consoleSession: true };

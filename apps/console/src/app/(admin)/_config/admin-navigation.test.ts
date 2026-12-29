@@ -62,3 +62,21 @@ it("앨범 브레드크럼과 모바일 복귀는 같은 목록의 조건만 보
     "/admin/albums",
   );
 });
+
+it("응원법 편집의 원곡 정보가 있어도 다른 곡·현재 경로·외부 주소와 다른 화면의 예외는 허용하지 않는다", () => {
+  const list = "/admin/cheer-guides?mode=FESTIVAL&page=2#guide-1";
+  expect(getAdminNavigation("guideEdit", undefined, list, "123").backLink?.href).toBe(list);
+  for (const invalid of [
+    "/admin/songs/1234?edit=true",
+    "/admin/cheer-guides/1/edit",
+    "//evil.test/admin/songs/123",
+    "https://evil.test/admin/songs/123",
+  ]) {
+    expect(getAdminNavigation("guideEdit", undefined, invalid, "123").backLink?.href).toBe(
+      "/admin/cheer-guides",
+    );
+  }
+  expect(
+    getAdminNavigation("guideCreate", undefined, "/admin/songs/123", "123").backLink?.href,
+  ).toBe("/admin/cheer-guides");
+});
