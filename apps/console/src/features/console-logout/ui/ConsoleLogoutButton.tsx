@@ -4,7 +4,7 @@ import { useState } from "react";
 import { LogOut } from "lucide-react";
 import { toast } from "sonner";
 
-import { logoutAdmin } from "@/entities/console-admin";
+import { getLogoutErrorMessage, logoutAdmin } from "@/entities/console-admin";
 
 import { Button } from "@/shared/ui/button";
 
@@ -15,9 +15,9 @@ export function ConsoleLogoutButton() {
     try {
       await logoutAdmin();
       window.location.replace("/admin-access");
-    } catch {
+    } catch (error) {
       setLeaving(false);
-      toast.error("로그아웃하지 못했습니다. 다시 시도해 주세요.");
+      toast.error(getLogoutErrorMessage(error));
     }
   }
   return (

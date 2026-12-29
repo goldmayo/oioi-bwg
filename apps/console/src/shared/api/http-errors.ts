@@ -52,6 +52,13 @@ export class ClientContractError extends Error {
   }
 }
 
+/** 오류 본문을 검증할 수 없어도 실제 HTTP 응답의 상태는 확인할 수 있다. */
+export function getHttpErrorStatus(error: unknown) {
+  return error instanceof ApiError || error instanceof ClientTransportError
+    ? error.status
+    : undefined;
+}
+
 /** 유효한 거절 응답을 받지 못한 쓰기는 서버에 반영됐을 수 있다. */
 export function isMutationOutcomeUnknown(error: unknown) {
   return !(

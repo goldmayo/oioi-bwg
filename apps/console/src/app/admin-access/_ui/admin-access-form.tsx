@@ -5,8 +5,14 @@ import { useForm } from "react-hook-form";
 import { consoleMfaSetupSchema } from "@oioi-bwg/contracts/console-mfa";
 import { useRouter } from "next/navigation";
 
-import { beginAdminLogin, finishAdminLogin } from "@/entities/console-admin";
+import {
+  announceSessionChange,
+  beginAdminLogin,
+  finishAdminLogin,
+  getAccessRateLimitMessage,
+} from "@/entities/console-admin";
 
+import { isMutationOutcomeUnknown } from "@/shared/api/http-errors";
 import { AppLogo } from "@/shared/ui/app-logo";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader } from "@/shared/ui/card";
@@ -23,7 +29,7 @@ export function AdminAccessForm({ operator = false }: { operator?: boolean }) {
     () => true,
     () => false,
   );
-  const [step, setStep] = useState<"login" | "otp" | "done">("login");
+  const [step, setStep] = useState<"login" | "otp" | "done" | "unknown">("login");
   const {
     register,
     handleSubmit,
@@ -53,8 +59,8 @@ export function AdminAccessForm({ operator = false }: { operator?: boolean }) {
   }, [reset]);
 
   useEffect(() => {
-    if (otp && !isSubmitting) setFocus("otp");
-  }, [otp, isSubmitting, setFocus]);
+    if (!isSubmitting && (otp || errors.root)) setFocus(otp ? "otp" : "password");
+  }, [otp, isSubmitting, errors.root, setFocus]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     return handleSubmit(async (values) => {
@@ -66,13 +72,26 @@ export function AdminAccessForm({ operator = false }: { operator?: boolean }) {
         reset();
         setStep(otp ? "done" : "otp");
         if (otp) router.replace(operator ? "/operator-connect" : "/");
-      } catch {
+      } catch (failure) {
         if (id !== attempt.current) return;
+        const limited = getAccessRateLimitMessage(failure);
+        const unknown = !limited && isMutationOutcomeUnknown(failure);
+        if (otp && unknown) {
+          reset();
+          setStep("unknown");
+          // 인증 응답만 유실됐다면 다른 탭의 세션도 바뀌었을 수 있다.
+          announceSessionChange();
+          return;
+        }
         resetField(otp ? "otp" : "password");
         setError("root", {
-          message: otp
-            ? "인증하지 못했습니다. 새 코드를 입력하거나 처음부터 다시 로그인해 주세요."
-            : "로그인하지 못했습니다. 이메일과 비밀번호를 확인해 주세요.",
+          message:
+            limited ??
+            (unknown
+              ? "비밀번호 확인 결과를 받지 못했습니다. 연결 상태를 확인한 뒤 비밀번호를 다시 입력해 주세요."
+              : otp
+                ? "인증하지 못했습니다. 새 코드를 입력하거나 처음부터 다시 로그인해 주세요."
+                : "로그인하지 못했습니다. 이메일과 비밀번호를 확인해 주세요."),
         });
       }
     })(event);
@@ -90,8 +109,22 @@ export function AdminAccessForm({ operator = false }: { operator?: boolean }) {
         <h1 className="text-lg font-semibold">관리자 로그인</h1>
       </CardHeader>
       <CardContent>
-        {step === "done" ? (
-          <p role="status">관리자 계정 화면으로 이동합니다.</p>
+        {step === "unknown" ? (
+          <div className="space-y-4">
+            <p role="alert" className="text-sm leading-relaxed">
+              로그인 결과를 확인하지 못했습니다. 로그인 상태를 먼저 확인해 주세요. 로그인되지
+              않았다면 처음부터 다시 시작합니다.
+            </p>
+            <Button asChild className="h-11 w-full">
+              <a href={operator ? "/admin-login?next=operator" : "/admin-login"}>
+                로그인 상태 확인
+              </a>
+            </Button>
+          </div>
+        ) : step === "done" ? (
+          <p role="status">
+            {operator ? "로컬 CLI 연결 화면으로 이동합니다." : "관리 화면으로 이동합니다."}
+          </p>
         ) : (
           <form method="post" noValidate onSubmit={submit}>
             <fieldset disabled={!ready || isSubmitting} className="min-w-0 space-y-4">

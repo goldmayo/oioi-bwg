@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { ConsoleSessionBoundary } from "@/features/auth";
@@ -83,4 +83,43 @@ it("재조회 실패 시 직전 내용을 숨기고 수동 재시도와 거절�
     "retry",
   ]);
   expect(screen.queryByText("private")).toBeNull();
+  expect(screen.getByRole("link", { name: "Console 홈으로 이동" }).getAttribute("href")).toBe("/");
+  expect(screen.queryByText("다시 로그인")).toBeNull();
+  await act(async () => {
+    fireEvent(window, new PageTransitionEvent("pageshow", { persisted: true }));
+  });
+  await screen.findByText("슈퍼관리자만 감사 이력을 볼 수 있습니다.");
+  expect(load).toHaveBeenCalledTimes(3);
+});
+
+it("세션을 재확인할 때 상세와 커서를 버리고 같은 조건의 첫 페이지부터 조회한다", async () => {
+  const cursor = [at, id, "audit"].join("~");
+  load.mockResolvedValue({ ...data, nextCursor: cursor });
+  show();
+  fireEvent.click(await screen.findByRole("checkbox"));
+  fireEvent.click(await screen.findByRole("button", { name: "다음" }));
+  await screen.findByText("2페이지");
+  fireEvent.click(screen.getByRole("button", { name: "관리자 목록 조회 상세" }));
+  await screen.findByText("자동 재조회");
+  fireEvent(window, new PageTransitionEvent("pagehide", { persisted: true }));
+  expect(screen.queryByText("자동 재조회")).toBeNull();
+  expect(screen.queryByRole("list")).toBeNull();
+  fireEvent(window, new PageTransitionEvent("pageshow", { persisted: true }));
+  await screen.findByText("1페이지");
+  expect(screen.getByRole("checkbox")).toHaveProperty("checked", true);
+  expect(screen.queryByText("자동 재조회")).toBeNull();
+  expect(load.mock.calls.at(-1)?.[0]).toEqual({ scope: "all", reads: "include" });
+});
+
+it("요청 제한을 받은 뒤 수동 조회에서 로그인이 필요하면 인증 화면으로 안내한다", async () => {
+  load
+    .mockRejectedValueOnce(new ApiError(429, { code: "OTP_RATE_LIMITED", message: "private" }, 17))
+    .mockRejectedValueOnce(new ApiError(401, { code: "UNAUTHENTICATED", message: "private" }));
+  show();
+  expect((await screen.findByRole("alert")).textContent).toContain("17초");
+  fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
+  expect((await screen.findByRole("link", { name: "다시 로그인" })).getAttribute("href")).toBe(
+    "/admin-access",
+  );
+  expect(load).toHaveBeenCalledTimes(2);
 });

@@ -1,11 +1,16 @@
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { adminCommandSchema } from "@oioi-bwg/contracts/console-admin";
 import { toast } from "sonner";
 
-import { type AdminCommand, type AdminOverview, useAdminCommand } from "@/entities/console-admin";
+import {
+  type AdminCommand,
+  type AdminOverview,
+  getAccessRateLimitMessage,
+  useAdminCommand,
+} from "@/entities/console-admin";
 
-import { ApiError } from "@/shared/api/http-errors";
+import { getHttpErrorStatus, isMutationOutcomeUnknown } from "@/shared/api/http-errors";
 import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
 import {
@@ -30,6 +35,12 @@ import {
   toggleOperator,
 } from "../_model/role-permission";
 
+import {
+  type CommandNotice,
+  focusResultIfHidden,
+  type InvitationResult,
+} from "./AdminCommandNotice";
+
 type Role = AdminOverview["roles"][number];
 type Task =
   | { action: "createRole" | "invite" }
@@ -46,9 +57,11 @@ const copy = {
   invite: [
     "관리자 초대",
     "선택한 역할로 초대 메일을 보냅니다. 초대를 수락하려면 다단계 인증을 등록해야 합니다.",
-    "초대장을 만들었습니다.",
   ],
-  resend: ["초대 재발송", "이전 초대 링크를 새 링크로 교체합니다.", "초대장을 다시 만들었습니다."],
+  resend: [
+    "초대 링크 재발급",
+    "먼저 수신 여부를 확인해 주세요. 유효한 최신 링크가 있다면 그대로 사용합니다. 원래 초대자만 만료 전 재발급할 수 있으며, 재발급하면 이전 링크는 무효가 됩니다.",
+  ],
   cancel: ["초대 취소", "초대 링크를 더 이상 사용할 수 없습니다.", "초대를 취소했습니다."],
   createRole: ["역할 만들기", "허용할 작업을 하나 이상 선택합니다.", "역할을 만들었습니다."],
   updateRole: [
@@ -90,9 +103,19 @@ function command(task: Task, fields: Fields): AdminCommand {
   }
 }
 
-export function AdminDialog({ data, task, children }: Props & { children: ReactNode }) {
+export function AdminDialog({
+  data,
+  task,
+  children,
+  onResult,
+}: Props & {
+  children: ReactNode;
+  onResult: (result: CommandNotice | null) => void;
+}) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const triggerId = useId();
+  const hasResult = useRef(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const listPanel = useRef<HTMLElement | null>(null);
   const primary = task.action === "invite" || task.action === "createRole";
@@ -101,14 +124,17 @@ export function AdminDialog({ data, task, children }: Props & { children: ReactN
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (next)
+        if (next) {
+          hasResult.current = false;
           listPanel.current = trigger.current?.closest<HTMLElement>('[role="tabpanel"]') ?? null;
+        }
         if (!busy) setOpen(next);
       }}
     >
       <DialogTrigger asChild>
         <Button
           ref={trigger}
+          id={triggerId}
           type="button"
           variant={primary ? "default" : "ghost"}
           className={
@@ -124,17 +150,25 @@ export function AdminDialog({ data, task, children }: Props & { children: ReactN
         <DialogContent
           showCloseButton={false}
           onCloseAutoFocus={(event) => {
+            if (hasResult.current && focusResultIfHidden(triggerId)) {
+              event.preventDefault();
+              return;
+            }
             // 초대 취소나 역할 삭제로 원래 버튼이 사라진 경우에만 목록으로 복귀한다.
             if (!trigger.current?.isConnected && listPanel.current?.isConnected) {
               event.preventDefault();
               listPanel.current.focus();
             }
           }}
-          className="max-h-[90dvh] overflow-y-auto motion-reduce:animate-none sm:max-w-md"
+          className="max-h-[90dvh] overflow-y-auto sm:max-w-md"
         >
           <ActionForm
             data={data}
             task={task}
+            onResult={(result) => {
+              hasResult.current = !!result;
+              onResult(result && { ...result, triggerId });
+            }}
             danger={danger}
             setBusy={setBusy}
             close={() => setOpen(false)}
@@ -145,24 +179,50 @@ export function AdminDialog({ data, task, children }: Props & { children: ReactN
   );
 }
 
+function commandRejection(error: unknown) {
+  const status = getHttpErrorStatus(error);
+  if (status === 401)
+    return {
+      type: "reauthenticate",
+      message: "관리자 변경에는 15분 이내의 다단계 인증이 필요합니다. 다시 로그인해 주세요.",
+    };
+  if (status === 403)
+    return { message: "변경이 거절됐습니다. 권한과 대상의 현재 상태를 확인해 주세요." };
+  const limited = getAccessRateLimitMessage(error);
+  if (limited) return { message: limited };
+  if (isMutationOutcomeUnknown(error)) return null;
+  return { message: "요청이 거절됐습니다. 입력과 대상의 현재 상태를 확인해 주세요." };
+}
+
+function actionTarget(task: Task) {
+  if ("member" in task) {
+    const { email, role, userId } = task.member;
+    return [email, role, "#" + userId.slice(-8)].filter(Boolean).join(" · ");
+  }
+  if ("invitation" in task) {
+    const { email, role, id } = task.invitation;
+    return [email, role, "#" + id.slice(-8)].join(" · ");
+  }
+  return "role" in task ? task.role.role : null;
+}
+
 function ActionForm({
   data,
   task,
   danger,
   setBusy,
   close,
-}: Props & { danger: boolean; setBusy: (busy: boolean) => void; close: () => void }) {
+  onResult,
+}: Props & {
+  onResult: (result: InvitationResult | null) => void;
+  danger: boolean;
+  setBusy: (busy: boolean) => void;
+  close: () => void;
+}) {
   const { action } = task;
   const [title, description, success] = copy[action];
   const assigned = "member" in task ? task.member.role : null;
-  const target =
-    "member" in task
-      ? task.member.email
-      : "invitation" in task
-        ? task.invitation.email
-        : "role" in task
-          ? task.role.role
-          : null;
+  const target = actionTarget(task);
   const {
     control,
     register,
@@ -176,7 +236,14 @@ function ActionForm({
     },
   });
   const mutation = useAdminCommand();
+  const reauthenticate = errors.root?.type === "reauthenticate";
+  const pending = useRef(false);
+  const errorNotice = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (!isSubmitting && errors.root) errorNotice.current?.focus();
+  }, [isSubmitting, errors.root]);
   async function submit(fields: Fields) {
+    if (pending.current) return;
     const parsed = adminCommandSchema.safeParse(command(task, fields));
     if (!parsed.success) {
       if (parsed.error.issues.some(({ path }) => path[0] === "permission")) {
@@ -191,44 +258,53 @@ function ActionForm({
       });
       return;
     }
+    pending.current = true;
     setBusy(true);
     try {
       const result = await mutation.mutateAsync(parsed.data);
-      if (result.delivery === "failed")
-        toast.error(
-          "초대장을 만들었지만 전달 여부를 확인할 수 없습니다. 초대 대기에서 재발송해 주세요.",
-        );
-      else toast.success(success);
+      if (action === "invite" || action === "resend") {
+        onResult({
+          action,
+          outcome: result.delivery === "submitted" ? "submitted" : "unconfirmed",
+        });
+      } else {
+        onResult(null);
+        toast.success(success);
+      }
       close();
     } catch (error) {
-      const status = error instanceof ApiError ? error.status : undefined;
-      setError("root", {
-        type: String(status),
-        message:
-          status === 401
-            ? "인증 시간이 지났습니다. 다시 로그인해 주세요."
-            : status === 403
-              ? "변경할 수 없습니다. 권한과 대상의 현재 상태를 확인해 주세요."
-              : "작업을 완료하지 못했습니다. 목록을 확인한 후 다시 시도해 주세요.",
-      });
+      const rejection = commandRejection(error);
+      if (rejection) setError("root", rejection);
+      else if (action === "invite" || action === "resend") {
+        onResult({ action, outcome: "unknown" });
+        close();
+      } else {
+        setError("root", {
+          message:
+            "변경 결과를 확인하지 못했습니다. 목록에서 대상의 현재 상태를 먼저 확인해 주세요.",
+        });
+      }
     } finally {
+      pending.current = false;
       mutation.reset();
       setBusy(false);
     }
   }
   return (
-    <form className="space-y-5 text-sm" onSubmit={handleSubmit(submit)} aria-busy={isSubmitting}>
+    <form
+      className="space-y-5 text-sm"
+      onSubmit={(event) => {
+        if (isSubmitting || reauthenticate) return event.preventDefault();
+        void handleSubmit(submit)(event);
+      }}
+      aria-busy={isSubmitting}
+    >
       <DialogHeader className="text-left">
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{description}</DialogDescription>
       </DialogHeader>
       {target && (
-        <p className="bg-muted rounded-md p-3 font-medium [overflow-wrap:anywhere]">
-          {target} {assigned && " · " + assigned}
-          {"invitation" in task && " · " + task.invitation.role}
-          {"member" in task && " · #" + task.member.userId.slice(-8)}
-          {"invitation" in task && " · #" + task.invitation.id.slice(-8)}
-        </p>
+        <p className="bg-muted rounded-md p-3 font-medium [overflow-wrap:anywhere]">{target}</p>
       )}
       {action === "invite" && (
         <div className="grid gap-2">
@@ -241,6 +317,7 @@ function ActionForm({
             required
             maxLength={254}
             autoComplete="off"
+            readOnly={isSubmitting}
             {...register("email")}
           />
         </div>
@@ -253,7 +330,7 @@ function ActionForm({
             name="role"
             rules={{ required: "역할을 선택해 주세요." }}
             render={({ field }) => (
-              <Select value={field.value} onValueChange={field.onChange}>
+              <Select disabled={isSubmitting} value={field.value} onValueChange={field.onChange}>
                 <SelectTrigger
                   id="admin-role"
                   ref={field.ref}
@@ -296,6 +373,7 @@ function ActionForm({
             required
             maxLength={63}
             placeholder="carousel-editor"
+            readOnly={isSubmitting}
             {...register("role")}
             aria-describedby="role-hint"
           />
@@ -316,7 +394,7 @@ function ActionForm({
                   <Label key={action} className="min-h-11 md:min-h-9">
                     <Checkbox
                       checked={value.HomeCarousel?.includes(action) ?? false}
-                      disabled={!required && !value.HomeCarousel}
+                      disabled={isSubmitting || (!required && !value.HomeCarousel)}
                       onCheckedChange={() => onChange(toggleCarousel(value, action))}
                     />
                     {label}
@@ -325,6 +403,7 @@ function ActionForm({
                 <Label className="min-h-11 md:min-h-9">
                   <Checkbox
                     checked={!!value.WaveformSource}
+                    disabled={isSubmitting}
                     onCheckedChange={() => onChange(toggleOperator(value))}
                   />
                   {operatorLabel} (Operator CLI)
@@ -338,9 +417,14 @@ function ActionForm({
         </fieldset>
       )}
       {errors.root && (
-        <p role="alert" className="text-destructive">
+        <p
+          ref={errorNotice}
+          tabIndex={-1}
+          role="alert"
+          className="text-destructive focus-visible:outline-ring"
+        >
           {errors.root.message}{" "}
-          {errors.root.type === "401" && (
+          {reauthenticate && (
             <a className="underline" href="/admin-access">
               다시 로그인
             </a>
@@ -359,7 +443,7 @@ function ActionForm({
         </Button>
         <Button
           className="max-md:h-11"
-          disabled={isSubmitting}
+          disabled={isSubmitting || reauthenticate}
           type="submit"
           variant={danger ? "destructive" : "q"}
         >

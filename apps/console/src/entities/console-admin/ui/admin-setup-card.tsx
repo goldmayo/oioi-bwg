@@ -8,15 +8,21 @@ import { AppLogo } from "@/shared/ui/app-logo";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader } from "@/shared/ui/card";
 
+type SetupResult = { status: "done" } | { status: "unknown" | "stopped"; message: string };
+export type AdminSetupStep = {
+  token: string;
+  finish: (result: SetupResult) => void;
+};
+
 type Props = {
   title: string;
   missing: string;
   success: string;
-  children: (props: { token: string; complete: () => void }) => ReactNode;
+  children: (props: AdminSetupStep) => ReactNode;
 };
 
 export function AdminSetupCard({ title, missing, success, children }: Props) {
-  const [link, setLink] = useState<{ token: string; id: number } | "done" | null>(null);
+  const [link, setLink] = useState<{ token: string; id: number } | SetupResult | null>(null);
   const sequence = useRef(0);
   useLayoutEffect(() => {
     function readLink() {
@@ -52,20 +58,25 @@ export function AdminSetupCard({ title, missing, success, children }: Props) {
         <h1 className="text-lg font-semibold">{title}</h1>
       </CardHeader>
       <CardContent>
-        {link === "done" ? (
+        {link && "status" in link ? (
           <div className="space-y-4">
-            <p role="status" className="text-sm">
-              {success}
+            <p
+              role={link.status === "done" ? "status" : "alert"}
+              className="text-sm leading-relaxed"
+            >
+              {link.status === "done" ? success : link.message}
             </p>
-            <Button asChild className="h-11 w-full">
-              <Link href="/admin-access">관리자 로그인</Link>
-            </Button>
+            {link.status !== "stopped" && (
+              <Button asChild className="h-11 w-full">
+                <Link href="/admin-access">관리자 로그인</Link>
+              </Button>
+            )}
           </div>
         ) : link ? (
           <Fragment key={link.id}>
             {children({
               token: link.token,
-              complete: () => setLink((current) => (current === link ? "done" : current)),
+              finish: (result) => setLink((current) => (current === link ? result : current)),
             })}
           </Fragment>
         ) : (
