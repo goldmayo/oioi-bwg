@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AdminAlbumSummary } from "@/entities/album";
@@ -150,7 +150,10 @@ it("저장 중 중복 제출을 방어하고 실패 후 초안을 유지한다",
     `/admin/albums/${album.id}/edit`,
   );
   expect(screen.getByRole("button", { name: "저장" })).toHaveProperty("disabled", true);
-  fireEvent.submit(form);
+  await act(async () => {
+    fireEvent.submit(form);
+  });
+  expect(onSubmit).toHaveBeenCalledOnce();
   fireEvent.click(screen.getByRole("button", { name: "미반영 확인 후 계속 편집" }));
   expect(screen.getByRole("button", { name: "저장" })).toHaveProperty("disabled", false);
   expect(onSubmit).toHaveBeenCalledOnce();
@@ -249,7 +252,10 @@ it("저장 후 갱신만 실패하면 재제출 없이 목록 복귀만 제공�
   expect(screen.getByLabelText("앨범 이름").matches(":disabled")).toBe(true);
   expect(onSaved).not.toHaveBeenCalled();
   const back = screen.getByRole("button", { name: "앨범 목록으로" });
-  fireEvent.submit(back.closest("form")!);
+  await act(async () => {
+    fireEvent.submit(back.closest("form")!);
+  });
+  expect(onSaved).not.toHaveBeenCalled();
   fireEvent.click(back);
   expect(onSaved).toHaveBeenCalledOnce();
   expect(onSubmit).toHaveBeenCalledOnce();
