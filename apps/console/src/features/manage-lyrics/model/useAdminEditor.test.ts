@@ -1,6 +1,8 @@
+import { createRef } from "react";
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { GuideDraftHandle } from "./types";
 import { useAdminEditor } from "./useAdminEditor";
 
 const saveSongData = vi.fn();
@@ -124,6 +126,39 @@ describe("useAdminEditor 훅 테스트", () => {
   });
 
   describe("handleSave (Inverse / Error 처리)", () => {
+    it("작업본 확인 중 저장을 차단하고 교체를 한 번에 되돌리거나 다시 실행한다", async () => {
+      const handle = createRef<GuideDraftHandle>();
+      const version = { guideId: mockSong.id, lockVersion: 4 };
+      const { result, rerender } = renderHook(
+        ({ saveBlocked }) =>
+          useAdminEditor({ ...mockSong, draft: { handle, saveBlocked } }, saveSongData),
+        { initialProps: { saveBlocked: true } },
+      );
+      act(() => result.current.applyRowOffset(0.1));
+      await act(() => result.current.handleSave());
+      expect(saveSongData).not.toHaveBeenCalled();
+      const local = handle.current?.readLyrics();
+      const latest = [{ ...mockSong.lyrics[0], startTime: 3.141 }];
+      act(() => handle.current?.acceptSnapshot(latest, version, true));
+      expect(result.current.lyrics).toEqual(latest);
+      expect(result.current.isDirty).toBe(false);
+      act(() => result.current.undo());
+      expect(result.current.lyrics).toEqual(local);
+      expect(result.current.isDirty).toBe(true);
+      act(() => result.current.redo());
+      expect(result.current.lyrics).toEqual(latest);
+      expect(result.current.isDirty).toBe(false);
+      rerender({ saveBlocked: false });
+      saveSongData.mockResolvedValueOnce({
+        id: mockSong.id,
+        guideWrite: { ...version, lockVersion: 5 },
+      });
+      await act(() => result.current.handleSave());
+      expect(saveSongData.mock.calls[0][1].guideWrite).toEqual(version);
+      expect(mockToastSuccess).toHaveBeenCalledWith(
+        expect.stringContaining("공개 상태는 바뀌지 않습니다"),
+      );
+    });
     it("저장 중의 새 입력을 보존하고 다음 저장 성공 후 변경 표시를 지운다", async () => {
       let finish!: (value: { id: string }) => void;
       saveSongData.mockImplementationOnce(
@@ -155,6 +190,24 @@ describe("useAdminEditor 훅 테스트", () => {
       act(() => result.current.undo());
       expect(result.current.lyrics[0].startTime).toBe(10.1);
       expect(result.current.isDirty).toBe(true);
+    });
+    it("작업본 요청 직후 추가 편집이 있으면 확인한 버전의 가사만 저장 기준으로 삼는다", async () => {
+      const handle = createRef<GuideDraftHandle>();
+      const { result } = renderHook(() =>
+        useAdminEditor({ ...mockSong, draft: { handle, saveBlocked: false } }, saveSongData),
+      );
+      act(() => result.current.applyRowOffset(0.15));
+      const submitted = result.current.lyrics;
+      act(() => result.current.applyRowOffset(0.2));
+      const current = result.current.lyrics;
+      const version = { guideId: mockSong.id, lockVersion: 8 };
+      act(() => handle.current?.acceptSnapshot(submitted, version, false));
+      expect(result.current.lyrics).toEqual(current);
+      expect(result.current.isDirty).toBe(true);
+      act(() => result.current.undo());
+      expect(result.current.lyrics).toEqual(submitted);
+      expect(result.current.isDirty).toBe(false);
+      expect(saveSongData).not.toHaveBeenCalled();
     });
     it("연속 저장은 응답 버전을 쓰고 충돌 뒤에는 입력과 원래 버전을 유지한다", async () => {
       const guideWrite = { guideId: mockSong.id, lockVersion: 1 };

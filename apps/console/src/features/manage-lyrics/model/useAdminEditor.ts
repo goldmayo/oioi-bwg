@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
-import { useForm, useWatch } from "react-hook-form";
+import { useCallback, useImperativeHandle, useRef, useState } from "react";
+import { useForm, type UseFormReturn, useWatch } from "react-hook-form";
 import type { LyricSegment } from "@oioi-bwg/contracts/song";
 import {
   type AdminSongMutationResult,
@@ -15,7 +15,7 @@ import { YouTubePlayerInstance } from "@/shared/model/youtube";
 
 import { parseLrc } from "../lib/lrc-parser";
 
-import type { SongEditor } from "./types";
+import type { GuideDraftHandle, SongEditor } from "./types";
 import { useLyricsEditor } from "./useLyricsEditor";
 
 /** 드래그 선택 말풍선 툴바의 상태 */
@@ -72,13 +72,17 @@ export function useAdminEditor(song: SongEditor, saveSongData: SaveSongDataActio
   const [player, setPlayer] = useState<YouTubePlayerInstance | null>(null);
   const videoForm = useForm({ defaultValues: { youtubeId: song.youtubeId } });
   const youtubeId = useWatch({ control: videoForm.control, name: "youtubeId" });
-  const [isSaving, setIsSaving] = useState(false);
-  const [hasSaved, setHasSaved] = useState(false);
-  const savingRef = useRef(false);
-  const guideWriteRef = useRef(song.guideWrite);
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [lrcInput, setLrcInput] = useState("");
   const [toolbar, setToolbar] = useState<ToolbarState | null>(null);
+  const { isSaving, hasSaved, saveBlocked, handleSave } = useEditorSave({
+    song,
+    saveSongData,
+    lyricsEditor,
+    videoForm,
+    youtubeId,
+    setToolbar,
+  });
 
   /** 마지막으로 추가된 추임새 행의 시간. 포커스 이동에 사용. */
   const lastAddedTimeRef = useRef<number | null>(null);
@@ -133,41 +137,6 @@ export function useAdminEditor(song: SongEditor, saveSongData: SaveSongDataActio
     },
     [videoForm, onTimeUpdate],
   );
-
-  /**
-   * 현재 가사와 YouTube ID를 DB에 저장합니다.
-   */
-  const handleSave = useCallback(async () => {
-    if (savingRef.current) return;
-    const input = saveAdminSongLyricsSchema.safeParse({
-      lyrics,
-      youtubeId,
-      ...(guideWriteRef.current ? { guideWrite: guideWriteRef.current } : {}),
-    });
-    if (!input.success) {
-      toast.error("가사와 노트의 내용·시각을 확인해 주세요.");
-      return;
-    }
-    savingRef.current = true;
-    setIsSaving(true);
-    setHasSaved(false);
-    try {
-      const saved = await saveSongData(song.id, input.data);
-      guideWriteRef.current = saved.guideWrite;
-      lyricsEditor.markSaved(lyrics);
-      const currentVideo = videoForm.getValues("youtubeId");
-      videoForm.reset({ youtubeId });
-      if (currentVideo !== youtubeId)
-        videoForm.setValue("youtubeId", currentVideo, { shouldDirty: true });
-      setHasSaved(true);
-      toast.success("저장되었습니다.");
-    } catch {
-      // MutationCache의 전역 오류 UX가 실패를 표시한다.
-    } finally {
-      savingRef.current = false;
-      setIsSaving(false);
-    }
-  }, [song.id, lyrics, youtubeId, saveSongData, lyricsEditor, videoForm]);
 
   /**
    * LRC 형식 텍스트를 파싱하여 가사를 교체합니다.
@@ -360,6 +329,7 @@ export function useAdminEditor(song: SongEditor, saveSongData: SaveSongDataActio
     playerState,
     setPlayerState,
     isSaving,
+    saveBlocked,
     hasSaved,
     isImportOpen,
     lrcInput,
@@ -386,3 +356,81 @@ export function useAdminEditor(song: SongEditor, saveSongData: SaveSongDataActio
 
 /** useAdminEditor의 반환 타입 (Context 타입으로 사용) */
 export type AdminEditorStore = ReturnType<typeof useAdminEditor>;
+
+/** 제출한 입력만 저장 기준으로 삼고 명시적인 작업본 확인 후에만 충돌 버전을 바꾼다. */
+function useEditorSave({
+  song,
+  saveSongData,
+  lyricsEditor,
+  videoForm,
+  youtubeId,
+  setToolbar,
+}: {
+  song: SongEditor;
+  saveSongData: SaveSongDataAction;
+  lyricsEditor: ReturnType<typeof useLyricsEditor>;
+  videoForm: UseFormReturn<{ youtubeId: string }>;
+  youtubeId: string;
+  setToolbar: (toolbar: ToolbarState | null) => void;
+}) {
+  const { lyrics, importLyrics, markSaved } = lyricsEditor;
+  const [isSaving, setIsSaving] = useState(false);
+  const [hasSaved, setHasSaved] = useState(false);
+  const savingRef = useRef(false);
+  const guideWriteRef = useRef(song.guideWrite);
+
+  const saveBlocked = song.draft?.saveBlocked ?? false;
+  useImperativeHandle(song.draft?.handle, (): GuideDraftHandle => ({
+    readLyrics: () => lyrics,
+    acceptSnapshot: (snapshot, version, replace) => {
+      if (replace) {
+        importLyrics(snapshot);
+        setToolbar(null);
+      }
+      markSaved(snapshot);
+      guideWriteRef.current = version;
+      setHasSaved(false);
+    },
+  }));
+
+  /**
+   * 현재 가사와 YouTube ID를 DB에 저장합니다.
+   */
+  const handleSave = useCallback(async () => {
+    if (savingRef.current || saveBlocked) return;
+    const input = saveAdminSongLyricsSchema.safeParse({
+      lyrics,
+      youtubeId,
+      ...(guideWriteRef.current ? { guideWrite: guideWriteRef.current } : {}),
+    });
+    if (!input.success) {
+      toast.error("가사와 노트의 내용·시각을 확인해 주세요.");
+      return;
+    }
+    savingRef.current = true;
+    setIsSaving(true);
+    setHasSaved(false);
+    try {
+      const saved = await saveSongData(song.id, input.data);
+      guideWriteRef.current = saved.guideWrite;
+      markSaved(lyrics);
+      const currentVideo = videoForm.getValues("youtubeId");
+      videoForm.reset({ youtubeId });
+      if (currentVideo !== youtubeId)
+        videoForm.setValue("youtubeId", currentVideo, { shouldDirty: true });
+      setHasSaved(true);
+      toast.success(
+        song.draft
+          ? "제출한 작업본을 저장했습니다. 공개 상태는 바뀌지 않습니다."
+          : "저장되었습니다.",
+      );
+    } catch {
+      // 작업본은 해당 편집 화면에서, 기존 곡 저장은 MutationCache에서 안내한다.
+    } finally {
+      savingRef.current = false;
+      setIsSaving(false);
+    }
+  }, [song.id, song.draft, saveBlocked, lyrics, youtubeId, saveSongData, markSaved, videoForm]);
+
+  return { isSaving, hasSaved, saveBlocked, handleSave };
+}

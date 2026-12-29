@@ -9,6 +9,9 @@ import type { WaveformImportControls } from "../model/types";
 import { useLyricsEditorContext } from "./LyricsEditorContext";
 import { WaveformImportButton } from "./WaveformImportButton";
 
+const toggleClass =
+  "size-9 aria-pressed:border-cyan-700 aria-pressed:bg-cyan-50 aria-pressed:text-cyan-900 aria-pressed:inset-ring aria-pressed:inset-ring-current dark:aria-pressed:border-cyan-400 dark:aria-pressed:bg-cyan-950 dark:aria-pressed:text-cyan-200";
+
 export function EditorControlPanel({
   accountId,
   registration,
@@ -38,7 +41,7 @@ export function EditorControlPanel({
   return (
     <section
       aria-label="컨트롤 패널"
-      className="border-border bg-card/30 mx-4 mt-4 flex min-h-24 shrink-0 flex-wrap items-center gap-4 rounded-md border p-4 sm:flex-nowrap sm:gap-8"
+      className="border-border bg-control-surface mx-4 mt-4 flex min-h-24 shrink-0 flex-wrap items-center gap-4 rounded-md border p-4 sm:flex-nowrap sm:gap-8"
     >
       <div className="w-full shrink-0 sm:w-60 xl:w-72">
         {registration && (
@@ -56,7 +59,7 @@ export function EditorControlPanel({
         <Button
           variant="outline"
           size="icon"
-          className={`size-9 ${follow ? "border-cyan-500 text-cyan-300" : ""}`}
+          className={toggleClass}
           title="따라가기"
           aria-label="따라가기"
           aria-pressed={follow}
@@ -68,7 +71,7 @@ export function EditorControlPanel({
         <Button
           variant="outline"
           size="icon"
-          className={`size-9 ${looping ? "border-cyan-500 text-cyan-300" : ""}`}
+          className={toggleClass}
           title="구간 반복"
           aria-label="구간 반복"
           aria-pressed={looping}

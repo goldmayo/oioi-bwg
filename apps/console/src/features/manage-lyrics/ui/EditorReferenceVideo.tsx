@@ -11,7 +11,7 @@ export function EditorReferenceVideo({ readOnly = false }: { readOnly?: boolean 
   return (
     <section aria-labelledby="reference-video-heading" className="flex min-h-0 flex-col gap-3">
       <div className="flex h-10 shrink-0 items-center justify-between">
-        <h2 id="reference-video-heading" className="text-sm font-medium">
+        <h2 id="reference-video-heading" className="text-sm font-semibold">
           참고 영상
         </h2>
         <details className="relative">
@@ -61,7 +61,7 @@ export function EditorReferenceVideo({ readOnly = false }: { readOnly?: boolean 
           <div key={keys} className="flex items-center justify-between gap-2">
             <dt>{label}</dt>
             <dd>
-              <kbd className="border-border rounded border px-1.5 py-0.5 font-mono text-[10px]">
+              <kbd className="border-border bg-muted text-foreground rounded border px-1.5 py-0.5 font-mono text-[10px]">
                 {keys}
               </kbd>
             </dd>

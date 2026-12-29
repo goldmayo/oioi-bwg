@@ -45,6 +45,7 @@ export default async function GuideEditPage({
       <AdminPageLocation
         title={`${guide.song.title} · ${guide.mode === "CONCERT" ? "콘서트" : "페스티벌"} 편집`}
         parentHref={returnTo.href}
+        guideSongId={guide.song.id}
       />
       <GuideDraftEditor key={guide.id} id={guide.id} accountId={context.user!.id} />
     </HydrationBoundary>
