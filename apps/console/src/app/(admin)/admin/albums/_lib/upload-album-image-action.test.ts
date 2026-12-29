@@ -66,6 +66,7 @@ describe("uploadAlbumImageAction", () => {
 
     await expect(uploadAlbumImageAction(new FormData())).resolves.toEqual({
       success: false,
+      code: "VALIDATION_ERROR",
       error: "파일이 없습니다.",
     });
     expect(uploadAlbumImage).toHaveBeenCalledWith(context, null);

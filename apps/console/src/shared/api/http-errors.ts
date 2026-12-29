@@ -52,6 +52,16 @@ export class ClientContractError extends Error {
   }
 }
 
+/** 유효한 거절 응답을 받지 못한 쓰기는 서버에 반영됐을 수 있다. */
+export function isMutationOutcomeUnknown(error: unknown) {
+  return !(
+    error instanceof ApiError &&
+    error.status >= 400 &&
+    error.status < 500 &&
+    error.status !== 408
+  );
+}
+
 export function parseClientResponse<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
 
