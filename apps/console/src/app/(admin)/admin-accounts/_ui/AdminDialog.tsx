@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { adminCommandSchema } from "@oioi-bwg/contracts/console-admin";
 import { toast } from "sonner";
@@ -93,19 +93,24 @@ function command(task: Task, fields: Fields): AdminCommand {
 export function AdminDialog({ data, task, children }: Props & { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const listPanel = useRef<HTMLElement | null>(null);
   const primary = task.action === "invite" || task.action === "createRole";
   const danger = ["revoke", "cancel", "deleteRole"].includes(task.action);
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
+        if (next)
+          listPanel.current = trigger.current?.closest<HTMLElement>('[role="tabpanel"]') ?? null;
         if (!busy) setOpen(next);
       }}
     >
       <DialogTrigger asChild>
         <Button
+          ref={trigger}
           type="button"
-          variant={primary ? "q" : "ghost"}
+          variant={primary ? "default" : "ghost"}
           className={
             primary
               ? "max-md:h-11"
@@ -118,6 +123,13 @@ export function AdminDialog({ data, task, children }: Props & { children: ReactN
       {open && (
         <DialogContent
           showCloseButton={false}
+          onCloseAutoFocus={(event) => {
+            // 초대 취소나 역할 삭제로 원래 버튼이 사라진 경우에만 목록으로 복귀한다.
+            if (!trigger.current?.isConnected && listPanel.current?.isConnected) {
+              event.preventDefault();
+              listPanel.current.focus();
+            }
+          }}
           className="max-h-[90dvh] overflow-y-auto motion-reduce:animate-none sm:max-w-md"
         >
           <ActionForm

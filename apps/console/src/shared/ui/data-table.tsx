@@ -31,15 +31,29 @@ import { cn } from "../lib/utils";
 
 import { Button } from "./button";
 
-/** Console의 목록은 같은 너비·셀 여백·줄바꿈 규칙을 사용한다. */
-export function AppDataTable({ className, ...props }: ComponentProps<typeof DataTable.Table>) {
+const rowHeight = {
+  compact: "[--data-table-row-height:2.75rem]",
+  balanced: "[--data-table-row-height:3.4375rem]",
+  roomy: "[--data-table-row-height:4.125rem]",
+};
+
+/** 비어 있는 행의 예약 높이도 실제 셀과 같은 밀도를 사용한다. */
+export function AppDataTable({
+  className,
+  density = "balanced",
+  ...props
+}: ComponentProps<typeof DataTable.Table> & { density?: keyof typeof rowHeight }) {
   return (
     <DataTable.Table
       fillWidth
-      viewportClassName="max-h-[70dvh] md:rounded-none md:border-x-0"
+      viewportClassName="md:max-h-[70dvh]"
+      data-density={density}
       {...props}
       className={cn(
-        "bg-card [&_th]:bg-card [&_tbody]:bg-table-surface table-fixed [--data-table-row-height:3.5rem] [&_tbody_tr:not([data-table-padding])]:h-14 [&_td]:h-14 [&_td]:overflow-hidden [&_td]:px-3 [&_td]:py-0 [&_td]:whitespace-nowrap [&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:px-3 md:[--data-table-row-height:2.75rem] md:[&_tbody_tr:not([data-table-padding])]:h-11 md:[&_td]:h-11",
+        "bg-control-surface table-fixed [&_th]:bg-muted [&_th]:text-muted-foreground [&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:px-3 [&_th]:text-[13px] [&_th_button]:text-[13px]",
+        "[&_tbody_tr]:border-border/60 [&_tbody_tr]:motion-reduce:transition-none [&_tbody_tr[data-selected]]:bg-secondary [&_tbody_tr[data-selected]]:shadow-[inset_3px_0_var(--foreground)]",
+        "[&_td]:h-(--data-table-row-height) [&_td]:overflow-hidden [&_td]:px-3 [&_td]:py-0 [&_td]:whitespace-nowrap",
+        rowHeight[density],
         className,
       )}
     />

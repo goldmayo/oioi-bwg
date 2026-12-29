@@ -1,34 +1,36 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useMemo } from "react";
 import { DataTable } from "@oioi-bwg/ui/data-table";
 import type {
   OnChangeFn,
   PaginationState,
   Row,
-  RowSelectionState,
   SortingState,
   TableFeatures,
 } from "@tanstack/react-table";
 
 import type { AdminAlbumSummary } from "@/entities/album";
 
+import { adminLinks, adminPaths } from "@/shared/config/admin-routes";
 import { formatDate } from "@/shared/lib/utils";
+import { listPageSizes } from "@/shared/model/list-pagination";
+import { useListPosition } from "@/shared/model/use-list-pagination";
 import { useMediaQuery } from "@/shared/model/useMediaQuery";
-import { Button } from "@/shared/ui/button";
-import { Checkbox } from "@/shared/ui/checkbox";
 import {
   AppDataTable,
   createAppColumnHelper,
   dataTableComponents,
   useAppTable,
 } from "@/shared/ui/data-table";
+import { ListResults } from "@/shared/ui/list-layout";
 import {
   TableActionsHeader,
   TableDeleteAction,
   TableEditAction,
   TableRowActions,
 } from "@/shared/ui/table-row-actions";
+import { TableSettings, TableSort, useTableSettings } from "@/shared/ui/table-settings";
 import { VisibilityIcon } from "@/shared/ui/visibility-icon";
 
 interface Props {
@@ -39,11 +41,11 @@ interface Props {
   onSortingChange?: OnChangeFn<SortingState>;
   onPaginationChange?: OnChangeFn<PaginationState>;
   onPageOverflow?: (pageIndex: number) => void;
-  selection: RowSelectionState;
-  onSelectionChange: OnChangeFn<RowSelectionState>;
+  onRefresh?: () => void;
+  refreshing?: boolean;
   canManage: boolean;
   hasFilter: boolean;
-  onEdit: (album: AdminAlbumSummary) => void;
+  returnTo?: string;
   onDelete: (album: AdminAlbumSummary) => void;
 }
 
@@ -57,6 +59,22 @@ function albumSearchFilter<TFeatures extends TableFeatures>(
 
 albumSearchFilter.resolveFilterValue = (search: string) => search.toLowerCase();
 
+const sortColumns = [
+  { id: "name", label: "이름" },
+  { id: "slug", label: "Slug" },
+  { id: "releaseDate", label: "발매일" },
+];
+const optionalColumns = [
+  ...sortColumns.slice(1),
+  { id: "color", label: "색상" },
+  { id: "isVisible", label: "표시" },
+];
+
+function albumEditHref(id: string, list: string) {
+  const returnTo = list + "#album-" + id;
+  return `${adminLinks.albumEdit(id)}?${new URLSearchParams({ returnTo })}`;
+}
+
 const column = createAppColumnHelper<AdminAlbumSummary>();
 
 export function AlbumManagerTable({
@@ -67,56 +85,49 @@ export function AlbumManagerTable({
   onSortingChange,
   onPaginationChange,
   onPageOverflow,
-  selection,
-  onSelectionChange,
+  onRefresh,
+  refreshing,
   canManage,
   hasFilter,
-  onEdit,
+  returnTo = adminPaths.albumList,
   onDelete,
 }: Props) {
   "use no memo";
   // AppTable은 내부 ref로 options를 읽는다. 자동 memo가 권한/DTO 변경 렌더를 건너뛰지 않게 한다.
-  const showSlug = useMediaQuery("(min-width: 1024px)");
-  const showReleaseDate = useMediaQuery("(min-width: 1280px)");
+  const desktop = useMediaQuery("(min-width: 768px)");
+  const settings = useTableSettings();
   const columns = useMemo(
     () =>
       column.columns([
-        column.display({
-          id: "selection",
-          header: "선택",
-          size: 56,
-          minSize: 48,
-          enableResizing: false,
-          meta: { align: "center" },
-          cell: ({ row }) => (
-            <Checkbox
-              aria-label={`${row.original.name} 선택`}
-              checked={row.getIsSelected()}
-              disabled={!row.getCanSelect()}
-              onCheckedChange={(checked) => row.toggleSelected(checked === true)}
-            />
-          ),
-        }),
         column.accessor("name", {
           header: "이름",
-          size: 280,
-          minSize: 160,
+          size: desktop ? 280 : 136,
+          minSize: 136,
+          enableResizing: false,
           meta: { className: "font-medium whitespace-normal" },
-          cell: ({ row: { original: album } }) =>
-            canManage ? (
-              <Button
-                variant="link"
-                className="text-foreground h-auto max-w-full justify-start p-0 text-left"
-                onClick={() => onEdit(album)}
-                title={album.name}
-              >
-                <span className="truncate">{album.name}</span>
-              </Button>
-            ) : (
-              <span className="block truncate" title={album.name}>
-                {album.name}
-              </span>
-            ),
+          cell: ({ row: { original: album } }) => (
+            <>
+              {canManage ? (
+                <a
+                  className="text-foreground block truncate underline-offset-4 hover:underline"
+                  id={"album-" + album.id}
+                  href={albumEditHref(album.id, returnTo)}
+                  title={album.name}
+                >
+                  {album.name}
+                </a>
+              ) : (
+                <span className="block truncate" title={album.name}>
+                  {album.name}
+                </span>
+              )}
+              {!desktop && (
+                <span className="text-muted-foreground block truncate text-xs" title={album.slug}>
+                  {album.slug} · {formatDate(album.releaseDate)}
+                </span>
+              )}
+            </>
+          ),
         }),
         column.accessor("slug", {
           header: "Slug",
@@ -134,7 +145,10 @@ export function AlbumManagerTable({
         column.accessor("color", {
           header: "색상",
           meta: { align: "center" },
-          size: 64,
+          size: desktop ? 72 : 52,
+          minSize: 52,
+          enableResizing: desktop,
+          maxSize: desktop ? 640 : 52,
           cell: ({ row: { original: album } }) => (
             <>
               <div
@@ -148,8 +162,10 @@ export function AlbumManagerTable({
         }),
         column.accessor("isVisible", {
           header: "표시",
-          size: 80,
-          minSize: 80,
+          size: desktop ? 80 : 52,
+          minSize: 52,
+          enableResizing: desktop,
+          maxSize: desktop ? 640 : 52,
           meta: { align: "center" },
           cell: ({ row: { original: album } }) => <VisibilityIcon visible={album.isVisible} />,
           enableSorting: false,
@@ -168,26 +184,25 @@ export function AlbumManagerTable({
           id: "actions",
           enableResizing: false,
           header: () => <TableActionsHeader />,
-          size: 72,
-          minSize: 72,
-          meta: { align: "end", label: "관리", className: "pr-5!" },
+          size: desktop ? 72 : 56,
+          minSize: 56,
+          meta: { align: "end", label: "관리", className: "md:pr-5!" },
           cell: ({ row: { original: album } }) =>
             canManage && (
               <TableRowActions label={album.name}>
-                <TableEditAction onClick={() => onEdit(album)} />
+                <TableEditAction href={albumEditHref(album.id, returnTo)} />
                 <TableDeleteAction onClick={() => onDelete(album)} />
               </TableRowActions>
             ),
         }),
       ]),
-    [canManage, onEdit, onDelete],
+    [canManage, desktop, returnTo, onDelete],
   );
   const table = useAppTable({
     columns,
     data: albums,
     state: {
-      rowSelection: selection,
-      columnVisibility: { slug: showSlug, releaseDate: showReleaseDate },
+      columnVisibility: desktop ? settings.visibility : { slug: false, releaseDate: false },
       globalFilter: search,
       ...(sorting ? { sorting } : {}),
       ...(pagination ? { pagination } : {}),
@@ -197,30 +212,43 @@ export function AlbumManagerTable({
     ...(onSortingChange ? { onSortingChange } : {}),
     ...(onPaginationChange ? { onPaginationChange } : {}),
     autoResetPageIndex: !pagination,
-    onRowSelectionChange: onSelectionChange,
-    enableRowSelection: canManage,
+    enableRowSelection: false,
     getRowId: (row) => String(row.id),
     initialState: { pagination: { pageIndex: 0, pageSize: 10 } },
   });
-  useEffect(() => {
-    if (!pagination) return;
-    const lastPageIndex = Math.max(
-      0,
-      Math.ceil(table.getFilteredRowModel().rows.length / pagination.pageSize) - 1,
-    );
-    if (pagination.pageIndex > lastPageIndex) onPageOverflow?.(lastPageIndex);
-  }, [albums, search, onPageOverflow, pagination, table]);
+  useListPosition("album-", table.getSortedRowModel().rows, pagination, onPageOverflow);
   return (
     <DataTable.Root table={table} components={dataTableComponents}>
       <div className="min-w-0 space-y-4">
-        <AppDataTable caption="앨범 관리 목록">
+        <ListResults
+          title="앨범"
+          count={table.getFilteredRowModel().rows.length}
+          onRefresh={onRefresh}
+          refreshing={refreshing}
+          actions={
+            <>
+              <TableSort
+                label="앨범 정렬"
+                columns={sortColumns}
+                sorting={table.state.sorting}
+                onSortingChange={table.setSorting}
+              />
+              <TableSettings settings={settings} columns={optionalColumns} />
+            </>
+          }
+        />
+        <AppDataTable
+          caption="앨범 관리 목록"
+          fillWidth="name"
+          density={settings.density}
+          className="max-md:[&_td]:px-2 max-md:[&_td]:py-1 max-md:[&_th]:px-2"
+        >
           <DataTable.Header />
           <DataTable.Body
-            padToPageSize
             emptyState={<>{hasFilter ? "검색 결과가 없습니다." : "등록된 앨범이 없습니다."}</>}
           />
         </AppDataTable>
-        <DataTable.Pagination label="앨범 목록 페이지" pageSizes={[10, 20, 50]} />
+        <DataTable.Pagination label="앨범 목록 페이지" pageSizes={[...listPageSizes]} />
       </div>
     </DataTable.Root>
   );

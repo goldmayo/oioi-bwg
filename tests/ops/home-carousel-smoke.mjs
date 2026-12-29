@@ -149,9 +149,11 @@ export async function assertHomeCarousel(browser, origins, context, sql, artifac
     "저장 실패 뒤에도 보존할 이름",
   );
   await mutation("초안 저장", "draft");
+  await page.getByText(/초안을 저장했습니다/).waitFor();
   await web.reload();
   await carousel.getByRole("img", { name: "브라우저 검증용 첫째 이미지 안내" }).waitFor();
   await mutation("저장된 초안 공개", "publish");
+  await page.getByText(/저장된 초안을 공개했습니다/).waitFor();
   await web.reload();
   await carousel.getByRole("img", { name: "브라우저 검증용 둘째 이미지 안내" }).waitFor();
   await page.screenshot({
@@ -187,17 +189,75 @@ export async function assertHomeCarousel(browser, origins, context, sql, artifac
     },
   });
   assert.equal(external.status(), 200, await external.text());
+  const delayed = Promise.withResolvers();
+  let failures = 0;
+  await page.route(api, async (route) => {
+    await delayed.promise;
+    failures++;
+    await route.fulfill({
+      status: 503,
+      json: { code: "INTERNAL_SERVER_ERROR", message: "검증용 조회 실패" },
+    });
+  });
   await mutation("초안 저장", "draft", 409);
+  await page.getByText(/최신 초안을 조회하고 있습니다/).waitFor();
   assert.equal(await field.inputValue(), "충돌 뒤 보존된 입력");
-  await page.getByRole("button", { name: "최신 초안 불러오기", exact: true }).click();
+  await field.fill("조회 중 추가 입력");
+  delayed.resolve();
+  await page.getByText(/최신 초안을 조회하지 못했습니다/).waitFor();
+  assert.ok(failures >= 2);
+  assert.equal(await field.inputValue(), "조회 중 추가 입력");
+  await page.setViewportSize({ width: 390, height: 960 });
   await page
-    .getByRole("dialog", { name: "최신 초안으로 바꿀까요?", exact: true })
-    .getByRole("button", { name: "최신 초안 불러오기", exact: true })
-    .click();
+    .getByRole("heading", { name: "홈 이미지 관리", exact: true })
+    .evaluate((heading) => heading.scrollIntoView({ block: "center", behavior: "instant" }));
+  await page.screenshot({ path: path.join(artifacts, "carousel-conflict-retry.png") });
+  const review = page.getByRole("button", { name: "최신 초안 확인", exact: true });
+  assert.equal(await review.count(), 0);
+  await page.unroute(api);
+  await page.getByRole("button", { name: "최신 초안 다시 조회" }).click();
+  await review.click();
+  const dialog = page.getByRole("dialog", { name: "최신 초안으로 바꿀까요?" });
+  await dialog.getByText(/저장하지 않은 변경 사항은 사라집니다/).waitFor();
+  await dialog.getByText(/달라지는 항목 · 관리용 이름/).waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await page.screenshot({
+    path: path.join(artifacts, "carousel-conflict-mobile.png"),
+    animations: "disabled",
+  });
+  const stay = await dialog.getByRole("button", { name: "계속 편집" }).boundingBox();
+  assert.ok(stay);
+  const mobile = await context.newCDPSession(page);
+  await mobile.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: stay.x + stay.width / 2, y: stay.y + stay.height / 2 }],
+  });
+  await mobile.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await mobile.detach();
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(await field.inputValue(), "조회 중 추가 입력");
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.getByRole("button", { name: "다크 모드로 전환" }).click();
+  await page.locator("html.dark").waitFor();
+  await review.press("Enter");
+  await dialog.waitFor();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  assert.ok(await review.evaluate((element) => element === document.activeElement));
+  assert.equal(await field.inputValue(), "조회 중 추가 입력");
+  await page.keyboard.press("Enter");
+  await dialog.waitFor();
+  await page.screenshot({
+    path: path.join(artifacts, "carousel-conflict-desktop.png"),
+    animations: "disabled",
+  });
+  await dialog.getByRole("button", { name: "최신 초안으로 교체" }).press("Enter");
+  await page.getByText("최신 초안으로 교체했습니다.").waitFor();
   await page.waitForFunction(() =>
     [...document.querySelectorAll("input")].some((input) => input.value === "다른 관리자의 저장"),
   );
   await mutation("전체 숨김", "unpublish");
+  await page.getByText(/홈 이미지를 모두 숨겼습니다/).waitFor();
   await web.reload();
   assert.equal(await web.getByRole("region", { name: "홈 소식", exact: true }).count(), 0);
   const hidden = await (await context.request.get(api)).json();

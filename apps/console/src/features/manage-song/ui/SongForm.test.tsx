@@ -18,6 +18,8 @@ vi.mock("@/shared/ui/dialog", () => {
   return {
     Dialog: ({ children, open }: { children?: ReactNode; open: boolean }) =>
       open ? <div>{children}</div> : null,
+    DialogTrigger: Part,
+    DialogClose: Part,
     DialogContent: Part,
     DialogDescription: Part,
     DialogFooter: Part,

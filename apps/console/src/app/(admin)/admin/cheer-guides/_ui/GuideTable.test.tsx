@@ -10,7 +10,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import type { AdminCheerGuideSummary } from "@/entities/cheer-guide";
 
-import { type GuideFilters, initialGuideFilters } from "../_lib/filter-guides";
+import { guideFacets, type GuideFilters, initialGuideFilters } from "../_lib/filter-guides";
 
 import { GuideTable } from "./GuideTable";
 
@@ -386,16 +386,20 @@ it("선택 범위는 페이지 전체를 기준으로 계산하고 조건 밖으
   fireEvent.click(screen.getByRole("button", { name: "다음" }));
   fireEvent.click(await screen.findByRole("checkbox", { name: "응원법 11 콘서트 응원법 선택" }));
   await waitFor(() =>
-    expect(screen.getByRole("status").textContent).toContain("현재 조건 안 2개 · 조건 밖 0개"),
+    expect(screen.getByRole("status").textContent).toContain(
+      "2개 선택 · 현재 페이지 1개 · 다른 페이지 1개 · 필터 밖 0개",
+    ),
   );
 
   fireEvent.change(screen.getByRole("combobox", { name: "현재 조건" }), {
     target: { value: "first" },
   });
   await waitFor(() =>
-    expect(screen.getByRole("status").textContent).toContain("현재 조건 안 1개 · 조건 밖 1개"),
+    expect(screen.getByRole("status").textContent).toContain(
+      "2개 선택 · 현재 페이지 1개 · 다른 페이지 0개 · 필터 밖 1개",
+    ),
   );
-  expect(screen.getByText("선택 삭제에는 조건 밖 항목도 포함됩니다.")).toBeTruthy();
+  expect(screen.getByText("선택 삭제에는 필터 밖 항목도 포함됩니다.")).toBeTruthy();
   expect(
     (await screen.findByRole("checkbox", { name: "응원법 01 콘서트 응원법 선택" })).getAttribute(
       "aria-checked",
@@ -406,7 +410,9 @@ it("선택 범위는 페이지 전체를 기준으로 계산하고 조건 밖으
     target: { value: "none" },
   });
   await waitFor(() =>
-    expect(screen.getByRole("status").textContent).toContain("현재 조건 안 0개 · 조건 밖 2개"),
+    expect(screen.getByRole("status").textContent).toContain(
+      "2개 선택 · 현재 페이지 0개 · 다른 페이지 0개 · 필터 밖 2개",
+    ),
   );
   expect(screen.queryByRole("checkbox")).toBeNull();
 
@@ -414,9 +420,11 @@ it("선택 범위는 페이지 전체를 기준으로 계산하고 조건 밖으
     target: { value: "all" },
   });
   await waitFor(() =>
-    expect(screen.getByRole("status").textContent).toContain("현재 조건 안 2개 · 조건 밖 0개"),
+    expect(screen.getByRole("status").textContent).toContain(
+      "2개 선택 · 현재 페이지 1개 · 다른 페이지 1개 · 필터 밖 0개",
+    ),
   );
-  expect(screen.queryByText("선택 삭제에는 조건 밖 항목도 포함됩니다.")).toBeNull();
+  expect(screen.queryByText("선택 삭제에는 필터 밖 항목도 포함됩니다.")).toBeNull();
   expect(
     (await screen.findByRole("checkbox", { name: "응원법 01 콘서트 응원법 선택" })).getAttribute(
       "aria-checked",
@@ -430,17 +438,53 @@ it("선택 범위는 페이지 전체를 기준으로 계산하고 조건 밖으
   ).toBe("true");
 });
 
+it("현재 페이지 전체 선택과 해제는 다른 페이지의 선택을 유지한다", async () => {
+  render(<SelectableTable initialGuides={sampleGuides(13)} />);
+  const selectPage = () => screen.getByRole("checkbox", { name: "현재 페이지 전체 선택" });
+  fireEvent.click(screen.getByRole("checkbox", { name: "응원법 01 콘서트 응원법 선택" }));
+  expect(selectPage().getAttribute("aria-checked")).toBe("mixed");
+  fireEvent.click(selectPage());
+  fireEvent.click(screen.getByRole("button", { name: "마지막 페이지" }));
+  await screen.findByRole("link", { name: "응원법 11" });
+  expect(selectPage().getAttribute("aria-checked")).toBe("false");
+  fireEvent.click(selectPage());
+  expect(screen.getByRole("status").textContent).toContain("13개 선택 · 현재 페이지 3개");
+  fireEvent.click(screen.getByRole("button", { name: "첫 페이지" }));
+  await screen.findByRole("link", { name: "응원법 01" });
+  fireEvent.click(selectPage());
+  expect(screen.getByRole("status").textContent).toContain(
+    "3개 선택 · 현재 페이지 0개 · 다른 페이지 3개",
+  );
+});
+
+it("각 필터의 건수는 검색과 나머지 조건을 반영한다", () => {
+  const counts = guideFacets([guide, { ...guide, mode: "FESTIVAL" }, ...sampleGuides(3)], {
+    ...initialGuideFilters,
+    search: "고민",
+    mode: "CONCERT",
+    source: "NONE",
+  });
+  expect(counts.mode.get("all")).toBe(2);
+  expect(counts.mode.get("FESTIVAL")).toBe(1);
+  expect(counts.source.get("NONE")).toBe(1);
+  expect(counts.publication.get("all")).toBe(1);
+});
+
 it("재조회로 없어진 선택 ID는 실제 선택 총계에서 제외하고 총계가 0이면 안내를 숨긴다", async () => {
   render(<SelectableTable initialGuides={sampleGuides(3)} />);
   fireEvent.click(screen.getByRole("checkbox", { name: "응원법 01 콘서트 응원법 선택" }));
   fireEvent.click(screen.getByRole("checkbox", { name: "응원법 02 콘서트 응원법 선택" }));
   await waitFor(() =>
-    expect(screen.getByRole("status").textContent).toContain("현재 조건 안 2개 · 조건 밖 0개"),
+    expect(screen.getByRole("status").textContent).toContain(
+      "2개 선택 · 현재 페이지 2개 · 다른 페이지 0개 · 필터 밖 0개",
+    ),
   );
 
   fireEvent.click(screen.getByRole("button", { name: "첫 항목 제외 후 재조회" }));
   await waitFor(() =>
-    expect(screen.getByRole("status").textContent).toContain("현재 조건 안 1개 · 조건 밖 0개"),
+    expect(screen.getByRole("status").textContent).toContain(
+      "1개 선택 · 현재 페이지 1개 · 다른 페이지 0개 · 필터 밖 0개",
+    ),
   );
   expect(screen.getByText("선택 ID 2개")).toBeTruthy();
   expect(screen.queryByRole("checkbox", { name: "응원법 01 콘서트 응원법 선택" })).toBeNull();
@@ -519,7 +563,7 @@ it.each([true, false])(
     expect(url.pathname).toBe(
       draftEditorAvailable ? `/admin/cheer-guides/${guide.id}/edit` : "/admin/edit/tbh",
     );
-    expect(url.searchParams.get("returnTo")).toBe(returnTo);
+    expect(url.searchParams.get("returnTo")).toBe(`${returnTo}#guide-${guide.id}`);
     expect(href).toContain(`returnTo=${encodeURIComponent(returnTo)}`);
     if (!draftEditorAvailable) expect(url.searchParams.get("guideId")).toBe(guide.id);
     fireEvent.click(screen.getByRole("button", { name: "고민중독 콘서트 응원법 관리" }));

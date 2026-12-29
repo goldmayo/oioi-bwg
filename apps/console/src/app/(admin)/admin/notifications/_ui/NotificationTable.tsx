@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useMemo } from "react";
+import { useMemo } from "react";
 import type { Notification } from "@oioi-bwg/contracts/notification";
 import { DataTable } from "@oioi-bwg/ui/data-table";
 import type { OnChangeFn, PaginationState } from "@tanstack/react-table";
@@ -24,7 +24,6 @@ export function NotificationTable({
   pagination,
   onPaginationChange,
   onOpen,
-  mobileAction,
   pending,
   loading,
   ready,
@@ -35,49 +34,53 @@ export function NotificationTable({
   pagination: PaginationState;
   onPaginationChange: OnChangeFn<PaginationState>;
   onOpen: (id: string) => void;
-  mobileAction?: ReactNode;
   pending: boolean;
   loading: boolean;
   ready: boolean;
   hasFilter: boolean;
 }) {
   "use no memo";
-  const wide = useMediaQuery("(min-width: 768px)");
+  const wide = useMediaQuery("(min-width: 920px)");
   const columns = useMemo(
     () =>
       column.columns([
         column.accessor("readAt", {
-          header: "STATUS",
+          header: "읽음 상태",
           size: wide ? 112 : 96,
-          minSize: wide ? 96 : 80,
+          minSize: 96,
+          ...(!wide && { maxSize: 96 }),
+          enableResizing: wide,
           meta: { align: "center" },
           cell: ({ row }) => (
             <span
-              className={`text-sm ${row.original.readAt ? "text-muted-foreground" : "text-foreground font-medium"}`}
+              className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium ${row.original.readAt ? "text-muted-foreground" : "bg-muted text-foreground"}`}
             >
-              {row.original.readAt ? "READ" : "UNREAD"}
+              {!row.original.readAt && (
+                <span aria-hidden className="size-1.5 rounded-full bg-current" />
+              )}
+              {row.original.readAt ? "읽음" : "안 읽음"}
             </span>
           ),
         }),
         column.accessor("title", {
           header: "알림 내용",
-          size: wide ? 560 : 236,
-          minSize: wide ? 200 : 184,
+          size: wide ? 225 : 180,
+          enableResizing: false,
           cell: ({ row: { original: item } }) => {
             const Icon = item.type === "WAVEFORM_FAILED" ? CircleX : CircleCheckBig;
             return (
               <button
                 type="button"
                 disabled={pending}
-                className="focus-visible:outline-ring flex min-h-11 w-full min-w-0 items-center gap-3 rounded-sm text-left underline-offset-4 outline-none hover:underline focus-visible:outline-2 disabled:opacity-60"
+                className="focus-visible:outline-ring flex min-h-11 w-full min-w-0 items-center gap-2 rounded-sm py-1.5 text-left underline-offset-4 outline-none hover:underline focus-visible:outline-2 disabled:opacity-60 md:gap-3"
               >
                 <Icon
-                  className={`mt-[7px] size-4 shrink-0 self-start md:mt-0 md:self-auto ${item.type === "WAVEFORM_FAILED" ? "text-destructive" : "text-success"}`}
+                  className={`size-4 shrink-0 ${item.type === "WAVEFORM_FAILED" ? "text-destructive" : "text-success"}`}
                   aria-label={item.type === "WAVEFORM_FAILED" ? "실패" : "성공"}
                 />
                 <span className="min-w-0">
                   <span
-                    className={`block truncate text-sm ${item.readAt ? "text-muted-foreground" : "text-foreground font-medium"}`}
+                    className={`block text-sm [overflow-wrap:anywhere] break-keep whitespace-normal ${item.readAt ? "text-muted-foreground" : "text-foreground font-semibold"}`}
                   >
                     {item.title}
                   </span>
@@ -115,8 +118,14 @@ export function NotificationTable({
           minSize: 96,
           enableResizing: false,
           meta: { align: "end", className: "pr-5!" },
-          cell: () => (
-            <Button type="button" variant="ghost" size="sm" disabled={pending}>
+          cell: ({ row }) => (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={pending}
+              aria-label={row.original.title + " 보기"}
+            >
               보기
               <ArrowUpRight className="size-3.5" aria-hidden="true" />
             </Button>
@@ -142,19 +151,17 @@ export function NotificationTable({
   if (loading)
     emptyState = (
       <span role="status" className="inline-flex items-center gap-2">
-        <Loader2 className="size-4 animate-spin" />
+        <Loader2 className="size-4 motion-safe:animate-spin" />
         알림을 불러오고 있습니다.
       </span>
     );
 
   return (
     <DataTable.Root table={table} components={dataTableComponents}>
-      <div className="relative min-w-0" aria-busy={loading || pending}>
-        {mobileAction ? (
-          <div className="absolute top-px right-3 z-20 md:hidden">{mobileAction}</div>
-        ) : null}
+      <div className="min-w-0" aria-busy={loading || pending}>
         <AppDataTable
           caption="알림 내역 목록"
+          fillWidth="title"
           className="[&_tbody_tr[data-row-id]]:cursor-pointer max-md:[&_th]:h-11"
           onClick={(event) => {
             if (pending) return;
@@ -167,9 +174,9 @@ export function NotificationTable({
           }}
         >
           <DataTable.Header />
-          <DataTable.Body padToPageSize emptyState={emptyState} />
+          <DataTable.Body emptyState={emptyState} />
         </AppDataTable>
-        <div className="mt-4 min-h-9">
+        <div className="mt-3 min-h-9">
           {ready &&
             (totalCount > pagination.pageIndex * pagination.pageSize ||
               pagination.pageIndex === 0) && (

@@ -1,105 +1,106 @@
-import { useMediaQuery } from "@/shared/model/useMediaQuery";
-import { Input } from "@/shared/ui/input";
+import { type ReactNode, useMemo } from "react";
+import type { Control } from "react-hook-form";
+import { useWatch } from "react-hook-form";
+
+import type { AdminCheerGuideSummary } from "@/entities/cheer-guide";
+
 import { FilterSelect, ListFilterSheet } from "@/shared/ui/list-filter-sheet";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
+import { ListFilters } from "@/shared/ui/list-filters";
+import { FilterChips } from "@/shared/ui/list-layout";
 
-import { type GuideFilters as Filters, initialGuideFilters } from "../_lib/filter-guides";
+import {
+  guideChoices,
+  guideConditions,
+  guideFacets,
+  type GuideFilters as Filters,
+  initialGuideFilters,
+} from "../_lib/filter-guides";
 
-const choices = [
-  {
-    key: "mode",
-    label: "공연 모드",
-    options: [
-      ["all", "전체 모드"],
-      ["CONCERT", "콘서트"],
-      ["FESTIVAL", "페스티벌"],
-    ],
-  },
-  {
-    key: "source",
-    label: "출처",
-    options: [
-      ["all", "전체 출처"],
-      ["OFFICIAL", "공식"],
-      ["FANDOM", "팬덤"],
-      ["NONE", "공개 이력 없음"],
-    ],
-  },
-  {
-    key: "publication",
-    label: "공개 조치",
-    options: [
-      ["all", "전체 공개 조치"],
-      ["PUBLISH", "공개"],
-      ["UNPUBLISH", "공개 중단"],
-      ["NONE", "공개 이력 없음"],
-    ],
-  },
-] as const;
+type Draft = Omit<Filters, "search">;
+function fields(guides: AdminCheerGuideSummary[], filters: Filters) {
+  const counts = guideFacets(guides, filters);
+  return guideChoices.map(({ key, label, options }) => ({
+    key,
+    label,
+    value: filters[key],
+    options: options.map(([value, text]) => ({
+      value,
+      label: text + " (" + (counts[key].get(value) ?? 0) + ")",
+    })),
+  }));
+}
+
+function DraftFields({
+  guides,
+  control,
+  search,
+}: {
+  guides: AdminCheerGuideSummary[];
+  control: Control<Draft>;
+  search: string;
+}) {
+  const values = useWatch({ control });
+  return fields(guides, { ...initialGuideFilters, ...values, search }).map(
+    ({ key, label, options }) => (
+      <FilterSelect key={key} label={label} control={control} name={key}>
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </FilterSelect>
+    ),
+  );
+}
+
 export function GuideFilters({
   filters,
+  guides,
   onChange,
   onApply,
+  actions,
 }: {
   filters: Filters;
+  guides: AdminCheerGuideSummary[];
   onChange: (key: keyof Filters, value: string) => void;
-  onApply: (values: Omit<Filters, "search">) => void;
+  onApply: (values: Draft & { search?: string }) => void | Promise<unknown>;
+  actions: ReactNode;
 }) {
-  const desktop = useMediaQuery("(min-width: 768px)");
-  const activeCount = choices.filter(({ key }) => filters[key] !== "all").length;
   const { search, ...values } = filters;
-  const defaults = {
-    mode: initialGuideFilters.mode,
-    source: initialGuideFilters.source,
-    publication: initialGuideFilters.publication,
-  };
-  const fields = choices.map(({ key, label, options }) => (
-    <div key={key} className="grid gap-1.5">
-      <Select value={filters[key]} onValueChange={(value) => onChange(key, value)}>
-        <SelectTrigger aria-label={label} className="w-40 data-[size=default]:h-9">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {options.map(([value, text]) => (
-            <SelectItem key={value} value={value}>
-              {text}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
-  ));
+  const choices = useMemo(() => fields(guides, filters), [guides, filters]);
+  const conditions = guideConditions(filters);
+  const chips = conditions.map(({ key, label }) => ({
+    label,
+    onRemove: () => onChange(key, "all"),
+  }));
+  if (search) chips.unshift({ label: "검색 · " + search, onRemove: () => onChange("search", "") });
   return (
-    <div className="flex min-w-0 items-center gap-2 md:flex-wrap">
-      <Input
-        aria-label="응원법 검색"
-        placeholder={desktop ? "곡 제목, 앨범, Slug 검색" : "곡·앨범 검색"}
-        value={search}
-        onChange={(event) => onChange("search", event.target.value)}
-        className="h-11 min-w-0 flex-1 md:h-9 md:max-w-xs"
-      />
-      <div className="hidden flex-wrap gap-2 md:flex">{fields}</div>
-      <ListFilterSheet
-        id="guide-filters"
-        urlBacked
-        title="응원법 필터"
-        activeCount={activeCount}
-        values={values}
-        defaults={defaults}
-        onApply={onApply}
-      >
-        {({ control }) =>
-          choices.map(({ key, label, options }) => (
-            <FilterSelect key={key} label={label} control={control} name={key}>
-              {options.map(([value, text]) => (
-                <option key={value} value={value}>
-                  {text}
-                </option>
-              ))}
-            </FilterSelect>
-          ))
+    <div className="space-y-2.5">
+      <ListFilters
+        label="응원법 검색"
+        search={search}
+        onSearch={(s) => onChange("search", s)}
+        placeholder="곡명, 앨범명, 슬러그 검색"
+        filters={choices.map((choice) => ({ ...choice, onChange: (v) => onChange(choice.key, v) }))}
+        mobile={
+          <ListFilterSheet
+            id="guide-filters"
+            urlBacked
+            title="응원법 필터"
+            activeCount={conditions.length}
+            values={values}
+            defaults={{ mode: "all", publication: "all", source: "all" }}
+            onApply={onApply}
+          >
+            {({ control }) => <DraftFields guides={guides} search={search} control={control} />}
+          </ListFilterSheet>
         }
-      </ListFilterSheet>
+      />
+      <FilterChips
+        items={chips}
+        onClear={() => void onApply(initialGuideFilters)}
+        actions={actions}
+      />
     </div>
   );
 }

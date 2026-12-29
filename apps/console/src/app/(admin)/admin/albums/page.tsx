@@ -10,6 +10,8 @@ import { getRequestAuthorization } from "@/server/auth/request-context";
 
 import { getQueryClient } from "@/shared/api/query/get-query-client";
 
+import { AdminListSession } from "../_ui/AdminListSession";
+
 import { AdminAlbumManager } from "./_ui/AdminAlbumManager";
 
 /**
@@ -36,7 +38,9 @@ export default async function AdminAlbumsPage() {
         <HydrationBoundary state={dehydrate(queryClient)}>
           <Suspense fallback={<div className="text-muted-foreground">앨범을 불러오는 중...</div>}>
             <NuqsAdapter>
-              <AdminAlbumManager />
+              <AdminListSession>
+                <AdminAlbumManager />
+              </AdminListSession>
             </NuqsAdapter>
           </Suspense>
         </HydrationBoundary>

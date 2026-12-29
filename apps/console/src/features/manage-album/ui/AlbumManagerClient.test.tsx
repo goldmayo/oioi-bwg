@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { createHttpTestServer } from "@oioi-bwg/config/vitest/http";
 import type { QueryClient } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -22,19 +21,6 @@ const createClient = createQueryClientFixture();
 beforeHttp(() => {
   vi.spyOn(http, "delete");
   vi.spyOn(http, "get");
-});
-
-vi.mock("@/shared/ui/dialog", () => {
-  const Part = ({ children }: { children?: ReactNode }) => <>{children}</>;
-  return {
-    Dialog: ({ children, open }: { children?: ReactNode; open: boolean }) =>
-      open ? <div>{children}</div> : null,
-    DialogContent: Part,
-    DialogDescription: Part,
-    DialogFooter: Part,
-    DialogHeader: Part,
-    DialogTitle: Part,
-  };
 });
 
 const album: AdminAlbumSummary = {
@@ -88,25 +74,18 @@ afterEach(() => {
   queryClient?.clear();
 });
 
-it("검색 결과에서 사라진 앨범의 선택을 유지하고 명시적으로 해제한다", () => {
+it("일괄 작업 없는 앨범 목록은 행 선택 없이 조건을 해제한다", () => {
   renderManager();
-  fireEvent.click(screen.getByRole("checkbox", { name: `${album.name} 선택` }));
+  expect(screen.queryByRole("checkbox")).toBeNull();
   fireEvent.change(screen.getByRole("textbox", { name: "앨범 검색" }), {
     target: { value: "없음" },
   });
-  expect(screen.getByText("1개 선택됨")).toBeTruthy();
-  expect(screen.queryByRole("checkbox", { name: `${album.name} 선택` })).toBeNull();
-  fireEvent.change(screen.getByRole("textbox", { name: "앨범 검색" }), { target: { value: "" } });
-  expect(
-    screen.getByRole("checkbox", { name: `${album.name} 선택` }).getAttribute("aria-checked"),
-  ).toBe("true");
-  fireEvent.click(screen.getByRole("button", { name: "선택 해제" }));
-  expect(
-    screen.getByRole("checkbox", { name: `${album.name} 선택` }).getAttribute("aria-checked"),
-  ).toBe("false");
+  expect(screen.getByText("검색 결과가 없습니다.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "검색 · 없음 해제" }));
+  expect(screen.getByRole("link", { name: album.name })).toBeTruthy();
 });
 
-it("URL의 검색·정렬·페이지를 복원하고 검색 reset을 한 번 기록하며 URL 이동에도 선택을 유지한다", async () => {
+it("URL의 검색·정렬·페이지를 복원하고 검색 초기화를 한 번 기록한다", async () => {
   const albums = Array.from({ length: 25 }, (_, index) => ({
     ...album,
     id: `019a0170-0000-7000-8000-${String(index + 1).padStart(12, "0")}`,
@@ -117,8 +96,12 @@ it("URL의 검색·정렬·페이지를 복원하고 검색 reset을 한 번 기
   const { onUrlUpdate, navigate } = renderManager(query, albums);
   expect(screen.getByRole("textbox", { name: "앨범 검색" })).toHaveProperty("value", "mAnItO");
   expect(screen.getByText("2 / 3")).toBeTruthy();
-  fireEvent.click(screen.getByRole("checkbox", { name: "MANITO 15 선택" }));
-  expect(screen.getByText("2 / 3")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "MANITO 15" })).toBeTruthy();
+  const editUrl = new URL(
+    screen.getByRole("link", { name: "MANITO 15" }).getAttribute("href")!,
+    "http://local",
+  );
+  expect(editUrl.searchParams.get("returnTo")).toContain("#album-" + albums[14].id);
   const createUrl = new URL(
     screen.getByRole("link", { name: "앨범 추가" }).getAttribute("href")!,
     "http://local",
@@ -147,9 +130,7 @@ it("URL의 검색·정렬·페이지를 복원하고 검색 reset을 한 번 기
   await act(async () => navigate("?search=MANITO"));
   await act(async () => navigate(query));
   expect(screen.getByText("2 / 3")).toBeTruthy();
-  expect(
-    screen.getByRole("checkbox", { name: "MANITO 15 선택" }).getAttribute("aria-checked"),
-  ).toBe("true");
+  expect(screen.getByRole("link", { name: "MANITO 15" })).toBeTruthy();
   onUrlUpdate.mockClear();
   await act(async () => navigate("?search=15&page=99"));
   await waitFor(() => expect(onUrlUpdate).toHaveBeenCalledTimes(1));

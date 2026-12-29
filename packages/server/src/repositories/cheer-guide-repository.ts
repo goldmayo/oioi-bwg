@@ -16,7 +16,7 @@ export function findAdminCheerGuides(executor: DbExecutor) {
     with: {
       song: {
         columns: { id: true, title: true, slug: true, youtubeId: true },
-        with: { album: { columns: { name: true } } },
+        with: { album: { columns: { name: true, imgUrl: true } } },
       },
       currentPublication: {
         columns: { action: true },
