@@ -209,3 +209,15 @@ it("연결된 공연 모드 공개 가사는 확인 후 한 번만 저장하고 
     lrcText: "[00:10.00]새 가사",
   });
 });
+it("이관 대상이 없으면 곡 가사의 웹 표시 가능성을 안내하고 교체를 취소할 수 있다", async () => {
+  setup("edit", true, { ...song, guideWrite: undefined, cheerGuides: [] });
+  await chooseLrc();
+  expect(screen.getByText(/공개 이력이 없는 곡은 웹에 표시되는 가사/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "저장 전 확인" }));
+  const review = await screen.findByRole("dialog");
+  expect(review.textContent).toContain("응원·메아리 표시와 세부 타이밍");
+  fireEvent.click(screen.getByRole("button", { name: "계속 편집" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.getByText("concert.lrc")).toBeTruthy();
+  expect(http.patch).not.toHaveBeenCalled();
+});
