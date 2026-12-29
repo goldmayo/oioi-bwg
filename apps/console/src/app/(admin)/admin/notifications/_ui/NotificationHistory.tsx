@@ -1,13 +1,15 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import type { NotificationType } from "@oioi-bwg/contracts/notification";
 import { CheckCheck, Settings, X } from "lucide-react";
 import { Tabs } from "radix-ui";
 
+import { ApiError, ClientTransportError } from "@/shared/api/http-errors";
 import { useMediaQuery } from "@/shared/model/useMediaQuery";
 import { Button } from "@/shared/ui/button";
 import { FilterSelect, ListFilterSheet } from "@/shared/ui/list-filter-sheet";
-import { ListHeader, ListTab, ListTabs } from "@/shared/ui/list-layout";
+import { FilterChips, ListHeader, ListResults, ListTab, ListTabs } from "@/shared/ui/list-layout";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import {
   Sheet,
@@ -25,13 +27,47 @@ import { useNotificationHistory } from "../_model/use-notification-history";
 
 import { NotificationTable } from "./NotificationTable";
 
+const resultLabels = {
+  all: "전체 작업 결과",
+  WAVEFORM_SUCCEEDED: "파형 생성 성공",
+  WAVEFORM_FAILED: "파형 생성 실패",
+} satisfies Record<NotificationType | "all", string>;
+
 export function NotificationHistory({ selectedId }: { selectedId?: string }) {
   const wide = useMediaQuery("(min-width: 768px)");
   const { accountId } = useNotificationContext();
   const history = useNotificationHistory(accountId, selectedId);
   const { actions, filters, query } = history;
-  const markAllDisabled = !history.unreadCount || actions.all.isPending || query.isPending;
-  const markAllRead = () => actions.all.mutate();
+  const panel = useRef<HTMLDivElement>(null);
+  const pending = actions.read.isPending || actions.all.isPending;
+  const hasResult = filters.result !== "all";
+  const showScope = hasResult && history.unreadCount > 0;
+  useEffect(() => {
+    if (
+      filters.view === "unread" &&
+      actions.read.isSuccess &&
+      document.activeElement === document.body
+    )
+      panel.current?.focus();
+  }, [actions.read.isSuccess, filters.view]);
+
+  const status =
+    query.error instanceof ApiError || query.error instanceof ClientTransportError
+      ? query.error.status
+      : undefined;
+  if (status === 401 || status === 403) {
+    return (
+      <div role="alert" className="space-y-3 p-4 text-sm">
+        <p>{status === 401 ? "로그인이 만료되었습니다." : "알림 내역을 볼 권한이 없습니다."}</p>
+        <Button asChild>
+          <a href="/admin-access">다시 로그인</a>
+        </Button>
+      </div>
+    );
+  }
+  function refresh() {
+    void query.refetch();
+  }
   return (
     <section className="min-w-0 p-4 md:px-5 md:py-4">
       <div className="w-full space-y-3 md:space-y-4">
@@ -40,12 +76,7 @@ export function NotificationHistory({ selectedId }: { selectedId?: string }) {
           compactOnMobile
           description="작업 결과와 놓친 알림을 확인합니다."
           action={
-            wide ? (
-              <Button variant="secondary" disabled={markAllDisabled} onClick={markAllRead}>
-                <CheckCheck className="size-4" />
-                모두 읽음
-              </Button>
-            ) : (
+            !wide && (
               <Sheet>
                 <SheetTrigger asChild>
                   <Button
@@ -113,9 +144,11 @@ export function NotificationHistory({ selectedId }: { selectedId?: string }) {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">전체 작업 결과</SelectItem>
-                  <SelectItem value="WAVEFORM_SUCCEEDED">파형 생성 성공</SelectItem>
-                  <SelectItem value="WAVEFORM_FAILED">파형 생성 실패</SelectItem>
+                  {Object.entries(resultLabels).map(([value, label]) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
               <ListFilterSheet
@@ -129,16 +162,55 @@ export function NotificationHistory({ selectedId }: { selectedId?: string }) {
               >
                 {({ control }) => (
                   <FilterSelect label="작업 결과" control={control} name={"result"}>
-                    <option value="all">전체 결과</option>
-                    <option value="WAVEFORM_SUCCEEDED">파형 생성 성공</option>
-                    <option value="WAVEFORM_FAILED">파형 생성 실패</option>
+                    {Object.entries(resultLabels).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
                   </FilterSelect>
                 )}
               </ListFilterSheet>
             </div>
             {wide ? <BrowserNotificationSwitch /> : null}
           </div>
-          <Tabs.Content value={filters.view} className="min-w-0 space-y-4 outline-none">
+          {hasResult && (
+            <FilterChips
+              items={[
+                {
+                  label: resultLabels[filters.result],
+                  onRemove: () => void history.changeResult("all"),
+                },
+              ]}
+            />
+          )}
+          <Tabs.Content
+            ref={panel}
+            value={filters.view}
+            className="focus-visible:outline-ring min-w-0 space-y-3"
+          >
+            <ListResults
+              title="알림"
+              count={query.data?.totalCount}
+              onRefresh={query.isError || !query.data ? undefined : refresh}
+              refreshing={query.isFetching}
+              actions={
+                <Button
+                  variant="outline"
+                  disabled={!history.unreadCount || pending}
+                  aria-describedby={showScope ? "notification-read-scope" : undefined}
+                  onClick={() => actions.all.mutate()}
+                >
+                  <CheckCheck className="size-4" />
+                  모두 읽음
+                </Button>
+              }
+            />
+            {showScope && (
+              <p id="notification-read-scope" className="text-muted-foreground text-sm">
+                모두 읽음은 필터 밖의 알림을 포함해 계정 전체 알림 {history.unreadCount}개에
+                적용됩니다.
+              </p>
+            )}
             {(actions.read.isError || actions.all.isError) && (
               <p role="alert" className="text-destructive text-sm">
                 읽음 처리를 완료하지 못했습니다. 다시 선택해 주세요.
@@ -151,14 +223,12 @@ export function NotificationHistory({ selectedId }: { selectedId?: string }) {
             )}
             {query.isError && (
               <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
-                <p>알림을 불러오지 못했습니다.</p>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => {
-                    void query.refetch();
-                  }}
-                >
+                <p>
+                  {query.data
+                    ? "알림을 갱신하지 못했습니다. 이전 결과를 표시합니다."
+                    : "알림을 불러오지 못했습니다."}
+                </p>
+                <Button variant="secondary" size="sm" disabled={query.isFetching} onClick={refresh}>
                   다시 시도
                 </Button>
               </div>
@@ -170,22 +240,10 @@ export function NotificationHistory({ selectedId }: { selectedId?: string }) {
                 pagination={history.pagination}
                 onPaginationChange={history.changePagination}
                 onOpen={actions.open}
-                mobileAction={
-                  wide ? undefined : (
-                    <Button
-                      variant="ghost"
-                      className="decoration-muted-foreground/60 h-11 px-2 underline underline-offset-4 disabled:no-underline"
-                      disabled={markAllDisabled}
-                      onClick={markAllRead}
-                    >
-                      모두 읽음
-                    </Button>
-                  )
-                }
-                pending={actions.read.isPending || actions.all.isPending}
+                pending={pending}
                 loading={query.isPending}
                 ready={!!query.data}
-                hasFilter={filters.view !== "all" || filters.result !== "all"}
+                hasFilter={filters.view !== "all" || hasResult}
               />
             )}
           </Tabs.Content>

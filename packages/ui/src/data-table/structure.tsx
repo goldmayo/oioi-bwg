@@ -30,7 +30,11 @@ export function Table({
   children,
   className = "",
   ...props
-}: ComponentProps<"table"> & { caption: string; fillWidth?: boolean; viewportClassName?: string }) {
+}: ComponentProps<"table"> & {
+  caption: string;
+  fillWidth?: boolean | string;
+  viewportClassName?: string;
+}) {
   const table = useTableContext();
   return (
     <fillWidthContext.Provider value={fillWidth}>
@@ -60,10 +64,12 @@ export function Table({
                   {(table.options.features.columnVisibilityFeature
                     ? table.getVisibleLeafColumns()
                     : table.getAllLeafColumns()
-                  ).map((column, index, columns) => (
+                  ).map((column) => (
                     <col
                       key={column.id}
-                      style={{ width: index === columns.length - 1 ? undefined : column.getSize() }}
+                      style={{
+                        width: isFillColumn(column, fillWidth) ? undefined : column.getSize(),
+                      }}
                     />
                   ))}
                 </colgroup>
@@ -236,6 +242,9 @@ export function Body({
                   key={row.id}
                   data-row-id={row.id}
                   data-region={region}
+                  data-selected={
+                    features.rowSelectionFeature && row.getIsSelected() ? "" : undefined
+                  }
                   className="hover:bg-accent/30 border-b transition-colors last:border-0"
                 >
                   {(features.columnVisibilityFeature

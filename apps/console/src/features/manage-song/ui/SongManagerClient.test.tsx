@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { albumQueryKeys } from "@/entities/album";
@@ -61,12 +62,14 @@ it("필터 밖 선택도 원본 순서의 JSON으로 내려받고 권한 회수 
   });
   const view = render(
     <QueryClientProvider client={client}>
-      <SongManagerClient canManage />
+      <NuqsTestingAdapter hasMemory>
+        <SongManagerClient canManage />
+      </NuqsTestingAdapter>
     </QueryClientProvider>,
   );
-  expect(screen.queryByRole("button", { name: /waveform 작업 파일 다운로드/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /파형 작업 파일 다운로드/ })).toBeNull();
   fireEvent.click(screen.getByRole("checkbox", { name: "마지막 곡 선택" }));
-  fireEvent.click(screen.getByRole("button", { name: "waveform 작업 파일 다운로드 (1)" }));
+  fireEvent.click(screen.getByRole("button", { name: "파형 작업 파일 다운로드 (1곡)" }));
   expect(screen.getByRole("alert").textContent).toBe("다운로드 실패");
   fireEvent.click(screen.getByRole("checkbox", { name: "첫 곡 선택" }));
   expect(screen.queryByRole("alert")).toBeNull();
@@ -74,10 +77,19 @@ it("필터 밖 선택도 원본 순서의 JSON으로 내려받고 권한 회수 
     target: { value: "미선택" },
   });
   expect(screen.queryByRole("checkbox", { name: "첫 곡 선택" })).toBeNull();
+  expect(screen.getByText(/필터 밖 2개/)).toBeTruthy();
+  expect(screen.getByText("필터 밖 선택도 다운로드에 포함됩니다.")).toBeTruthy();
+  const link = new URL(
+    screen.getByRole("link", { name: "미선택 곡" }).getAttribute("href")!,
+    "http://local",
+  );
+  const list = new URL(link.searchParams.get("returnTo")!, "http://local");
+  expect(list.pathname).toBe("/admin/songs");
+  expect(list.searchParams.get("search")).toBe("미선택");
   expect(
     screen.getByRole("checkbox", { name: "미선택 곡 선택" }).getAttribute("aria-checked"),
   ).toBe("false");
-  fireEvent.click(screen.getByRole("button", { name: "waveform 작업 파일 다운로드 (2)" }));
+  fireEvent.click(screen.getByRole("button", { name: "파형 작업 파일 다운로드 (2곡)" }));
   expect(filename).toMatch(/^oioi-operator-waveform_\d{8}_\d{6}_\d{3}_KST\.json$/);
   expect(createObjectURL).toHaveBeenCalledTimes(2);
   expect(createObjectURL.mock.calls[1]).toHaveLength(1);
@@ -93,10 +105,12 @@ it("필터 밖 선택도 원본 순서의 JSON으로 내려받고 권한 회수 
   });
   view.rerender(
     <QueryClientProvider client={client}>
-      <SongManagerClient canManage={false} />
+      <NuqsTestingAdapter hasMemory>
+        <SongManagerClient canManage={false} />
+      </NuqsTestingAdapter>
     </QueryClientProvider>,
   );
-  const download = screen.getByRole("button", { name: "waveform 작업 파일 다운로드 (2)" });
+  const download = screen.getByRole("button", { name: "파형 작업 파일 다운로드 (2곡)" });
   expect(download.hasAttribute("disabled")).toBe(true);
   fireEvent.click(download);
   expect(createObjectURL).toHaveBeenCalledTimes(2);

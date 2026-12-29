@@ -7,12 +7,16 @@ import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { VisibilityIcon } from "@/shared/ui/visibility-icon";
 
+import { withSongList } from "../model/song-list-search-params";
+
 import "./song-title-transition.css";
 
 export function SongInformation({
   song,
   canManage,
+  returnTo,
 }: {
+  returnTo?: string;
   song: AdminSongInformation;
   canManage: boolean;
 }) {
@@ -28,14 +32,18 @@ export function SongInformation({
           </div>
           {canManage && (
             <Button variant="ghost" size="sm" asChild>
-              <a href={adminLinks.songEdit(song.id)}>
+              <a href={withSongList(adminLinks.songEdit(song.id), returnTo)}>
                 <Pencil />
                 편집
               </a>
             </Button>
           )}
         </header>
-        <SongGuideSummary song={song} canManage={canManage} />
+        <SongGuideSummary
+          song={song}
+          canManage={canManage}
+          returnHref={withSongList(adminLinks.song(song.id), returnTo)}
+        />
         <section className="border-border space-y-2 border-t pt-4" aria-labelledby="song-lyrics">
           <h2 id="song-lyrics" className="text-sm font-semibold">
             가사

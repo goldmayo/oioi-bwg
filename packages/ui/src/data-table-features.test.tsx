@@ -30,12 +30,13 @@ const layoutColumns = layoutColumn.columns([
   layoutColumn.accessor("name", { header: "이름", size: 160 }),
   layoutColumn.display({ id: "actions", header: "관리", size: 80, enableResizing: false }),
 ]);
-function WidthLayout({ fillWidth }: { fillWidth: boolean }) {
+function WidthLayout({ fillWidth }: { fillWidth: boolean | string }) {
   const table = layout.useAppTable({ columns: layoutColumns, data: [{ id: 1, name: "곡" }] });
   return (
     <DataTable.Root table={table}>
       <button onClick={() => table.setColumnSizing({ id: 140 })}>번호 확장</button>
       <button onClick={() => table.getColumn("actions")?.toggleVisibility(false)}>관리 숨김</button>
+      <button onClick={() => table.getColumn("name")?.toggleVisibility(false)}>이름 숨김</button>
       <DataTable.Table caption="너비 배분" fillWidth={fillWidth}>
         <DataTable.Header />
         <DataTable.Body />
@@ -43,6 +44,20 @@ function WidthLayout({ fillWidth }: { fillWidth: boolean }) {
     </DataTable.Root>
   );
 }
+
+it("가변 열을 지정하면 관리 열은 고정 폭을 유지하고 지정 열을 숨기면 마지막 열이 늘어난다", () => {
+  render(<WidthLayout fillWidth="name" />);
+  const table = screen.getByRole("table", { name: "너비 배분" });
+  const widths = (selector: string) =>
+    Array.from(table.querySelectorAll<HTMLElement>(selector), (cell) => cell.style.width);
+  for (const selector of ["col", "th", "td"]) {
+    expect(widths(selector)).toEqual(["100px", "", "80px"]);
+  }
+  expect(screen.queryByRole("separator", { name: "이름 크기 조절" })).toBeNull();
+  fireEvent.click(screen.getByText("이름 숨김"));
+  expect(widths("col")).toEqual(["100px", ""]);
+  expect(table.style.minWidth).toBe("180px");
+});
 
 it("본문 채우기는 마지막 열에만 여유 공간을 주고 앞선 열은 sizing 변경을 그대로 반영한다", () => {
   const view = render(<WidthLayout fillWidth />);

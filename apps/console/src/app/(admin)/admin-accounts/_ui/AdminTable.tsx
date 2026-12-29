@@ -1,6 +1,7 @@
 import { type ReactNode, useMemo } from "react";
 import { SYSTEM_ROLE } from "@oioi-bwg/contracts/authorization";
 import { DataTable } from "@oioi-bwg/ui/data-table";
+import type { PaginationState, SortingState } from "@tanstack/react-table";
 import { ShieldCheck } from "lucide-react";
 
 import type { AdminOverview } from "@/entities/console-admin";
@@ -28,9 +29,11 @@ const expiry = new Intl.DateTimeFormat("ko-KR", {
 });
 type Entry = { id: string; name: string; detail: string; expiresAt?: string; actions: ReactNode };
 const column = createAppColumnHelper<Entry>();
-type Section = "members" | "roles" | "invitations";
+export type AdminSection = keyof AdminOverview;
+export type AdminTableState = { pagination: PaginationState; sorting: SortingState };
+const initialState: AdminTableState = { pagination: { pageIndex: 0, pageSize: 10 }, sorting: [] };
 
-function entries(section: Section, data: AdminOverview): Entry[] {
+function entries(section: AdminSection, data: AdminOverview): Entry[] {
   if (section === "roles")
     return data.roles.map((role) => {
       const inUse =
@@ -111,27 +114,39 @@ export function AdminTable({
   section,
   label,
   data,
+  state = initialState,
+  onChange,
 }: {
-  section: Section;
+  section: AdminSection;
   label: string;
   data: AdminOverview;
+  state?: AdminTableState;
+  onChange: (next: AdminTableState) => void;
 }) {
   "use no memo";
-  const wide = useMediaQuery("(min-width: 768px)");
-  const narrow = useMediaQuery("(max-width: 359px)");
+  const wide = useMediaQuery("(min-width: 920px)");
   const rows = useMemo(() => entries(section, data), [section, data]);
+  const {
+    sorting,
+    pagination: { pageIndex, pageSize },
+  } = state;
+  const lastPage = Math.max(0, Math.ceil(rows.length / pageSize) - 1);
+  const pagination = { pageIndex: Math.min(pageIndex, lastPage), pageSize };
   const columns = useMemo(
     () =>
       column.columns([
         column.accessor("name", {
           header: section === "roles" ? "역할 이름" : "이메일",
-          size: wide ? 278 : narrow ? 146 : 185,
+          size: wide ? 278 : 144,
+          minSize: 144,
+          ...(!wide && { maxSize: 144 }),
+          enableResizing: wide,
           cell: ({ row: { original: item } }) => (
             <div className="py-2 whitespace-normal">
-              <span className="block text-sm font-medium [overflow-wrap:anywhere]">
+              <span className="block text-sm font-semibold [overflow-wrap:anywhere]">
                 {item.name}
                 {section !== "roles" && (
-                  <span className="text-muted-foreground ml-2 inline-block font-mono text-xs">
+                  <span className="text-muted-foreground block font-mono text-xs font-normal">
                     #{item.id.slice(-8)}
                   </span>
                 )}
@@ -152,7 +167,8 @@ export function AdminTable({
               : section === "members"
                 ? "역할"
                 : "역할 · 만료 시간",
-          size: 344,
+          size: 244,
+          enableResizing: false,
           cell: ({ row }) => (
             <span className="block py-2 [overflow-wrap:anywhere] whitespace-normal">
               {row.original.detail}
@@ -163,7 +179,7 @@ export function AdminTable({
         column.display({
           id: "actions",
           header: "관리",
-          size: 136,
+          size: wide ? 152 : 136,
           enableResizing: false,
           meta: { align: "end" },
           cell: ({ row }) => (
@@ -171,18 +187,26 @@ export function AdminTable({
           ),
         }),
       ]),
-    [section, wide, narrow],
+    [section, wide],
   );
   const table = useAppTable({
     columns,
     data: rows,
     getRowId: (item) => item.id,
     enableRowSelection: false,
-    state: { columnVisibility: { detail: wide } },
+    autoResetPageIndex: false,
+    state: { columnVisibility: { detail: wide }, pagination, sorting },
+    onPaginationChange: (update) =>
+      onChange({ sorting, pagination: typeof update === "function" ? update(pagination) : update }),
+    onSortingChange: (update) =>
+      onChange({
+        sorting: typeof update === "function" ? update(sorting) : update,
+        pagination: { pageSize, pageIndex: 0 },
+      }),
   });
   return (
     <DataTable.Root table={table} components={dataTableComponents}>
-      <AppDataTable caption={label + " 목록"}>
+      <AppDataTable caption={label + " 목록"} fillWidth={wide ? "detail" : "name"}>
         <DataTable.Header />
         <DataTable.Body
           emptyState={
@@ -197,7 +221,9 @@ export function AdminTable({
         />
       </AppDataTable>
       {rows.length > 10 && (
-        <DataTable.Pagination label={label + " 목록 페이지"} pageSizes={[10, 20, 50]} />
+        <div className="mt-3">
+          <DataTable.Pagination label={label + " 목록 페이지"} pageSizes={[10, 20, 50]} />
+        </div>
       )}
     </DataTable.Root>
   );

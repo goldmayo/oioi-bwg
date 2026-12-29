@@ -57,19 +57,41 @@ afterEach(cleanup);
 it("마지막·빈 페이지도 높이를 예약하고 현재 항목 범위를 표시한다", async () => {
   const user = userEvent.setup();
   const view = render(<Fixture data={items} />);
-  expect(screen.getByText("1-2 of 3")).toBeInTheDocument();
+  expect(screen.getByText("1–2 / 3개")).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "다음" }));
-  expect(screen.getByText("3-3 of 3")).toBeInTheDocument();
+  expect(screen.getByText("3–3 / 3개")).toBeInTheDocument();
   expect(screen.getByRole("table").querySelector("[data-table-padding]")).toHaveAttribute(
     "aria-hidden",
     "true",
   );
   view.rerender(<Fixture data={[]} />);
-  await waitFor(() => expect(screen.getByText("0-0 of 0")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByText("0–0 / 0개")).toBeInTheDocument());
   expect(screen.getByText("일치하는 항목이 없습니다.")).toBeInTheDocument();
 });
 
 describe("Data Table 사용자 동작", () => {
+  it("페이지 번호를 축약하고 키보드로 처음·끝·중간 페이지로 이동한다", async () => {
+    const user = userEvent.setup();
+    render(<Fixture data={Array.from({ length: 39 }, (_, id) => ({ id, name: `행 ${id}` }))} />);
+    const nav = within(screen.getByRole("navigation", { name: "목록 페이지" }));
+    const first = nav.getByRole("button", { name: "첫 페이지" });
+    const last = nav.getByRole("button", { name: "마지막 페이지" });
+    expect(first).toBeDisabled();
+    expect(nav.getAllByRole("button", { name: /^\d+페이지$/ })).toHaveLength(6);
+    await user.click(nav.getByRole("button", { name: "5페이지" }));
+    expect(nav.getByRole("button", { name: "5페이지" })).toHaveAttribute("aria-current", "page");
+    expect(nav.getAllByText("…")).toHaveLength(2);
+    expect(nav.getByText("9–10 / 39개")).toBeInTheDocument();
+    last.focus();
+    await user.keyboard("{Enter}");
+    expect(last).toBeDisabled();
+    expect(nav.getByText("39–39 / 39개")).toBeInTheDocument();
+    first.focus();
+    await user.keyboard("{Enter}");
+    expect(nav.getByText("1–2 / 39개")).toBeInTheDocument();
+    expect(first).toBeDisabled();
+  });
+
   it("키보드 정렬이 전체 목록에 적용된 뒤 페이지를 이동한다", async () => {
     const user = userEvent.setup();
     render(<Fixture data={items} />);
@@ -109,7 +131,36 @@ describe("Data Table 사용자 동작", () => {
     expect(screen.getByText("일치하는 항목이 없습니다.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "이전" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "다음" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "첫 페이지" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "마지막 페이지" })).toBeDisabled();
   });
+});
+
+function ServerPages({ pageCount }: { pageCount: number }) {
+  const table = useAppTable({
+    data: items,
+    columns,
+    manualPagination: true,
+    pageCount,
+    initialState: { pagination: { pageIndex: 2, pageSize: 3 } },
+  });
+  return (
+    <DataTable.Root table={table}>
+      <DataTable.Pagination />
+    </DataTable.Root>
+  );
+}
+
+it("서버가 전체 건수를 주지 않으면 현재 범위만 표시하고 마지막을 모르면 끝 이동을 막는다", () => {
+  const view = render(<ServerPages pageCount={-1} />);
+  expect(screen.getByText("7–9개")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "마지막 페이지" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "다음" })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: /^\d+페이지$/ })).toBeNull();
+  view.rerender(<ServerPages pageCount={50} />);
+  expect(screen.getByText("7–9개")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "마지막 페이지" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "50페이지" })).toBeInTheDocument();
 });
 
 function AlignedFixture({ align }: { align: "start" | "center" | "end" }) {

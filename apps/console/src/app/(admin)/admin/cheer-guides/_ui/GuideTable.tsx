@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import { DataTable } from "@oioi-bwg/ui/data-table";
 import type {
   ColumnFiltersState,
@@ -9,10 +9,13 @@ import type {
   SortingState,
 } from "@tanstack/react-table";
 import { filterFn_equals } from "@tanstack/react-table";
+import { Disc3, MicVocal, Tent } from "lucide-react";
 
 import type { AdminCheerGuideSummary } from "@/entities/cheer-guide";
 
 import { adminLinks, adminPaths } from "@/shared/config/admin-routes";
+import { cn } from "@/shared/lib/utils";
+import { useListPosition } from "@/shared/model/use-list-pagination";
 import { useMediaQuery } from "@/shared/model/useMediaQuery";
 import { Checkbox } from "@/shared/ui/checkbox";
 import {
@@ -21,18 +24,30 @@ import {
   dataTableComponents,
   useAppTable,
 } from "@/shared/ui/data-table";
+import { ListResults, SelectionSummary } from "@/shared/ui/list-layout";
 import {
   TableActionsHeader,
   TableDeleteAction,
   TableEditAction,
   TableRowActions,
 } from "@/shared/ui/table-row-actions";
+import { TableSettings, TableSort, useTableSettings } from "@/shared/ui/table-settings";
 
-import { type GuideFilters, guideHistoryFilter, guideSearchFilter } from "../_lib/filter-guides";
+import {
+  guideChoices,
+  type GuideFilters,
+  guideHistoryFilter,
+  guideSearchFilter,
+} from "../_lib/filter-guides";
 
+const sortColumns = [
+  { id: "song", label: "곡" },
+  ...guideChoices.map(({ key, label }) => ({ id: key, label })),
+];
 const column = createAppColumnHelper<AdminCheerGuideSummary>();
 
 function guideEditorHref(guide: AdminCheerGuideSummary, returnTo?: string) {
+  if (returnTo) returnTo += "#guide-" + guide.id;
   if (guide.draftEditorAvailable)
     return adminLinks.guideEdit(guide.id, returnTo ?? adminPaths.guideList);
   if (guide.editorAvailable && guide.song.slug) {
@@ -54,35 +69,28 @@ function PublicationState({ guide }: { guide: AdminCheerGuideSummary }) {
   const action = guide.currentPublication?.action;
   const label = action ? (action === "PUBLISH" ? "공개 중" : "공개 중단") : "이력 없음";
   return (
-    <span className="text-foreground inline-flex items-center gap-1.5 text-xs font-semibold">
+    <span
+      className={cn(
+        "text-muted-foreground inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium",
+        action === "PUBLISH" ? "bg-success/10 text-success" : action ? "bg-muted" : "",
+      )}
+    >
       <span
         aria-hidden
-        className={`size-2 rounded-full border ${action === "PUBLISH" ? "border-success bg-success" : "border-muted-foreground"}`}
+        className={cn("size-1.5 rounded-full border border-current", action && "bg-current")}
       />
       {label}
     </span>
   );
 }
 
-export function GuideTable({
-  guides,
-  filters,
-  selectedCount,
-  sorting,
-  pagination,
-  onSortingChange,
-  onPaginationChange,
-  onPageOverflow,
-  returnTo,
-  canManage,
-  hasFilter,
-  selection,
-  onSelectionChange,
-  onDelete,
-}: {
+type GuideTableProps = {
   guides: AdminCheerGuideSummary[];
   filters: GuideFilters;
   selectedCount: number;
+  selectionActions?: ReactNode;
+  onRefresh?: () => void;
+  refreshing?: boolean;
   sorting?: SortingState;
   pagination?: PaginationState;
   onSortingChange?: OnChangeFn<SortingState>;
@@ -94,16 +102,37 @@ export function GuideTable({
   selection: RowSelectionState;
   onSelectionChange: OnChangeFn<RowSelectionState>;
   onDelete: (guide: AdminCheerGuideSummary) => void;
+};
+
+function useGuideColumns({
+  canManage,
+  onDelete,
+  returnTo,
+  wide,
+  cover,
+}: Pick<GuideTableProps, "canManage" | "onDelete" | "returnTo"> & {
+  wide: boolean;
+  cover: boolean;
 }) {
-  "use no memo";
-  const wide = useMediaQuery("(min-width: 768px)");
-  const columns = useMemo(
+  return useMemo(
     () =>
       column.columns([
         column.display({
           id: "selection",
-          header: "선택",
-          size: wide ? 56 : 40,
+          header: ({ table }) =>
+            canManage && table.getRowModel().rows.length > 0 ? (
+              <Checkbox
+                aria-label="현재 페이지 전체 선택"
+                checked={
+                  table.getIsAllPageRowsSelected() ||
+                  (table.getIsSomePageRowsSelected() && "indeterminate")
+                }
+                onCheckedChange={(v) => table.toggleAllPageRowsSelected(v === true)}
+              />
+            ) : (
+              <span className="sr-only">선택</span>
+            ),
+          size: wide ? 48 : 40,
           minSize: 40,
           enableResizing: false,
           meta: { align: "center" },
@@ -119,52 +148,89 @@ export function GuideTable({
         column.accessor((guide) => guide.song.title, {
           id: "song",
           header: "곡",
-          size: wide ? 310 : 194,
-          minSize: 160,
+          size: wide ? 200 : 140,
+          minSize: 136,
+          enableResizing: false,
           cell: ({ row: { original: guide } }) => {
             const { song } = guide;
             const href = canManage ? guideEditorHref(guide, returnTo) : undefined;
             return (
-              <div className="min-w-0">
-                {href ? (
-                  <a
-                    href={href}
-                    title={song.title}
-                    className="text-foreground focus-visible:ring-ring block truncate rounded-sm font-medium underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:outline-none"
+              <div className="flex min-w-0 items-center gap-2 md:gap-3">
+                {cover && (
+                  <span
+                    aria-hidden
+                    className="bg-muted text-muted-foreground relative grid size-8 shrink-0 place-items-center overflow-hidden rounded-md md:size-[calc(var(--data-table-row-height)*0.64)]"
                   >
-                    {song.title || "제목 없음"}
-                  </a>
-                ) : (
-                  <span title={song.title} className="text-foreground block truncate font-medium">
-                    {song.title || "제목 없음"}
+                    <Disc3 className="size-4" />
+                    {song.albumImageUrl?.startsWith("https://") && (
+                      // oxlint-disable-next-line nextjs/no-img-element -- 관리 표지는 CDN 원본에서 불러온다.
+                      <img
+                        alt=""
+                        key={song.albumImageUrl}
+                        src={song.albumImageUrl}
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                        className="absolute inset-0 size-full object-cover"
+                        onError={(e) => {
+                          e.currentTarget.hidden = true;
+                        }}
+                      />
+                    )}
                   </span>
                 )}
-                <span
-                  className="text-muted-foreground block truncate text-xs"
-                  title={song.albumName}
-                >
-                  {song.albumName}
-                </span>
-                {!wide && (
-                  <div className="text-muted-foreground mt-1 flex flex-wrap items-center gap-x-2 text-xs">
-                    <span>
-                      {modeLabel(guide)}
-                      {guide.currentPublication && ` · ${sourceLabel(guide)}`}
+                <div className="min-w-0 text-left">
+                  {href ? (
+                    <a
+                      href={href}
+                      id={"guide-" + guide.id}
+                      title={song.title}
+                      className="text-foreground focus-visible:ring-ring block scroll-mt-16 truncate rounded-sm font-semibold underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:outline-none max-md:line-clamp-2 max-md:break-keep max-md:whitespace-normal"
+                    >
+                      {song.title || "제목 없음"}
+                    </a>
+                  ) : (
+                    <span
+                      title={song.title}
+                      className="text-foreground block truncate font-semibold max-md:line-clamp-2 max-md:break-keep max-md:whitespace-normal"
+                    >
+                      {song.title || "제목 없음"}
                     </span>
-                    <PublicationState guide={guide} />
-                  </div>
-                )}
+                  )}
+                  <span
+                    className="text-muted-foreground block truncate text-xs"
+                    title={song.albumName}
+                  >
+                    {song.albumName}
+                  </span>
+                  {!wide && (
+                    <div className="text-muted-foreground mt-1 flex flex-wrap items-center gap-x-2 text-xs">
+                      <span>
+                        {modeLabel(guide)}
+                        {guide.currentPublication && ` · ${sourceLabel(guide)}`}
+                      </span>
+                      <PublicationState guide={guide} />
+                    </div>
+                  )}
+                </div>
               </div>
             );
           },
         }),
         column.accessor("mode", {
           filterFn: filterFn_equals,
-          header: "모드",
+          header: "공연 모드",
           meta: { align: "center" },
-          size: 120,
+          size: 156,
           minSize: 96,
-          cell: ({ row }) => modeLabel(row.original),
+          cell: ({ row }) => {
+            const Icon = row.original.mode === "CONCERT" ? MicVocal : Tent;
+            return (
+              <span className="inline-flex items-center gap-2">
+                <Icon aria-hidden className="text-muted-foreground size-4" />
+                {modeLabel(row.original)}
+              </span>
+            );
+          },
         }),
         column.accessor((guide) => guide.currentPublication?.sourceType ?? "", {
           id: "source",
@@ -179,7 +245,7 @@ export function GuideTable({
           id: "publication",
           filterFn: guideHistoryFilter,
           header: "공개 상태",
-          size: 150,
+          size: 168,
           minSize: 125,
           meta: { align: "center" },
           cell: ({ row }) => <PublicationState guide={row.original} />,
@@ -188,9 +254,9 @@ export function GuideTable({
           id: "actions",
           enableResizing: false,
           header: () => <TableActionsHeader />,
-          meta: { align: "end", label: "관리", className: "pr-5!" },
+          meta: { align: "end", label: "관리", className: "md:pr-5!" },
           size: wide ? 72 : 48,
-          minSize: 72,
+          minSize: 48,
           cell: ({ row: { original: guide } }) => {
             const editorHref = guideEditorHref(guide, returnTo);
             return (
@@ -214,8 +280,34 @@ export function GuideTable({
           },
         }),
       ]),
-    [canManage, wide, onDelete, returnTo],
+    [canManage, wide, onDelete, returnTo, cover],
   );
+}
+
+export function GuideTable({
+  guides,
+  filters,
+  selectedCount,
+  selectionActions,
+  onRefresh,
+  refreshing,
+  sorting,
+  pagination,
+  onSortingChange,
+  onPaginationChange,
+  onPageOverflow,
+  returnTo,
+  canManage,
+  hasFilter,
+  selection,
+  onSelectionChange,
+  onDelete,
+}: GuideTableProps) {
+  "use no memo";
+  const wide = useMediaQuery("(min-width: 768px)");
+  const settings = useTableSettings();
+  const cover = settings.visibility.cover !== false;
+  const columns = useGuideColumns({ canManage, onDelete, returnTo, wide, cover });
   const columnFilters = useMemo<ColumnFiltersState>(
     () =>
       [
@@ -234,7 +326,9 @@ export function GuideTable({
       globalFilter: filters.search,
       ...(sorting ? { sorting } : {}),
       ...(pagination ? { pagination } : {}),
-      columnVisibility: { mode: wide, source: wide, publication: wide },
+      columnVisibility: wide
+        ? settings.visibility
+        : { mode: false, source: false, publication: false },
     },
     globalFilterFn: guideSearchFilter,
     getColumnCanGlobalFilter: (column) => column.id === "song",
@@ -246,71 +340,66 @@ export function GuideTable({
     getRowId: (guide) => guide.id,
     initialState: { pagination: { pageIndex: 0, pageSize: 10 } },
   });
-  useEffect(() => {
-    if (!pagination) return;
-    const lastPageIndex = Math.max(
-      0,
-      Math.ceil(table.getFilteredRowModel().rows.length / pagination.pageSize) - 1,
-    );
-    if (pagination.pageIndex > lastPageIndex) onPageOverflow?.(lastPageIndex);
-  }, [guides, filters, onPageOverflow, pagination, table]);
+  useListPosition("guide-", table.getSortedRowModel().rows, pagination, onPageOverflow);
   return (
     <DataTable.Root table={table} components={dataTableComponents}>
-      <div className="min-w-0 space-y-4">
-        {selectedCount > 0 && (
-          <table.Subscribe selector={(state) => state}>
-            {() => {
-              const filteredSelectedCount = table.getFilteredSelectedRowModel().rows.length;
-              return (
-                <p role="status" className="text-muted-foreground text-sm">
-                  현재 조건 안 {filteredSelectedCount}개 · 조건 밖{" "}
-                  {selectedCount - filteredSelectedCount}개
-                  {selectedCount > filteredSelectedCount && (
-                    <span className="block">선택 삭제에는 조건 밖 항목도 포함됩니다.</span>
-                  )}
-                </p>
-              );
-            }}
-          </table.Subscribe>
-        )}
-        {!wide && (
-          <label className="text-muted-foreground flex items-center justify-end gap-2 text-sm">
-            정렬
-            <select
-              aria-label="응원법 정렬"
-              className="bg-card text-foreground min-h-11 rounded-md border px-2"
-              value={
-                table.state.sorting[0]
-                  ? `${table.state.sorting[0].id}-${table.state.sorting[0].desc ? "desc" : "asc"}`
-                  : ""
-              }
-              onChange={(event) => {
-                const [id, order] = event.target.value.split("-");
-                table.setSorting(id ? [{ id, desc: order === "desc" }] : []);
-              }}
-            >
-              <option value="">기본 순서</option>
-              {[
-                ["song", "곡"],
-                ["mode", "모드"],
-                ["source", "출처"],
-                ["publication", "공개 상태"],
-              ].map(([id, label]) => (
-                <optgroup key={id} label={label}>
-                  <option value={id + "-asc"}>{label} 오름차순</option>
-                  <option value={id + "-desc"}>{label} 내림차순</option>
-                </optgroup>
-              ))}
-            </select>
-          </label>
-        )}
+      <div className="min-w-0 space-y-3">
+        <table.Subscribe selector={(state) => state}>
+          {() => {
+            const filtered = table.getFilteredSelectedRowModel().rows.length;
+            const current = table.getRowModel().rows.filter((row) => row.getIsSelected()).length;
+            return (
+              <>
+                <ListResults
+                  title="응원법"
+                  count={table.getFilteredRowModel().rows.length}
+                  onRefresh={onRefresh}
+                  refreshing={refreshing}
+                  actions={
+                    <>
+                      <TableSort
+                        label="응원법 정렬"
+                        columns={sortColumns}
+                        sorting={table.state.sorting}
+                        onSortingChange={(updater) => table.setSorting(updater)}
+                      />
+                      <TableSettings
+                        settings={settings}
+                        columns={[...sortColumns.slice(1), { id: "cover", label: "앨범 표지" }]}
+                      />
+                    </>
+                  }
+                />
+                {selectedCount > 0 && (
+                  <div className="bg-muted flex flex-wrap items-center justify-between gap-2 rounded-md p-3">
+                    <div>
+                      <SelectionSummary
+                        total={selectedCount}
+                        filtered={filtered}
+                        current={current}
+                      />
+                      {filtered < selectedCount && (
+                        <p className="text-muted-foreground text-xs">
+                          선택 삭제에는 필터 밖 항목도 포함됩니다.
+                        </p>
+                      )}
+                    </div>
+                    {selectionActions}
+                  </div>
+                )}
+              </>
+            );
+          }}
+        </table.Subscribe>
         <AppDataTable
+          fillWidth="song"
+          density={settings.density}
           caption="응원법 관리 목록"
-          className="max-md:[&_td]:h-auto max-md:[&_td]:px-2 max-md:[&_td]:py-3 max-md:[&_th]:px-2"
+          className="max-md:[&_td]:h-auto max-md:[&_td]:px-1 max-md:[&_td]:py-[calc(var(--data-table-row-height)*0.17)] max-md:[&_th]:px-1"
         >
           <DataTable.Header />
           <DataTable.Body
-            padToPageSize={wide}
+            padToPageSize={false}
             emptyState={hasFilter ? "검색 결과가 없습니다." : "등록된 응원법이 없습니다."}
           />
         </AppDataTable>
