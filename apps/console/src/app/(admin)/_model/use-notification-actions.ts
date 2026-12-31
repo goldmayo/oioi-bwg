@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import {
   type QueryClient,
   useIsMutating,
@@ -56,7 +56,6 @@ export function useNotificationActions(
   const client = useQueryClient();
   const router = useRouter();
   const confirmNavigation = useConfirmNavigation();
-  const processed = useRef<string | null>(null);
   const common = notificationReadOptions(client, accountId);
   const { mutationKey } = common;
   const pending = useIsMutating({ mutationKey }) > 0;
@@ -90,16 +89,12 @@ export function useNotificationActions(
   const { mutate: markRead } = read;
   useEffect(() => {
     const item = selected.data;
-    // 실패 후 내역을 갱신해도 이미 처리한 링크를 자동 재제출하지 않는다.
-    if (
-      !item ||
-      !selected.isSuccess ||
-      selected.isFetching ||
-      pending ||
-      processed.current === item.id
-    )
-      return;
-    processed.current = item.id;
+    if (!item || !selected.isSuccess || selected.isFetching || pending) return;
+    // 세션 재확인으로 목록을 다시 마운트해도 이미 선택한 링크를 재실행하지 않는다.
+    const url = new URL(location.href);
+    if (url.searchParams.get("notificationId") !== item.id) return;
+    url.searchParams.delete("notificationId");
+    history.replaceState(null, "", url);
     markRead(item.id, {
       onSuccess: (result) => confirmNavigation(() => router.replace(result.href)),
     });

@@ -10,6 +10,7 @@ import { http } from "@/shared/api/http-client";
 import { createQueryClientFixture } from "../../../../tests/query-client";
 
 import { InboxPushControl } from "./inbox-push-control";
+import { NotificationBell } from "./notification-bell";
 import { NotificationProvider, useNotificationContext } from "./notification-provider";
 
 const server = createHttpTestServer(window.location.href);
@@ -20,6 +21,7 @@ beforeHttp(() => {
   vi.spyOn(http, "delete");
 });
 const mocks = vi.hoisted(() => ({
+  status: "ready",
   connect: vi.fn(),
   disconnect: vi.fn(),
   router: { push: vi.fn() },
@@ -30,7 +32,8 @@ vi.mock("../_lib/push-client", () => ({
   disconnectPush: mocks.disconnect,
 }));
 vi.mock("sonner", () => ({ toast: mocks.toast }));
-vi.mock("next/navigation", () => ({ useRouter: () => mocks.router }));
+vi.mock("next/navigation", () => ({ useRouter: () => mocks.router, usePathname: () => "/" }));
+vi.mock("@/features/auth", () => ({ useSessionReview: () => ({ status: mocks.status }) }));
 const id = "019a0170-0000-7000-8000-000000000001";
 const config = {
   apiKey: "public",
@@ -42,6 +45,7 @@ const config = {
 let client: QueryClient;
 const original = Object.getOwnPropertyDescriptor(navigator, "serviceWorker");
 beforeEach(() => {
+  mocks.status = "ready";
   localStorage.clear();
   queryFixture = createClient({ defaultOptions: { mutations: { retry: false } } });
   client = queryFixture.client;
@@ -201,6 +205,43 @@ it("권한 창과 탭 복귀가 겹쳐도 한 번만 등록하며, 이전 세션
   view.unmount();
   await act(async () => permission.resolve("granted"));
   expect(http.put).not.toHaveBeenCalled();
+});
+
+it("세션 확인 중 알림함과 푸시 동기화를 닫고 같은 계정 확인 후 다시 사용할 수 있다", async () => {
+  server.use(
+    handlers.get("*/api/admin/notifications", () =>
+      HttpResponse.json({ items: [], nextCursor: null, unreadCount: 1 }),
+    ),
+  );
+  const tree = () => (
+    <queryFixture.wrapper>
+      <NotificationProvider accountId={id} config={config}>
+        <NotificationBell />
+      </NotificationProvider>
+    </queryFixture.wrapper>
+  );
+  const view = render(tree());
+  const bell = { name: "알림, 읽지 않은 알림 1개" };
+  fireEvent.click(await screen.findByRole("button", bell));
+  await screen.findByRole("button", { name: "모두 읽음" });
+  expect(http.put).toHaveBeenCalledOnce();
+  const signal = mocks.connect.mock.calls[0]![2] as AbortSignal;
+  for (const status of ["checking", "failed"]) {
+    mocks.status = status;
+    view.rerender(tree());
+    expect(signal.aborted).toBe(true);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("button", bell)).toBeNull();
+    fireEvent(window, new Event("focus"));
+    fireEvent(window, new Event("online"));
+    expect(mocks.connect).toHaveBeenCalledOnce();
+    expect(http.delete).not.toHaveBeenCalled();
+  }
+  mocks.status = "ready";
+  view.rerender(tree());
+  await screen.findByRole("button", bell);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await waitFor(() => expect(http.put).toHaveBeenCalledTimes(2));
 });
 
 it("전경 토스트 읽음 응답 유실 시 상태만 갱신하고 세션 종료 뒤 토스트의 이동을 차단한다", async () => {

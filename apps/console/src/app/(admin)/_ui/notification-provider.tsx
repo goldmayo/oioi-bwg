@@ -3,6 +3,8 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import type { PushConfig } from "@oioi-bwg/contracts/notification";
 import { useMutation } from "@tanstack/react-query";
 
+import { useSessionReview } from "@/features/auth";
+
 import { registerPushInstallation, unregisterPushInstallation } from "@/entities/notification";
 
 import { connectPush, disconnectPush } from "../_lib/push-client";
@@ -19,6 +21,7 @@ type PushState =
   | "removalUnknown";
 const context = createContext<{
   accountId: string;
+  suspended: boolean;
   pushState: PushState;
   enable: () => Promise<void>;
   disable: () => Promise<void>;
@@ -46,14 +49,17 @@ export function useNotificationContext() {
 }
 export function NotificationProvider({
   accountId,
-  config,
+  config: settings,
   children,
 }: {
   accountId: string;
   config: PushConfig | null;
   children: React.ReactNode;
 }) {
-  const receive = usePushMessages(accountId);
+  const { status } = useSessionReview();
+  const suspended = status === "checking" || status === "failed";
+  const config = suspended ? null : settings;
+  const receive = usePushMessages(accountId, suspended);
   const { mutateAsync: bind, reset: forgetRegistration } = useMutation({
     mutationFn: registerPushInstallation,
     gcTime: 0,
@@ -204,6 +210,7 @@ export function NotificationProvider({
     <context.Provider
       value={{
         accountId,
+        suspended,
         pushState: config ? pushState : "unavailable",
         enable: () => sync("enable"),
         disable: () => sync("disable"),
