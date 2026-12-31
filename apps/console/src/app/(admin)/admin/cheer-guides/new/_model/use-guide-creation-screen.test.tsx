@@ -24,7 +24,10 @@ vi.mock("@/features/auth", () => ({
   useConsoleAbility: () => ({ can: () => true }),
   useAdminReauthentication: () => ({ requiresReauthentication: false, handleMutationError }),
 }));
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 beforeEach(() => {
   vi.clearAllMocks();
 });
@@ -37,18 +40,34 @@ const input = {
   guideVideoUrl: null,
   description: null,
 } as const;
-function setup() {
+function setup(initialSongId?: string, returnTo?: string) {
   const { client, wrapper } = createClient({ defaultOptions: { queries: { retry: false } } });
   server.use(
     handlers.get("*/api/admin/songs", () => HttpResponse.json({ items: [], nextCursor: null })),
   );
   client.setQueryData(songQueryKeys.adminList(), { items: [], nextCursor: null });
   const invalidate = vi.spyOn(client, "invalidateQueries").mockResolvedValue(undefined);
-  const { result } = renderHook(() => useGuideCreationScreen(id), {
+  const { result } = renderHook(() => useGuideCreationScreen(initialSongId, returnTo), {
     wrapper,
   });
   return { result, invalidate };
 }
+it.each([
+  [undefined, "/admin/cheer-guides?mode=CONCERT&page=2", "/admin/cheer-guides?mode=CONCERT&page=2"],
+  [undefined, undefined, "/admin/cheer-guides"],
+  [id, undefined, `/admin/songs/${id}?edit=true`],
+] as const)(
+  "진입한 곡 %s과 목록 %s에 맞게 취소와 추가 후 이동을 구분한다",
+  (songId, list, cancel) => {
+    const { result } = setup(songId, list);
+    const location = { assign: vi.fn(), replace: vi.fn() };
+    vi.stubGlobal("location", location);
+    result.current.cancel();
+    expect(location.assign).toHaveBeenCalledWith(cancel);
+    result.current.saved();
+    expect(location.replace).toHaveBeenCalledWith(list ?? "/admin/cheer-guides");
+  },
+);
 it("생성 결과 계약을 검증하고 관련 응원법·곡 정보만 무효화한다", async () => {
   server.use(handlers.post("*/api/admin/cheer-guides", () => HttpResponse.json({ id })));
   const { result, invalidate } = setup();

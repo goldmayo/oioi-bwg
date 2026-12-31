@@ -9,7 +9,7 @@ import {
 } from "@/features/auth";
 
 import { ApiError, ClientTransportError } from "@/shared/api/http-errors";
-import { adminPaths } from "@/shared/config/admin-routes";
+import { adminLinks } from "@/shared/config/admin-routes";
 import { Button } from "@/shared/ui/button";
 import { ListHeader } from "@/shared/ui/list-layout";
 
@@ -70,6 +70,7 @@ function GuideWorkspace() {
   return (
     <div className="space-y-3 md:space-y-4">
       <GuideListHeader
+        returnTo={returnTo}
         filters={filters}
         guides={guides}
         changeFilter={changeFilter}
@@ -135,11 +136,15 @@ function GuideWorkspace() {
 }
 
 function GuideListHeader({
+  returnTo,
   filters,
   guides,
   changeFilter,
   applyFilters,
-}: Pick<ReturnType<typeof useGuideList>, "filters" | "guides" | "changeFilter" | "applyFilters">) {
+}: Pick<
+  ReturnType<typeof useGuideList>,
+  "returnTo" | "filters" | "guides" | "changeFilter" | "applyFilters"
+>) {
   const views = useGuideViews(filters);
   return (
     <>
@@ -149,7 +154,7 @@ function GuideListHeader({
         views={<GuideViews filters={filters} views={views} onApply={applyFilters} />}
         action={
           <Button className="h-11 px-2 md:h-9" asChild>
-            <a href={adminPaths.guideCreate}>
+            <a href={adminLinks.guideCreateFromList(returnTo)}>
               <Plus aria-hidden className="hidden min-[360px]:block" />
               응원법 추가
             </a>
