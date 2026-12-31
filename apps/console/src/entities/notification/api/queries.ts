@@ -5,6 +5,8 @@ import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import { getNotification, getNotificationHistory, getNotifications } from "./api";
 export const notificationQueryKeys = {
   all: (accountId: string) => ["notification", accountId] as const,
+  read: (accountId: string) => [...notificationQueryKeys.all(accountId), "read"] as const,
+  readAll: (accountId: string) => [...notificationQueryKeys.read(accountId), "all"] as const,
 };
 export const notificationQueries = {
   history: (accountId: string, input: NotificationHistoryInput) =>

@@ -1,7 +1,13 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type QueryClient,
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 
 import {
@@ -11,63 +17,108 @@ import {
   readNotification,
 } from "@/entities/notification";
 
+import { ApiError, getHttpErrorStatus, isMutationOutcomeUnknown } from "@/shared/api/http-errors";
 import { useConfirmNavigation } from "@/shared/model/navigation-confirmation";
+
+export function readFailure(error: unknown) {
+  const status = getHttpErrorStatus(error);
+  if (status === 401) return "로그인 상태를 확인한 뒤 알림을 다시 열어 주세요.";
+  if (status === 403) return "읽음 처리가 거절됐습니다. 알림을 볼 권한을 확인해 주세요.";
+  if (status === 404) return "알림을 찾을 수 없습니다. 최신 내역을 확인해 주세요.";
+  if (status === 429) {
+    const seconds = error instanceof ApiError && error.retryAfterSeconds;
+    return `요청이 너무 많습니다. ${seconds ? `${seconds}초` : "잠시"} 후 다시 시도해 주세요.`;
+  }
+  return isMutationOutcomeUnknown(error)
+    ? "읽음 처리 결과를 확인하지 못했습니다. 내역에서 현재 읽음 상태를 확인해 주세요."
+    : "읽음 처리를 완료하지 못했습니다. 알림을 다시 확인해 주세요.";
+}
+
+export function notificationReadOptions(client: QueryClient, accountId: string) {
+  const refresh = () =>
+    client.invalidateQueries({ queryKey: notificationQueryKeys.all(accountId) });
+  return {
+    mutationKey: notificationQueryKeys.read(accountId),
+    mutationFn: readNotification,
+    meta: { skipGlobalError: true },
+    networkMode: "always" as const,
+    onSuccess: refresh,
+    onError: (error: unknown) => {
+      if (isMutationOutcomeUnknown(error) || getHttpErrorStatus(error) === 404) return refresh();
+    },
+  };
+}
 
 export function useNotificationActions(
   accountId: string,
-  options: {
-    selectedId?: string;
-    onNavigate?: () => void;
-    onReadAll?: () => void | Promise<unknown>;
-  } = {},
+  options: { selectedId?: string; onNavigate?: () => void } = {},
 ) {
   const client = useQueryClient();
   const router = useRouter();
   const confirmNavigation = useConfirmNavigation();
   const processed = useRef<string | null>(null);
-  const opening = useRef(false);
-  const invalidate = () =>
-    client.invalidateQueries({ queryKey: notificationQueryKeys.all(accountId) });
-  const read = useMutation({ mutationFn: readNotification, onSuccess: invalidate });
+  const common = notificationReadOptions(client, accountId);
+  const { mutationKey } = common;
+  const pending = useIsMutating({ mutationKey }) > 0;
+  const read = useMutation(common);
   const all = useMutation({
+    ...common,
+    mutationKey: notificationQueryKeys.readAll(accountId),
     mutationFn: readAllNotifications,
-    onSuccess: async () => {
-      await options.onReadAll?.();
-      await invalidate();
-    },
   });
   const selected = useQuery({
     ...notificationQueries.detail(accountId, options.selectedId ?? ""),
     enabled: Boolean(options.selectedId),
   });
+
   const open = (id: string) => {
-    if (opening.current) return;
-    opening.current = true;
-    void read
-      .mutateAsync(id)
-      .then((item) => {
+    if (client.isMutating({ mutationKey })) return;
+    all.reset();
+    read.mutate(id, {
+      onSuccess: (item) =>
         confirmNavigation(() => {
           options.onNavigate?.();
           router.push(item.href);
-        });
-      })
-      .catch(() => {})
-      .finally(() => {
-        opening.current = false;
-      });
+        }),
+    });
   };
-  const { mutateAsync: markRead } = read;
+  const markAll = () => {
+    if (client.isMutating({ mutationKey })) return;
+    read.reset();
+    all.mutate();
+  };
+  const { mutate: markRead } = read;
   useEffect(() => {
     const item = selected.data;
-    if (!item || processed.current === item.id) return;
+    // 실패 후 내역을 갱신해도 이미 처리한 링크를 자동 재제출하지 않는다.
+    if (
+      !item ||
+      !selected.isSuccess ||
+      selected.isFetching ||
+      pending ||
+      processed.current === item.id
+    )
+      return;
     processed.current = item.id;
-    void markRead(item.id)
-      .then(() => {
-        confirmNavigation(() => router.replace(item.href));
-      })
-      .catch(() => {
-        processed.current = null;
-      });
-  }, [confirmNavigation, markRead, router, selected.data]);
-  return { read, all, selected, open };
+    markRead(item.id, {
+      onSuccess: (result) => confirmNavigation(() => router.replace(result.href)),
+    });
+  }, [
+    confirmNavigation,
+    markRead,
+    router,
+    selected.data,
+    selected.isSuccess,
+    selected.isFetching,
+    pending,
+  ]);
+  const failure = read.error ?? all.error;
+  const message = failure
+    ? readFailure(failure)
+    : selected.isError && options.selectedId
+      ? getHttpErrorStatus(selected.error) === 404
+        ? "알림을 찾을 수 없습니다. 아래 내역을 확인해 주세요."
+        : "선택한 알림을 불러오지 못했습니다. 아래 내역을 확인해 주세요."
+      : null;
+  return { pending, open, markAll, message, read: read.isSuccess, readAll: all.isSuccess };
 }
