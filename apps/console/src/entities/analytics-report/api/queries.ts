@@ -1,6 +1,10 @@
 "use client";
 
-import { type AnalyticsInput, analyticsReportSchema } from "@oioi-bwg/contracts/analytics";
+import {
+  type AnalyticsInput,
+  type AnalyticsReport,
+  analyticsReportSchema,
+} from "@oioi-bwg/contracts/analytics";
 import { queryOptions } from "@tanstack/react-query";
 
 import { http } from "@/shared/api/http-client";
@@ -27,7 +31,7 @@ export function canRefreshAnalytics(error: unknown) {
 }
 
 export function analyticsQuery(accountId: string, input: AnalyticsInput, visible = true) {
-  return queryOptions({
+  return queryOptions<AnalyticsReport>({
     queryKey: ["analytics", accountId, input],
     enabled: (query) => visible && canRefreshAnalytics(query.state.error),
     queryFn: async ({ signal }) =>
