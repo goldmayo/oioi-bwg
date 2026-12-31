@@ -1,17 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { completeSignupSchema } from "@oioi-bwg/contracts/signup";
 
 import {
   AdminSetupCard,
+  type AdminSetupStep,
   AuthenticatorFields,
   beginEnrollment,
   createAuthenticatorQr,
   finishEnrollment,
+  getAccessRateLimitMessage,
 } from "@/entities/console-admin";
 
+import { isMutationOutcomeUnknown } from "@/shared/api/http-errors";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
@@ -32,15 +35,21 @@ export function AdminInviteForm() {
   );
 }
 
-function Enrollment({ token, complete }: { token: string; complete: () => void }) {
+function Enrollment({ token, finish }: AdminSetupStep) {
   const [setup, setSetup] = useState<Setup | null>(null);
   const {
     register,
     handleSubmit,
     setError,
+    setFocus,
     resetField,
     formState: { errors, isSubmitting },
   } = useForm<Fields>();
+
+  useEffect(() => {
+    if (setup && !isSubmitting && errors.root) setFocus("otp");
+  }, [setup, isSubmitting, errors.root, setFocus]);
+
   const submit = handleSubmit(async ({ password, otp }) => {
     try {
       if (!setup) {
@@ -55,13 +64,27 @@ function Enrollment({ token, complete }: { token: string; complete: () => void }
         password,
         otp,
       });
-      complete();
-    } catch {
+      finish({ status: "done" });
+    } catch (failure) {
+      const limited = getAccessRateLimitMessage(failure);
+      const unknown = !limited && isMutationOutcomeUnknown(failure);
+      if (setup && unknown) {
+        finish({
+          status: "unknown",
+          message:
+            "관리자 등록 결과를 확인하지 못했습니다. 인증기 앱에 다음 코드가 표시되면 초대받은 이메일로 로그인해 보세요. 로그인할 수 없다면 초대자에게 가입 여부와 초대 상태를 확인해 주세요.",
+        });
+        return;
+      }
       if (setup) resetField("otp");
       setError("root", {
-        message: setup
-          ? "등록을 완료하지 못했습니다. 새 인증 코드로 다시 시도해 주세요. 계속 실패하면 새 초대를 요청해 주세요."
-          : "초대를 확인하지 못했습니다. 최신 초대 링크를 확인하거나 새 초대를 요청해 주세요.",
+        message:
+          limited ??
+          (unknown
+            ? "등록 정보를 받지 못했습니다. 연결 상태를 확인한 뒤 등록을 다시 시작해 주세요."
+            : setup
+              ? "등록을 완료하지 못했습니다. 새 인증 코드를 입력해 주세요. 계속 실패하면 초대자에게 초대 상태를 확인해 주세요."
+              : "초대를 확인하지 못했습니다. 최신 초대 링크를 확인해 주세요. 만료됐다면 초대자에게 문의해 주세요."),
       });
     }
   });

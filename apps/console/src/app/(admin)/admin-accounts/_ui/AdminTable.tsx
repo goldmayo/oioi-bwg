@@ -16,6 +16,7 @@ import {
 
 import { describePermission } from "../_model/role-permission";
 
+import type { CommandNotice } from "./AdminCommandNotice";
 import { AdminDialog } from "./AdminDialog";
 
 const expiry = new Intl.DateTimeFormat("ko-KR", {
@@ -33,7 +34,11 @@ export type AdminSection = keyof AdminOverview;
 export type AdminTableState = { pagination: PaginationState; sorting: SortingState };
 const initialState: AdminTableState = { pagination: { pageIndex: 0, pageSize: 10 }, sorting: [] };
 
-function entries(section: AdminSection, data: AdminOverview): Entry[] {
+function entries(
+  section: AdminSection,
+  data: AdminOverview,
+  onResult: (result: CommandNotice | null) => void,
+): Entry[] {
   if (section === "roles")
     return data.roles.map((role) => {
       const inUse =
@@ -45,7 +50,7 @@ function entries(section: AdminSection, data: AdminOverview): Entry[] {
         detail: describePermission(role.permission),
         actions: (
           <>
-            <AdminDialog data={data} task={{ action: "updateRole", role }}>
+            <AdminDialog data={data} task={{ action: "updateRole", role }} onResult={onResult}>
               수정
             </AdminDialog>
             {inUse ? (
@@ -56,7 +61,7 @@ function entries(section: AdminSection, data: AdminOverview): Entry[] {
                 사용 중
               </span>
             ) : (
-              <AdminDialog data={data} task={{ action: "deleteRole", role }}>
+              <AdminDialog data={data} task={{ action: "deleteRole", role }} onResult={onResult}>
                 삭제
               </AdminDialog>
             )}
@@ -72,10 +77,10 @@ function entries(section: AdminSection, data: AdminOverview): Entry[] {
       expiresAt: expiry.format(new Date(invitation.expiresAt)),
       actions: (
         <>
-          <AdminDialog data={data} task={{ action: "resend", invitation }}>
+          <AdminDialog data={data} task={{ action: "resend", invitation }} onResult={onResult}>
             재발송
           </AdminDialog>
-          <AdminDialog data={data} task={{ action: "cancel", invitation }}>
+          <AdminDialog data={data} task={{ action: "cancel", invitation }} onResult={onResult}>
             취소
           </AdminDialog>
         </>
@@ -95,12 +100,12 @@ function entries(section: AdminSection, data: AdminOverview): Entry[] {
       ) : (
         <>
           {data.roles.some((role) => role.role !== member.role) && (
-            <AdminDialog data={data} task={{ action: "assign", member }}>
+            <AdminDialog data={data} task={{ action: "assign", member }} onResult={onResult}>
               {member.role ? "변경" : "재배정"}
             </AdminDialog>
           )}
           {member.role && (
-            <AdminDialog data={data} task={{ action: "revoke", member }}>
+            <AdminDialog data={data} task={{ action: "revoke", member }} onResult={onResult}>
               회수
             </AdminDialog>
           )}
@@ -116,16 +121,18 @@ export function AdminTable({
   data,
   state = initialState,
   onChange,
+  onResult,
 }: {
   section: AdminSection;
   label: string;
   data: AdminOverview;
   state?: AdminTableState;
   onChange: (next: AdminTableState) => void;
+  onResult: (result: CommandNotice | null) => void;
 }) {
   "use no memo";
   const wide = useMediaQuery("(min-width: 920px)");
-  const rows = useMemo(() => entries(section, data), [section, data]);
+  const rows = useMemo(() => entries(section, data, onResult), [section, data, onResult]);
   const {
     sorting,
     pagination: { pageIndex, pageSize },

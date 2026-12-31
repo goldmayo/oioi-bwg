@@ -2,6 +2,8 @@ import { StrictMode } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
+import { ApiError } from "@/shared/api/http-errors";
+
 import { AdminInviteForm } from "./admin-invite-form";
 
 const { beginEnrollment, finishEnrollment, toDataURL } = vi.hoisted(() => ({
@@ -71,4 +73,43 @@ it("QR 생성이 실패하면 수동 키를 열고 페이지 이탈 시 폐기�
   fireEvent(window, new Event("pagehide"));
   await waitFor(() => expect(screen.queryByText(setup.secret)).toBeNull());
   expect(screen.queryByRole("button", { name: "등록 시작" })).toBeNull();
+});
+
+it("등록 거절과 요청 제한에서는 새 코드를 받고 결과가 불명확하면 등록 정보를 폐기한다", async () => {
+  toDataURL.mockResolvedValue("data:image/png;base64,AAAA");
+  finishEnrollment
+    .mockRejectedValueOnce(new ApiError(403, { code: "FORBIDDEN", message: "private" }))
+    .mockRejectedValueOnce(new ApiError(429, { code: "OTP_RATE_LIMITED", message: "private" }, 23))
+    .mockRejectedValueOnce(
+      new ApiError(500, { code: "INTERNAL_SERVER_ERROR", message: "private" }),
+    );
+  openInvite();
+  fireEvent.click(screen.getByRole("button", { name: "등록 시작" }));
+  const password = "example-test-123!";
+  fireEvent.change(await screen.findByLabelText("비밀번호"), { target: { value: password } });
+  fireEvent.change(screen.getByLabelText("비밀번호 확인"), { target: { value: password } });
+  const otp = screen.getByLabelText<HTMLInputElement>("인증 코드");
+  function submit(value: string) {
+    fireEvent.change(otp, { target: { value } });
+    fireEvent.click(screen.getByRole("button", { name: "등록 완료" }));
+  }
+  submit("123456");
+  await screen.findByText(/새 인증 코드/);
+  expect(otp.value).toBe("");
+  await waitFor(() => expect(document.activeElement).toBe(otp));
+  submit("234567");
+  await screen.findByText(/23초 후/);
+  expect(otp.value).toBe("");
+  expect(screen.getByText(setup.secret)).toBeDefined();
+  submit("345678");
+  await screen.findByText(/초대자에게 가입 여부/);
+  expect(screen.getByRole("link", { name: "관리자 로그인" }).getAttribute("href")).toBe(
+    "/admin-access",
+  );
+  expect(screen.queryByLabelText("비밀번호")).toBeNull();
+  expect(screen.queryByLabelText("인증 코드")).toBeNull();
+  expect(screen.queryByText(setup.secret)).toBeNull();
+  expect(screen.queryByAltText("인증기 등록 QR 코드")).toBeNull();
+  expect(beginEnrollment).toHaveBeenCalledOnce();
+  expect(finishEnrollment).toHaveBeenCalledTimes(3);
 });

@@ -20,10 +20,6 @@ const { send, load, toast } = vi.hoisted(() => ({
 vi.mock("sonner", () => ({ toast }));
 vi.mock("@/shared/model/useMediaQuery", () => ({ useMediaQuery: vi.fn(() => false) }));
 vi.mock("@/features/auth/api/actions", () => ({ signIn: vi.fn(), signOut: vi.fn() }));
-vi.mock("@/entities/console-admin", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/entities/console-admin")>()),
-  useAdminCommand: () => ({ mutateAsync: send, reset: vi.fn() }),
-}));
 const id = "019a0170-0000-7000-8000-000000000001";
 const initial = { accountId: id, rules: [{ action: "manage", subject: "all" }] };
 const ability = vi.fn();
@@ -52,6 +48,7 @@ function show(permission: Permission = { HomeCarousel: ["read"] }) {
     adminOverviewSchema.parse({ ...overview, roles: [{ id, role: "editor", permission }] }),
   );
   send.mockResolvedValue({ targetId: id });
+  vi.spyOn(http, "post").mockImplementation((_path, options) => send(options?.json));
   ability.mockResolvedValue(initial);
   vi.spyOn(http, "get").mockImplementation((path, options) =>
     path === "/api/auth/ability" ? ability() : load(options?.signal, options?.headers),
@@ -220,23 +217,127 @@ it("파형 전용 역할에서 캐러셀 권한을 제외하고 빈 권한은 �
   );
 });
 
-it("재발송은 마스킹된 이메일 대신 초대 ID로 요청한다", async () => {
-  show();
-  send.mockResolvedValueOnce({ targetId: id, delivery: "failed" });
+async function openResend() {
   fireEvent.mouseDown(await screen.findByRole("tab", { name: /초대 대기/ }), { button: 0 });
   fireEvent.click(screen.getByRole("button", { name: "재발송" }));
-  fireEvent.click(screen.getByRole("button", { name: "초대 재발송" }));
-  await waitFor(() => expect(send).toHaveBeenCalledWith({ action: "resend", invitationId: id }));
-  await waitFor(() =>
-    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("재발송해 주세요")),
+  return within(screen.getByRole("dialog")).getByRole("button", { name: "초대 링크 재발급" });
+}
+
+it("역할 변경 응답을 잃어도 편집한 권한을 유지한다", async () => {
+  show();
+  send.mockRejectedValueOnce(new Error("offline"));
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: /역할/ }), { button: 0 });
+  fireEvent.click(screen.getByRole("button", { name: "수정" }));
+  fireEvent.click(screen.getByLabelText("초안 저장"));
+  fireEvent.click(screen.getByRole("button", { name: "권한 수정" }));
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "변경 결과를 확인하지 못했습니다.",
   );
+  expect(screen.getByLabelText("초안 저장").getAttribute("aria-checked")).toBe("true");
+  expect(send).toHaveBeenCalledOnce();
+});
+
+it("기존 링크 무효화를 먼저 알리고 초대 ID로 한 번만 재발급한다", async () => {
+  show();
+  send.mockResolvedValueOnce({ targetId: id, delivery: "failed" });
+  const confirm = await openResend();
+  expect(screen.getByText(/원래 초대자만.*이전 링크는 무효/)).toBeTruthy();
+  expect(send).not.toHaveBeenCalled();
+  fireEvent.click(confirm);
+  await waitFor(() => expect(send).toHaveBeenCalledWith({ action: "resend", invitationId: id }));
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "재발급했습니다. 메일 전달 여부",
+  );
+  expect(screen.getByRole("link", { name: "감사 이력" }).getAttribute("href")).toBe("/admin-audit");
+  expect(screen.getByText(/기존 연락 수단으로 수신 여부/)).toBeTruthy();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(load).toHaveBeenCalledTimes(2);
+  expect(send).toHaveBeenCalledOnce();
+  expect(toast.error).not.toHaveBeenCalled();
   expect(toast.success).not.toHaveBeenCalled();
+});
+
+it("접수 확인 뒤 목록 갱신만 실패해도 접수 사실을 유지하고 조회만 다시 한다", async () => {
+  show();
+  send.mockResolvedValueOnce({ targetId: id, delivery: "submitted" });
+  const confirm = await openResend();
+  load.mockRejectedValueOnce(new Error("offline"));
+  fireEvent.click(confirm);
+  await screen.findByText(/메일 발송 요청이 접수됐습니다. 실제 수신 여부/);
+  expect(screen.queryByRole("tablist")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
+  await screen.findByText("in***@e***");
+  expect(load).toHaveBeenCalledTimes(3);
+  expect(send).toHaveBeenCalledOnce();
+});
+
+it.each([
+  new ApiError(500, { code: "INTERNAL_SERVER_ERROR", message: "오류" }),
+  new Error("offline"),
+])("응답 불명 시 목록을 다시 불러와도 변경을 반복하지 않는다 %s", async (failure) => {
+  show();
+  send.mockRejectedValueOnce(failure);
+  fireEvent.click(await openResend());
+  expect((await screen.findByRole("alert")).textContent).toContain("재발급됐을 수 있습니다");
+  expect(screen.getByText(/이미 가입했다면/)).toBeTruthy();
+  expect(load).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByRole("button", { name: "목록 다시 불러오기" }));
+  await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+  expect(load.mock.calls[1]![1]).toEqual({ "X-Console-Query-Source": "direct" });
+  expect(send).toHaveBeenCalledOnce();
+  expect(toast.success).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "안내 닫기" }));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "재발송" }));
+});
+
+it.each([
+  [new ApiError(401, { code: "UNAUTHENTICATED", message: "인증" }), "15분 이내"],
+  [new ApiError(403, { code: "FORBIDDEN", message: "거절" }), "권한과 대상"],
+  [new ApiError(429, { code: "OTP_RATE_LIMITED", message: "제한" }, 37), "37초 후"],
+  [new ApiError(429, { code: "OTP_RATE_LIMITED", message: "제한" }), "잠시 후"],
+] as const)("관리자 변경 거절 시 필요한 조치만 안내한다 %s", async (error, hint) => {
+  show();
+  send.mockRejectedValueOnce(error);
+  const confirm = await openResend();
+  fireEvent.click(confirm);
+  const dialog = within(screen.getByRole("dialog"));
+  expect((await dialog.findByRole("alert")).textContent).toContain(hint);
+  expect(document.activeElement).toBe(dialog.getByRole("alert"));
+  if (error.status === 401) {
+    expect(dialog.getByRole("link", { name: "다시 로그인" }).getAttribute("href")).toBe(
+      "/admin-access",
+    );
+    expect(confirm.hasAttribute("disabled")).toBe(true);
+  } else expect(dialog.queryByRole("link")).toBeNull();
+  expect(send).toHaveBeenCalledOnce();
+  expect(load).toHaveBeenCalledOnce();
+});
+
+it("세션 재확인 전에 보낸 초대의 늦은 응답으로 이전 결과를 복원하지 않는다", async () => {
+  show();
+  const response = Promise.withResolvers<unknown>();
+  send.mockReturnValueOnce(response.promise);
+  const confirm = await openResend();
+  fireEvent.click(confirm);
+  await waitFor(() => expect(send).toHaveBeenCalledOnce());
+  expect(confirm.hasAttribute("disabled")).toBe(true);
+  fireEvent(window, new PageTransitionEvent("pagehide", { persisted: true }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await act(async () => response.resolve({ targetId: id, delivery: "failed" }));
+  fireEvent(window, new PageTransitionEvent("pageshow", { persisted: true }));
+  await screen.findByText("in***@e***");
+  expect(screen.queryByText(/메일 전달 여부/)).toBeNull();
+  expect(send).toHaveBeenCalledOnce();
+  expect(load).toHaveBeenCalledTimes(2);
 });
 
 it("조회가 거절되면 관리 동작을 표시하지 않는다", async () => {
   load.mockRejectedValueOnce(new ApiError(403, { code: "FORBIDDEN", message: "거절" }));
   show();
   expect((await screen.findByRole("alert")).textContent).toContain("슈퍼 관리자");
+  expect(screen.getByRole("link", { name: "콘솔 첫 화면으로" }).getAttribute("href")).toBe("/");
+  expect(screen.queryByText("다시 로그인")).toBeNull();
   expect(screen.queryByRole("tablist")).toBeNull();
 });
 

@@ -106,7 +106,7 @@ export function SongGuideSummary({
 }) {
   return (
     <section className="border-border space-y-3 border-t pt-4" aria-labelledby="song-guides">
-      <h2 id="song-guides" className="text-sm font-semibold">
+      <h2 id="song-guides" className="text-base font-semibold">
         응원법
       </h2>
       {(["CONCERT", "FESTIVAL"] as const).map((mode) => {
@@ -130,7 +130,14 @@ export function SongGuideSummary({
                   <Badge variant={publication.sourceType === "OFFICIAL" ? "q" : "w"}>
                     {publication.sourceType === "OFFICIAL" ? "공식" : "팬덤"}
                   </Badge>
-                  {publication.action === "UNPUBLISH" && <VisibilityIcon visible={false} />}
+                  {publication.action === "UNPUBLISH" ? (
+                    <span className="text-muted-foreground flex items-center gap-1 text-xs">
+                      <VisibilityIcon visible={false} />
+                      공개 중단
+                    </span>
+                  ) : (
+                    <span className="text-success text-xs font-medium">공개 중</span>
+                  )}
                 </>
               ) : (
                 <span className="text-muted-foreground">

@@ -12,6 +12,7 @@ export {
   replaceMfa,
   useAdminCommand,
 } from "./api/console-admin";
-export { AdminSetupCard } from "./ui/admin-setup-card";
+export { getAccessRateLimitMessage, getLogoutErrorMessage } from "./lib/access-error";
+export { AdminSetupCard, type AdminSetupStep } from "./ui/admin-setup-card";
 export { AuthenticatorFields, createAuthenticatorQr } from "./ui/authenticator-fields";
 export type { AdminCommand, AdminOverview } from "@oioi-bwg/contracts/console-admin";

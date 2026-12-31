@@ -148,3 +148,134 @@ it.each([401, 403])("권한·인증 상태 %s에서는 서버 요청 없이 저�
   await expect(result.current.saveSongData(songId, input)).rejects.toMatchObject({ status });
   expect(http.patch).not.toHaveBeenCalled();
 });
+
+function setupRecovery() {
+  const { result, ...hook } = setup();
+  const readLyrics = vi.fn(() => guide.lyrics);
+  const acceptSnapshot = vi.fn();
+  result.current.song.draft.handle.current = { readLyrics, acceptSnapshot };
+  return { result, readLyrics, acceptSnapshot, ...hook };
+}
+
+it("충돌 뒤 실패한 조회와 비교 취소는 입력과 버전을 바꾸지 않고 확인한 최신본으로만 교체한다", async () => {
+  const { result, client, acceptSnapshot } = setupRecovery();
+  const latest = { ...guide, lockVersion: 3, lyrics: [{ ...guide.lyrics[0], startTime: 2.12 }] };
+  server.use(
+    handlers.patch("*/api/admin/cheer-guides/:id/draft", () =>
+      HttpResponse.json({ code: "CHEER_GUIDE_CONFLICT", message: "충돌" }, { status: 409 }),
+    ),
+    handlers.get(
+      "*/api/admin/cheer-guides/:id/draft",
+      () => HttpResponse.json({ code: "INTERNAL_ERROR", message: "오류" }, { status: 500 }),
+      { once: true },
+    ),
+    handlers.get("*/api/admin/cheer-guides/:id/draft", () => HttpResponse.json(latest)),
+  );
+  await act(async () => {
+    await expect(result.current.saveSongData(songId, input)).rejects.toMatchObject({ status: 409 });
+    client.setQueryData(cheerGuideQueryKeys.editor(id), { ...guide, lockVersion: 2 });
+  });
+  expect(result.current.problem?.kind).toBe("conflict");
+  expect(result.current.song.draft.saveBlocked).toBe(true);
+  await act(() => result.current.checkLatest());
+  expect(result.current.check.state).toBe("failed");
+  act(() => result.current.acceptLatest());
+  expect(acceptSnapshot).not.toHaveBeenCalled();
+  expect(result.current.song.guideWrite).toEqual(input.guideWrite);
+  await act(() => result.current.checkLatest());
+  expect(result.current.check.state).toBe("ready");
+  expect(result.current.needsReplacement).toBe(true);
+  act(() => result.current.dismissCheck());
+  expect(acceptSnapshot).not.toHaveBeenCalled();
+  expect(result.current.song.guideWrite).toEqual(input.guideWrite);
+  await act(() => result.current.checkLatest());
+  act(() => result.current.acceptLatest());
+  expect(acceptSnapshot).toHaveBeenCalledExactlyOnceWith(
+    latest.lyrics,
+    { guideId: id, lockVersion: 3 },
+    true,
+  );
+  expect(result.current.song.draft.saveBlocked).toBe(false);
+  expect(result.current.song.guideWrite.lockVersion).toBe(3);
+  expect(http.patch).toHaveBeenCalledOnce();
+});
+
+it("응답 유실 뒤 요청한 내용이 확인되면 추가 입력을 교체하지 않고 기준 버전만 반영한다", async () => {
+  const { result, readLyrics, acceptSnapshot } = setupRecovery();
+  readLyrics.mockReturnValue([{ ...guide.lyrics[0], startTime: 1.2 }]);
+  server.use(
+    handlers.patch("*/api/admin/cheer-guides/:id/draft", () => HttpResponse.error()),
+    handlers.get("*/api/admin/cheer-guides/:id/draft", () =>
+      HttpResponse.json({ ...guide, lockVersion: 2 }),
+    ),
+  );
+  await act(async () => {
+    await expect(result.current.saveSongData(songId, input)).rejects.toThrow();
+  });
+  expect(result.current.problem?.kind).toBe("unknown");
+  await act(() => result.current.checkLatest());
+  expect(result.current.needsReplacement).toBe(false);
+  act(() => result.current.acceptLatest());
+  expect(acceptSnapshot).toHaveBeenCalledExactlyOnceWith(
+    guide.lyrics,
+    { guideId: id, lockVersion: 2 },
+    false,
+  );
+  expect(http.patch).toHaveBeenCalledOnce();
+});
+
+it("다른 공연 모드는 같은 곡이라도 입력을 교체할 수 없다", async () => {
+  const { result, acceptSnapshot } = setupRecovery();
+  server.use(
+    handlers.patch("*/api/admin/cheer-guides/:id/draft", () => HttpResponse.error()),
+    handlers.get("*/api/admin/cheer-guides/:id/draft", () =>
+      HttpResponse.json({ ...guide, mode: "CONCERT", lockVersion: 2 }),
+    ),
+  );
+  await act(async () => {
+    await expect(result.current.saveSongData(songId, input)).rejects.toThrow();
+  });
+  await act(() => result.current.checkLatest());
+  expect(result.current.check.state).toBe("mismatch");
+  act(() => result.current.acceptLatest());
+  expect(acceptSnapshot).not.toHaveBeenCalled();
+  expect(result.current.song.draft.saveBlocked).toBe(true);
+});
+it("비교 중 최신 버전이 다시 달라지면 확인 전의 입력과 기준 버전을 유지한다", async () => {
+  const { result, client, acceptSnapshot } = setupRecovery();
+  server.use(
+    handlers.patch("*/api/admin/cheer-guides/:id/draft", () => HttpResponse.error()),
+    handlers.get("*/api/admin/cheer-guides/:id/draft", () =>
+      HttpResponse.json({ ...guide, lockVersion: 2 }),
+    ),
+  );
+  await act(async () => {
+    await expect(result.current.saveSongData(songId, input)).rejects.toThrow();
+  });
+  await act(() => result.current.checkLatest());
+  act(() => {
+    client.setQueryData(cheerGuideQueryKeys.editor(id), { ...guide, lockVersion: 3 });
+  });
+  act(() => result.current.acceptLatest());
+  expect(result.current.check.state).toBe("changed");
+  expect(acceptSnapshot).not.toHaveBeenCalled();
+  expect(result.current.song.guideWrite).toEqual(input.guideWrite);
+  await expect(result.current.saveSongData(songId, input)).rejects.toMatchObject({ status: 409 });
+  expect(http.patch).toHaveBeenCalledOnce();
+});
+
+it("저장 결과를 모를 때 서버 버전이 그대로라면 명시적으로 확인한 뒤에만 재시도를 허용한다", async () => {
+  const { result, acceptSnapshot } = setupRecovery();
+  server.use(handlers.patch("*/api/admin/cheer-guides/:id/draft", () => HttpResponse.error()));
+  await act(async () => {
+    await expect(result.current.saveSongData(songId, input)).rejects.toThrow();
+  });
+  await act(() => result.current.checkLatest());
+  expect(result.current.check.state).toBe("ready");
+  expect(result.current.song.draft.saveBlocked).toBe(true);
+  act(() => result.current.acceptLatest());
+  expect(acceptSnapshot).not.toHaveBeenCalled();
+  expect(result.current.song.draft.saveBlocked).toBe(false);
+  expect(result.current.song.guideWrite).toEqual(input.guideWrite);
+  expect(http.patch).toHaveBeenCalledOnce();
+});

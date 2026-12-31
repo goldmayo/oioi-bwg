@@ -76,7 +76,7 @@ it("중복 실행을 막고 실패 시 고정 안내로 다시 확인할 수 있
   await act(async () => reject(new Error("private fixture error")));
   await waitFor(() => expect(result.current.pending).toBe(false));
   expect(result.current.open).toBe(true);
-  expect(result.current.error).toBe("로그아웃하지 못했습니다. 다시 시도해 주세요.");
+  expect(result.current.error).toContain("로그아웃 결과를 확인하지 못했습니다.");
   expect(capture).toHaveBeenCalledWith(new Error("Console sign-out request failed"), {
     source: "admin-sign-out",
   });

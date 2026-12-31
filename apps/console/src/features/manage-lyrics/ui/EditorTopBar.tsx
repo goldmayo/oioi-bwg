@@ -28,7 +28,11 @@ export function EditorTopBar({
         <span
           role="status"
           title={editor.isDirty ? "저장하지 않은 변경" : "저장됨"}
-          className={editor.isDirty ? "size-1.5 shrink-0 rounded-full bg-amber-300" : "sr-only"}
+          className={
+            editor.isDirty
+              ? "size-1.5 shrink-0 rounded-full bg-amber-700 dark:bg-amber-300"
+              : "sr-only"
+          }
         >
           <span className="sr-only">{editor.isDirty ? "저장하지 않은 변경" : "저장됨"}</span>
         </span>
@@ -69,12 +73,12 @@ export function EditorTopBar({
       <div className="col-start-2 row-start-1 flex items-center justify-end gap-2 lg:col-start-3">
         <EditorPreview blocked={blocked} />
         <Button
-          variant="outline"
+          variant="default"
           size="sm"
-          className="h-9 gap-2 px-3 [&_svg]:size-4"
+          className="h-9 gap-2 border border-transparent px-3 [&_svg]:size-4"
           title={saveLabel}
           onClick={editor.handleSave}
-          disabled={blocked || editor.isSaving}
+          disabled={blocked || editor.isSaving || editor.saveBlocked}
           data-save-state={
             editor.isSaving ? "saving" : editor.hasSaved && !editor.isDirty ? "saved" : "idle"
           }
@@ -85,7 +89,7 @@ export function EditorTopBar({
             <span className="relative inline-flex" aria-hidden="true">
               <Save />
               {editor.hasSaved && !editor.isDirty && (
-                <Check className="bg-background absolute -right-1 -bottom-1 !size-3 rounded-sm" />
+                <Check className="bg-primary absolute -right-1 -bottom-1 !size-3 rounded-sm" />
               )}
             </span>
           )}

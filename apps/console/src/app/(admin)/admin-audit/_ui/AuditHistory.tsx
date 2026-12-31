@@ -1,16 +1,17 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ConsoleQuerySource } from "@oioi-bwg/contracts/console-admin";
 import { type AuditQuery, auditScopeSchema } from "@oioi-bwg/contracts/console-audit";
 import { useQuery } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
+import Link from "next/link";
 
 import { useSessionReview } from "@/features/auth";
 
-import { auditPageOptions } from "@/entities/console-admin";
+import { auditPageOptions, getAccessRateLimitMessage } from "@/entities/console-admin";
 
-import { ApiError } from "@/shared/api/http-errors";
+import { getHttpErrorStatus } from "@/shared/api/http-errors";
 import { Button } from "@/shared/ui/button";
 import { ListHeader } from "@/shared/ui/list-layout";
 
@@ -21,11 +22,13 @@ import { AuditRows } from "./AuditRows";
 const description =
   "현재 조직과 공용 콘텐츠의 기록을 최신순으로 표시합니다. 시각은 한국 표준시 기준입니다.";
 type Scope = AuditQuery["scope"];
+type Denial = 401 | 403;
 
 export function AuditHistory() {
   const { status, revision } = useSessionReview();
   const [scope, setScope] = useState<Scope>("all");
   const [includeReads, setIncludeReads] = useState(false);
+  const [denial, setDenial] = useState<Denial>();
   const source = useRef<ConsoleQuerySource>("direct");
   function takeSource() {
     const current = source.current;
@@ -51,8 +54,31 @@ export function AuditHistory() {
         로그인 상태를 확인하고 있습니다.
       </p>
     );
+  // 거절된 조회는 탭 복귀 시에도 반복하지 않는다. 새 진입은 서버에서 다시 인가한다.
+  if (denial) {
+    return (
+      <section className="space-y-3 p-4 md:px-5">
+        <ListHeader title="감사 이력" compactOnMobile description={description} />
+        <div role="alert" className="space-y-3 py-6 text-sm">
+          <p>
+            {denial === 403 ? "슈퍼관리자만 감사 이력을 볼 수 있습니다." : "로그인이 필요합니다."}
+          </p>
+          <Button asChild variant="outline">
+            {denial === 403 ? (
+              <Link href="/" prefetch={false}>
+                Console 홈으로 이동
+              </Link>
+            ) : (
+              <a href="/admin-access">다시 로그인</a>
+            )}
+          </Button>
+        </div>
+      </section>
+    );
+  }
   return (
     <HistoryPage
+      onDenied={setDenial}
       key={revision}
       revision={revision}
       scope={scope}
@@ -66,6 +92,7 @@ export function AuditHistory() {
 }
 
 interface PageProps {
+  onDenied: (status: Denial) => void;
   revision: number;
   scope: Scope;
   setScope: (value: Scope) => void;
@@ -76,6 +103,7 @@ interface PageProps {
 }
 
 function HistoryPage({
+  onDenied,
   revision,
   scope,
   setScope,
@@ -92,6 +120,13 @@ function HistoryPage({
     auditPageOptions(revision, scope, cursor, canIncludeReads && includeReads, takeSource),
   );
   const data = page.isError ? undefined : page.data;
+  const error = page.error;
+  const status = getHttpErrorStatus(error);
+  const denial = status === 401 || status === 403 ? status : undefined;
+  useEffect(() => {
+    if (denial) onDenied(denial);
+  }, [denial, onDenied]);
+  if (denial) return null;
   function changePage(next: string[]) {
     mark("direct");
     setCursors(next);
@@ -163,7 +198,12 @@ function HistoryPage({
         className="scroll-mt-16 outline-none"
       >
         {page.isError ? (
-          <ReadError error={page.error} retry={reload} />
+          <div role="alert" className="space-y-3 py-6 text-sm">
+            <p>{getAccessRateLimitMessage(error) ?? "감사 이력을 불러오지 못했습니다."}</p>
+            <Button variant="outline" onClick={reload}>
+              다시 시도
+            </Button>
+          </div>
         ) : data ? (
           <AuditRows key={scope + ":" + cursors.length} items={data.items} />
         ) : (
@@ -199,30 +239,5 @@ function HistoryPage({
         조회 요청도 이력에 남습니다. 조직을 확인할 수 없는 계정·인증·연결 기록은 표시하지 않습니다.
       </p>
     </section>
-  );
-}
-
-function ReadError({ error, retry }: { error: unknown; retry: () => void }) {
-  const status = error instanceof ApiError ? error.status : undefined;
-  const denied = status === 403 || status === 401;
-  return (
-    <div role="alert" className="space-y-3 py-6 text-sm">
-      <p>
-        {status === 403
-          ? "슈퍼관리자만 감사 이력을 볼 수 있습니다."
-          : status === 401
-            ? "로그인이 만료되었습니다."
-            : "감사 이력을 불러오지 못했습니다."}
-      </p>
-      {denied ? (
-        <Button asChild variant="outline">
-          <a href="/admin-access">다시 로그인</a>
-        </Button>
-      ) : (
-        <Button variant="outline" onClick={retry}>
-          다시 시도
-        </Button>
-      )}
-    </div>
   );
 }

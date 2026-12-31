@@ -300,6 +300,7 @@ it("Guide 편집은 전역 브레드크럼에 제목을 전달하고 별도 복�
   expect(page.props.children[1].props.id).toBe(guideId);
   expect(page.props.children[1].props.returnTo).toBeUndefined();
   expect(page.props.children[0].props.parentHref).toBe("/admin/cheer-guides?mode=FESTIVAL&page=2");
+  expect(page.props.children[0].props.guideSongId).toBe(songId);
 });
 it("Guide 편집의 없는 대상은 404이고 잘못된 UUID는 조회 전에 차단한다", async () => {
   vi.mocked(getAdminCheerGuideEditor).mockRejectedValue(new AppError("CHEER_GUIDE_NOT_FOUND"));

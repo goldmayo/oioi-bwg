@@ -1,19 +1,18 @@
 "use client";
 
-import type { AnalyticsReport } from "@oioi-bwg/contracts/analytics";
-import type { UseQueryResult } from "@tanstack/react-query";
 import { CircleAlert } from "lucide-react";
 import Link from "next/link";
 
-import { ApiError } from "@/shared/api/http-errors";
+import { canRefreshAnalytics } from "@/entities/analytics-report";
+
+import { ApiError, getHttpErrorStatus } from "@/shared/api/http-errors";
 import { Button } from "@/shared/ui/button";
 
 import { analyticsTime } from "../_lib/analytics";
-
-export type AnalyticsResult = UseQueryResult<AnalyticsReport>;
+import type { AnalyticsResult } from "../_model/use-dashboard-analytics";
 
 export function AnalyticsStatus({ title, query }: { title: string; query: AnalyticsResult }) {
-  const loginRequired = query.error instanceof ApiError && query.error.status === 401;
+  const status = getHttpErrorStatus(query.error);
   return (
     <div className="space-y-2 text-sm" aria-live="polite">
       {query.isFetching && (
@@ -25,31 +24,42 @@ export function AnalyticsStatus({ title, query }: { title: string; query: Analyt
         <div className="flex flex-wrap items-center justify-between gap-2" role="alert">
           <p className="flex items-center gap-2 break-keep">
             <CircleAlert className="text-destructive size-4 shrink-0" aria-hidden="true" />
-            {query.error instanceof ApiError ? query.error.message : "통계를 불러오지 못했습니다."}
+            {status === 403
+              ? "이 보고서를 조회할 권한이 없습니다."
+              : status === 401
+                ? "로그인이 필요합니다."
+                : query.error instanceof ApiError
+                  ? query.error.message
+                  : "통계를 불러오지 못했습니다."}
           </p>
-          {loginRequired ? (
+          {status === 401 ? (
             <Button asChild variant="outline" size="sm">
               <Link href="/admin-login">관리자 로그인</Link>
             </Button>
           ) : (
-            <Button
-              variant="outline"
-              size="sm"
-              className="min-h-11 sm:min-h-8"
-              aria-label={`${title} 다시 시도`}
-              disabled={query.isFetching}
-              onClick={() => {
-                void query.refetch({ cancelRefetch: false });
-              }}
-            >
-              다시 시도
-            </Button>
+            canRefreshAnalytics(query.error) && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="min-h-11 sm:min-h-8"
+                aria-label={`${title} 다시 시도`}
+                disabled={query.isFetching}
+                onClick={() => {
+                  void query.refetch({ cancelRefetch: false });
+                }}
+              >
+                다시 시도
+              </Button>
+            )
           )}
         </div>
       )}
       {query.data && query.isError && (
-        <p className="text-muted-foreground text-xs">
-          마지막 성공 결과 {analyticsTime.format(new Date(query.data.fetchedAt))}
+        <p className="text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 text-xs tabular-nums">
+          <span>마지막 성공 결과 {analyticsTime.format(new Date(query.data.fetchedAt))}</span>
+          <span>
+            {query.data.from} ~ {query.data.to}
+          </span>
         </p>
       )}
       {query.data && (query.data.thresholded || query.data.sampled) && (

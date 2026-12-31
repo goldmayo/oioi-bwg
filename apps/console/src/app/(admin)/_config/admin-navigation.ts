@@ -9,7 +9,7 @@ import {
   Users,
 } from "lucide-react";
 
-import { type AdminPageId, adminPaths } from "@/shared/config/admin-routes";
+import { adminLinks, type AdminPageId, adminPaths } from "@/shared/config/admin-routes";
 import { safeReturnPath } from "@/shared/lib/safe-return-path";
 
 const sections = {
@@ -73,6 +73,7 @@ export function getAdminNavigation(
   pageId: AdminPageId | undefined,
   pageTitle?: string,
   parentHref?: string,
+  guideSongId?: string,
 ) {
   const root = { label: "콘솔", href: adminPaths.dashboard };
   if (!pageId) return { section: undefined, breadcrumbs: [root, { label: "관리자 페이지" }] };
@@ -84,9 +85,16 @@ export function getAdminNavigation(
     return { section, breadcrumbs: [...ancestors, { label: section.label }] };
   }
 
+  // 응원법 편집기에서만 서버가 조회한 원곡을 목록 외 복귀 대상으로 허용한다.
+  const songHref = pageId === "guideEdit" && guideSongId ? adminLinks.song(guideSongId) : undefined;
+  const href = safeReturnPath(
+    parentHref,
+    section.href,
+    songHref ? [section.href, songHref] : [section.href],
+  );
   const backLink = {
-    label: section.label,
-    href: safeReturnPath(parentHref, section.href, [section.href]),
+    label: href.split(/[?#]/, 1)[0] === songHref ? "곡 정보" : section.label,
+    href,
   };
   return {
     section,

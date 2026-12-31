@@ -44,8 +44,21 @@ vi.mock("@/shared/ui/select", () => {
 });
 
 vi.mock("@/shared/ui/switch", () => ({
-  Switch: ({ checked, ...props }: { checked?: boolean }) => (
-    <button type="button" role="switch" aria-checked={checked} {...props} />
+  Switch: ({
+    checked,
+    onCheckedChange,
+    ...props
+  }: {
+    checked?: boolean;
+    onCheckedChange: (next: boolean) => void;
+  }) => (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onCheckedChange(!checked)}
+      {...props}
+    />
   ),
 }));
 

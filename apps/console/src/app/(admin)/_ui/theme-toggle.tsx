@@ -11,6 +11,7 @@ export function ThemeToggle() {
   return (
     <Button
       type="button"
+      title="화면 테마 전환"
       variant="ghost"
       size="icon"
       className="size-11 shrink-0 md:size-8"

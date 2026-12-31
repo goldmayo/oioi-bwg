@@ -1,1 +1,1 @@
-export { analyticsQuery } from "./api/queries";
+export { analyticsQuery, canRefreshAnalytics } from "./api/queries";

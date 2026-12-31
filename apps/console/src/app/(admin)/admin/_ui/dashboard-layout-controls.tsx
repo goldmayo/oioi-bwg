@@ -33,14 +33,25 @@ export function DashboardLayoutControls({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-base font-semibold">위젯 설정</h2>
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="ghost" onClick={onReset}>
+          <Button type="button" className="max-md:h-11" variant="ghost" onClick={onReset}>
             기본 배치
           </Button>
-          <Button type="button" disabled={!dirty} onClick={onSave}>
+          <Button type="button" className="max-md:h-11" disabled={!dirty} onClick={onSave}>
             저장
           </Button>
         </div>
       </div>
+      {notice === "saved" && (
+        <p role="status" className="text-sm">
+          배치를 저장했습니다.
+        </p>
+      )}
+      {notice === "error" && (
+        <p role="alert" className="text-destructive text-sm break-keep">
+          배치를 저장하지 못했습니다. 변경한 배치는 이 화면에 남아 있습니다. 브라우저 저장 설정을
+          확인한 뒤 다시 저장해 주세요.
+        </p>
+      )}
       <p className="text-muted-foreground text-sm">
         {desktop
           ? "제목을 끌어 이동하고 오른쪽 아래 모서리로 크기를 조절합니다."
@@ -92,16 +103,6 @@ export function DashboardLayoutControls({
           );
         })}
       </ul>
-      {notice === "saved" && (
-        <p role="status" className="text-sm">
-          배치를 저장했습니다.
-        </p>
-      )}
-      {notice === "error" && (
-        <p role="alert" className="text-destructive text-sm">
-          배치를 저장하지 못했습니다. 브라우저 저장 설정을 확인해 주세요.
-        </p>
-      )}
     </div>
   );
 }

@@ -33,7 +33,7 @@ export function NoteSelectionBar({
   return (
     <div
       aria-label="선택 노트 편집"
-      className="border-border bg-card/40 mx-3 my-3 flex min-h-16 shrink-0 flex-wrap items-center justify-center gap-2 rounded-md border px-4 py-3 text-sm"
+      className="border-border bg-muted/60 mx-3 my-3 flex min-h-16 shrink-0 flex-wrap items-center justify-center gap-2 rounded-md border px-4 py-3 text-sm"
     >
       <span className="text-muted-foreground mr-2 min-w-24">
         {notes.length
@@ -61,7 +61,7 @@ export function NoteSelectionBar({
         />
         <Button
           size="sm"
-          className="h-9 min-w-24 bg-cyan-400 px-5 text-slate-950 hover:bg-cyan-300"
+          className="h-9 min-w-24 bg-cyan-800 px-5 text-white hover:bg-cyan-900 dark:bg-cyan-300 dark:text-cyan-950 dark:hover:bg-cyan-200"
           title="선택 노트에 문구 적용"
           type="submit"
           disabled={!editableText || !text.trim() || blocked}
@@ -75,7 +75,7 @@ export function NoteSelectionBar({
           title={`선택 노트 10ms ${delta < 0 ? "앞당기기" : "늦추기"}`}
           variant="outline"
           size="sm"
-          className="h-9 min-w-16 bg-white/[0.025]"
+          className="h-9 min-w-16"
           disabled={!ids.length || blocked}
           onClick={() => onEdit({ type: "move", ids, delta, duration })}
         >
@@ -109,7 +109,7 @@ export function NoteSelectionBar({
       <Button
         variant="ghost"
         size="sm"
-        className="border-border size-9 border bg-white/[0.025] p-0"
+        className="border-border bg-control-surface size-9 border p-0"
         title="선택 노트 복제"
         aria-label="선택 노트 복제"
         disabled={!ids.length || blocked}
@@ -120,7 +120,7 @@ export function NoteSelectionBar({
       <Button
         variant="ghost"
         size="sm"
-        className="border-border size-9 border bg-white/[0.025] p-0 text-rose-400"
+        className="border-border bg-control-surface text-destructive hover:text-destructive hover:bg-destructive/10 size-9 border p-0"
         title="선택 노트 삭제"
         aria-label="선택 노트 삭제"
         disabled={!ids.length || blocked}

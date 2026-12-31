@@ -7,8 +7,14 @@ import { useGuideCreationScreen } from "../_model/use-guide-creation-screen";
 
 import { GuideCreationForm } from "./GuideCreationForm";
 
-export function GuideCreationScreen({ initialSongId }: { initialSongId?: string }) {
-  const screen = useGuideCreationScreen(initialSongId);
+export function GuideCreationScreen({
+  initialSongId,
+  returnTo,
+}: {
+  initialSongId?: string;
+  returnTo: string;
+}) {
+  const screen = useGuideCreationScreen(initialSongId, returnTo);
   if (!screen.songs.data)
     return (
       <div role="status" className="space-y-4">

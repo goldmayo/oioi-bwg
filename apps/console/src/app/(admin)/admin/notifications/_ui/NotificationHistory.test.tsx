@@ -202,7 +202,7 @@ it("읽음 처리가 성공한 뒤 미저장 확인을 거쳐 이동하며 중�
   await act(() => block.mock.calls[0][0]());
   expect(mocks.push).toHaveBeenCalledWith(items[20].href);
 });
-it("읽음 실패 시 이동하지 않고 같은 항목으로 다시 시도할 수 있다", async () => {
+it("읽음 응답을 잃으면 재조회하고 이동하거나 자동 재제출하지 않는다", async () => {
   server.use(
     handlers.patch("*/api/admin/notifications/:id/read", () => HttpResponse.error(), {
       once: true,
@@ -210,11 +210,41 @@ it("읽음 실패 시 이동하지 않고 같은 항목으로 다시 시도할 �
   );
   mount("?view=unread");
   fireEvent.click(await screen.findByRole("button", { name: /작업 결과 21$/ }));
-  await screen.findByText(/읽음 처리를 완료하지 못했습니다/);
+  await screen.findByText(/읽음 처리 결과를 확인하지 못했습니다/);
+  expect(requests()).toHaveLength(2);
+  expect(http.patch).toHaveBeenCalledOnce();
   expect(mocks.push).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: /작업 결과 21$/ }));
   await waitFor(() => expect(mocks.push).toHaveBeenCalledOnce());
 });
+it("읽음 뒤 안 읽은 알림 마지막 행이 사라져도 이동 취소 시 목록과 초점을 유지한다", async () => {
+  items.forEach((item, index) => {
+    if (index !== 24) item.readAt = item.createdAt;
+  });
+  const cancel = vi.fn();
+  mount("?view=unread", undefined, cancel);
+  const row = await screen.findByRole("button", { name: /작업 결과 25$/ });
+  row.focus();
+  fireEvent.click(row);
+  await screen.findByText("조건에 맞는 알림이 없습니다.");
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("tabpanel")));
+  expect(cancel).toHaveBeenCalledOnce();
+  expect(items[24].readAt).toBeTruthy();
+  expect(mocks.push).not.toHaveBeenCalled();
+});
+
+it("모두 읽음은 결과 조건 없이도 범위를 알리고 첫 페이지로 돌아간다", async () => {
+  mount("?page=2");
+  await screen.findByText("11–20 / 25개");
+  expect(screen.getByText(/계정 전체 안 읽은 알림 5개 · 필터 밖과 다른 페이지 포함/)).toBeTruthy();
+  const button = screen.getByRole("button", { name: "모두 읽음" });
+  fireEvent.click(button);
+  fireEvent.click(button);
+  await screen.findByText("1–10 / 25개");
+  expect(http.postVoid).toHaveBeenCalledOnce();
+  expect(requests().at(-1)?.get("offset")).toBe("0");
+});
+
 it("모두 읽음은 필터 밖까지 처리하고 계정의 벨·내역 캐시를 함께 갱신한다", async () => {
   const bell = notificationQueries.list(accountId).queryKey;
   const other = notificationQueries.list("other-account").queryKey;
@@ -222,7 +252,7 @@ it("모두 읽음은 필터 밖까지 처리하고 계정의 벨·내역 캐시�
   client.setQueryData(other, { pages: [], pageParams: [] });
   mount("?view=unread&result=WAVEFORM_FAILED");
   await screen.findByText("1–2 / 2개");
-  expect(screen.getByText(/계정 전체 알림 5개/)).toBeTruthy();
+  expect(screen.getByText(/계정 전체 안 읽은 알림 5개/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "모두 읽음" }));
   await screen.findByText("조건에 맞는 알림이 없습니다.");
   expect(vi.mocked(http.postVoid)).toHaveBeenCalledWith("/api/admin/notifications/read-all");
@@ -239,8 +269,10 @@ it("조회 실패에서 재시도하고 단건 알림 진입은 읽은 뒤 결�
   fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
   await screen.findByText("1–10 / 25개");
   cleanup();
+  history.replaceState(null, "", "/admin/notifications?notificationId=" + items[24].id);
   mount("", items[24].id);
   await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith(items[24].href));
+  history.replaceState(null, "", "/");
   expect(vi.mocked(http.patch)).toHaveBeenCalledTimes(1);
 });
 it("재조회 실패 시 기존 결과를 구분하고 권한이 거절되면 내역과 동작을 숨긴다", async () => {
@@ -257,6 +289,7 @@ it("재조회 실패 시 기존 결과를 구분하고 권한이 거절되면 �
   expect(screen.getByText("작업 결과 1")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
   await screen.findByText("알림 내역을 볼 권한이 없습니다.");
+  expect(screen.getByRole("link", { name: "콘솔 첫 화면으로" }).getAttribute("href")).toBe("/");
   expect(screen.queryByRole("table")).toBeNull();
   expect(screen.queryByRole("button", { name: "모두 읽음" })).toBeNull();
 });

@@ -1,3 +1,4 @@
+import type { AnalyticsReport } from "@oioi-bwg/contracts/analytics";
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
 
@@ -18,9 +19,7 @@ it.each([
   vi.spyOn(Date, "now").mockReturnValue(at);
   const client = new QueryClient();
   const options = analyticsQuery("admin", input);
-  const query = client
-    .getQueryCache()
-    .build(client, { ...options, queryKey: [...options.queryKey] });
+  const query = client.getQueryCache().build<AnalyticsReport>(client, options);
   query.setState({ dataUpdatedAt: at });
   try {
     if (typeof options.staleTime !== "function" || typeof options.refetchInterval !== "function")

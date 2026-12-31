@@ -1,10 +1,19 @@
 "use client";
 
-import { type AnalyticsInput, analyticsReportSchema } from "@oioi-bwg/contracts/analytics";
+import {
+  type AnalyticsInput,
+  type AnalyticsReport,
+  analyticsReportSchema,
+} from "@oioi-bwg/contracts/analytics";
 import { queryOptions } from "@tanstack/react-query";
 
 import { http } from "@/shared/api/http-client";
-import { parseClientResponse } from "@/shared/api/http-errors";
+import {
+  ApiError,
+  ClientContractError,
+  getHttpErrorStatus,
+  parseClientResponse,
+} from "@/shared/api/http-errors";
 
 /** GA4 속성의 서울 시간 오후 5시를 다음 자동 갱신 시각으로 사용한다. */
 function nextRefresh(at: number) {
@@ -14,12 +23,23 @@ function nextRefresh(at: number) {
   return next.getTime();
 }
 
-export function analyticsQuery(accountId: string, input: AnalyticsInput) {
-  return queryOptions({
+export function canRefreshAnalytics(error: unknown) {
+  if (error instanceof ClientContractError) return false;
+  if (error instanceof ApiError && error.code === "ANALYTICS_NOT_CONFIGURED") return false;
+  const status = getHttpErrorStatus(error);
+  return status === undefined || status === 408 || status === 429 || status >= 500;
+}
+
+export function analyticsQuery(accountId: string, input: AnalyticsInput, visible = true) {
+  return queryOptions<AnalyticsReport>({
     queryKey: ["analytics", accountId, input],
+    enabled: (query) => visible && canRefreshAnalytics(query.state.error),
     queryFn: async ({ signal }) =>
       parseClientResponse(
-        analyticsReportSchema,
+        analyticsReportSchema.refine(
+          ({ report, from, to }) =>
+            report === input.report && from === input.from && to === input.to,
+        ),
         await http.get(`/api/admin/analytics?${new URLSearchParams(input)}`, {
           signal,
           timeout: 30_000,

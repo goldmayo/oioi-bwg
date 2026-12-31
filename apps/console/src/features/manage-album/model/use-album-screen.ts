@@ -21,15 +21,22 @@ export function useAlbumScreen(
   return {
     submit: async (values: AlbumFormValues) => {
       const input = { ...values, releaseDate: values.releaseDate || null };
-      if (album) {
-        const result = await update.mutateAsync({ id: album.id, input });
-        if (result.name !== album.name)
-          await Promise.all([
-            queryClient.invalidateQueries({ queryKey: songQueryKeys.adminList() }),
-            queryClient.invalidateQueries({ queryKey: cheerGuideQueryKeys.adminList() }),
-          ]);
-      } else await create.mutateAsync(input);
-      await queryClient.invalidateQueries({ queryKey: albumQueryKeys.adminList() });
+      const result = album
+        ? await update.mutateAsync({ id: album.id, input })
+        : await create.mutateAsync(input);
+      const lists = [
+        albumQueryKeys.adminList(),
+        ...(album && result.name !== album.name
+          ? [songQueryKeys.adminList(), cheerGuideQueryKeys.adminList()]
+          : []),
+      ];
+      // 등록·수정은 이미 완료됐다. 조회 실패로 같은 저장을 다시 요청하지 않는다.
+      const refreshed = await Promise.allSettled(
+        lists.map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }, { throwOnError: true }),
+        ),
+      );
+      if (refreshed.some(({ status }) => status === "rejected")) return "refresh-failed" as const;
     },
     saved: () => window.location.replace(returnTo),
   };

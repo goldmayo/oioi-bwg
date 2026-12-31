@@ -1,4 +1,11 @@
+import type { Ref } from "react";
 import type { GuideWriteVersion, LyricsData } from "@oioi-bwg/contracts/song";
+
+/** 명시적으로 확인한 작업본만 반영한다. 파형·재생·실행 취소 상태는 편집기가 계속 소유한다. */
+export interface GuideDraftHandle {
+  readLyrics: () => LyricsData;
+  acceptSnapshot: (lyrics: LyricsData, version: GuideWriteVersion, replace: boolean) => void;
+}
 
 /** 가사 편집기를 초기화하는 feature 전용 Song projection이다. */
 export interface SongEditor {
@@ -8,6 +15,7 @@ export interface SongEditor {
   youtubeId: string;
   lyrics: LyricsData;
   guideWrite?: GuideWriteVersion;
+  draft?: { saveBlocked: boolean; handle: Ref<GuideDraftHandle> };
 }
 
 export interface WaveformImportControls {

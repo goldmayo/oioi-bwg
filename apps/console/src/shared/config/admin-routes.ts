@@ -54,6 +54,10 @@ export const adminLinks = {
     if (!songId) return adminPaths.guideCreate;
     return `${adminPaths.guideCreate}?${new URLSearchParams({ songId })}`;
   },
+  guideCreateFromList: (returnTo: string) =>
+    returnTo === adminPaths.guideList
+      ? adminPaths.guideCreate
+      : `${adminPaths.guideCreate}?${new URLSearchParams({ returnTo })}`,
   guideEdit: (id: string, returnTo: string) =>
     `${withParameter(adminPaths.guideEdit, id)}?${new URLSearchParams({ returnTo })}`,
   songLyrics: (slug: string, guideId?: string) => {

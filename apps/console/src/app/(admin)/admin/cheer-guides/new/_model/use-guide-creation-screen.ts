@@ -11,7 +11,10 @@ import { adminLinks, adminPaths } from "@/shared/config/admin-routes";
 
 import type { GuideCreationValues } from "../_lib/guide-creation-form";
 
-export function useGuideCreationScreen(initialSongId?: string) {
+export function useGuideCreationScreen(
+  initialSongId?: string,
+  returnTo: string = adminPaths.guideList,
+) {
   const client = useQueryClient();
   const ability = useConsoleAbility();
   const recovery = useAdminReauthentication();
@@ -32,10 +35,8 @@ export function useGuideCreationScreen(initialSongId?: string) {
     submit: async (input: GuideCreationValues) => {
       await creation.mutateAsync(input);
     },
-    saved: () => window.location.replace(adminPaths.guideList),
+    saved: () => window.location.replace(returnTo),
     cancel: () =>
-      window.location.assign(
-        initialSongId ? adminLinks.songEdit(initialSongId) : adminPaths.guideList,
-      ),
+      window.location.assign(initialSongId ? adminLinks.songEdit(initialSongId) : returnTo),
   };
 }

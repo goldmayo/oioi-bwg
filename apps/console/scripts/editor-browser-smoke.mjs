@@ -314,6 +314,56 @@ const clock = async (page, time) => {
   await page.waitForTimeout(200);
 };
 
+async function verifyPrecision(page, note) {
+  const extra = page.locator('[data-editor-note="extra:1:0"]');
+  const time = async (target) => Number(await target.getAttribute("data-note-time"));
+  await note.click();
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await time(note), 0.41);
+  await page.keyboard.press("Shift+ArrowRight");
+  assert.equal(await time(note), 0.51);
+  await page.keyboard.press("Control+z");
+  assert.equal(await time(note), 0.41);
+  await page.keyboard.press("Control+Shift+z");
+  assert.equal(await time(note), 0.51);
+  await undo(page);
+  await undo(page);
+  assert.equal(await time(note), 0.4);
+
+  await note.click();
+  await extra.click({ modifiers: ["Shift"] });
+  assert.equal(await page.locator("[data-editor-note][aria-pressed=true]").count(), 2);
+  const box = await note.boundingBox();
+  await page.mouse.move(box.x + 14, box.y + 16);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 45, box.y + 16, { steps: 6 });
+  await page.mouse.up();
+  assert.ok((await time(note)) > 0.4);
+  assert.ok(Math.abs((await time(extra)) - (await time(note)) - 3.6) < 0.001);
+  await undo(page);
+  assert.equal(await time(extra), 4);
+  assert.equal(await time(note), 0.4);
+
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await extra.click();
+  await button("이 줄에 노트 추가").click();
+  assert.equal(await page.locator("[data-editor-note^='extra:']").count(), 5);
+  await undo(page);
+  await button("현재 위치에 노트 추가").click();
+  await extra.click({ modifiers: ["Shift"] });
+  await button("한 줄로 묶기").click();
+  assert.equal(await button("한 줄로 묶기").count(), 0);
+  await undo(page);
+  await undo(page);
+  await save(page);
+  assert.deepEqual(
+    lastSaved.lyrics,
+    song.lyrics,
+    "precision edits undo without losing offsets or flags",
+  );
+  checks.push({ precisionKeys: true, multiDrag: true, appendAndGroup: true });
+}
+
 async function verifyQA(page, width) {
   responseMode = "ready";
   saveStatus = 200;
@@ -483,6 +533,7 @@ async function verifyQA(page, width) {
     if (await previous.isEnabled()) await previous.click();
     await page.waitForTimeout(100);
   }
+  await verifyPrecision(page, note);
   await note.click();
   const box = await note.boundingBox();
   await page.mouse.move(box.x + 8, box.y + 12);

@@ -10,7 +10,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { announceSessionChange } from "@/entities/console-admin";
+import { announceSessionChange, logoutAdmin } from "@/entities/console-admin";
 
 import { http } from "@/shared/api/http-client";
 import { ClientTransportError } from "@/shared/api/http-errors";
@@ -76,7 +76,7 @@ it("로그인 전환 전에 시작된 조회는 취소하고 새 계정의 응�
   announceSessionChange();
   await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
   expect(signal.aborted).toBe(true);
-  expect(reload).toHaveBeenCalledOnce();
+  await waitFor(() => expect(reload).toHaveBeenCalledOnce());
   expect(getCurrentAbility).toHaveBeenCalledTimes(2);
 });
 
@@ -108,7 +108,7 @@ it("오류 본문이 계약을 벗어나도 권한 재검사에서 403이면 화
   announceSessionChange();
   await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
   expect(getCurrentAbility).toHaveBeenCalledOnce();
-  expect(reload).toHaveBeenCalledOnce();
+  await waitFor(() => expect(reload).toHaveBeenCalledOnce());
 });
 
 it.each([401, 403])(
@@ -143,6 +143,35 @@ it.each([401, 403])(
     expect(result.current.requiresReauthentication).toBe(status === 401);
   },
 );
+
+it("로그아웃 응답 유실 뒤 세션 종료가 확인되면 재전송 없이 화면과 계정 캐시를 비운다", async () => {
+  const reload = vi.fn();
+  vi.stubGlobal("location", { reload });
+  const send = vi
+    .spyOn(http, "postVoid")
+    .mockRejectedValueOnce(new ClientTransportError("NETWORK_ERROR", "offline"));
+  vi.mocked(getCurrentAbility).mockResolvedValueOnce({ accountId: null, rules: [] });
+  const { result, rerender } = renderHook(useQueryClient, {
+    wrapper: ({ children }) => (
+      <ConsoleSessionBoundary linked initial={{ accountId: first, rules }}>
+        <Editor />
+        {children}
+      </ConsoleSessionBoundary>
+    ),
+  });
+  const client = result.current;
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "이전 입력" } });
+  expect(client.getQueryData(["private"])).toBe("이전 입력");
+  await expect(logoutAdmin()).rejects.toThrow("offline");
+  await waitFor(() => expect(reload).toHaveBeenCalledOnce());
+  // 페이지 이동이 늦어져 같은 RSC 입력이 다시 전달돼도 폐기한 화면을 복원하면 안 된다.
+  rerender();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(client.getQueryCache().getAll()).toHaveLength(0);
+  expect(getCurrentAbility).toHaveBeenCalledOnce();
+  expect(send).toHaveBeenCalledOnce();
+  send.mockRestore();
+});
 
 it("저장 요청 전에도 세션 만료를 확인하면 복구를 안내한다", async () => {
   vi.mocked(getCurrentAbility).mockResolvedValueOnce({ accountId: null, rules: [] });

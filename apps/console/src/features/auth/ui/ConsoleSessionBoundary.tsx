@@ -1,14 +1,14 @@
 "use client";
 
-import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
 import type { ConsoleAbilityResponse } from "@oioi-bwg/contracts/authorization";
-import { QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
+import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { onSessionChange } from "@/entities/console-admin";
 
 import { onAccessDenied } from "@/shared/api/http-client";
-import { ApiError, ClientTransportError } from "@/shared/api/http-errors";
+import { getHttpErrorStatus } from "@/shared/api/http-errors";
 import { createQueryClient } from "@/shared/api/query/query-client";
 
 import { abilityPath } from "../api/api";
@@ -32,10 +32,8 @@ export function useSessionReview() {
 }
 
 function denied(error: unknown) {
-  return (
-    (error instanceof ApiError || error instanceof ClientTransportError) &&
-    (error.status === 401 || error.status === 403)
-  );
+  const status = getHttpErrorStatus(error);
+  return status === 401 || status === 403;
 }
 
 // 관리 화면을 벗어나면 이 계정의 조회 캐시와 폼을 다시 사용하지 않는다.
@@ -47,15 +45,24 @@ function Session(props: Props) {
   const [client] = useState(() =>
     createQueryClient({ onMutationError: (message) => toast.error(message) }),
   );
+  // 캐시를 먼저 비우면 아직 구독 중인 화면이 이전 initialData로 다시 열릴 수 있다.
+  // 이 세션의 구독과 폼이 모두 해제된 뒤에만 캐시를 비우고 서버로 돌아간다.
+  const [discarded, setDiscarded] = useState(false);
+  const discard = useCallback(() => setDiscarded(true), []);
+  useEffect(() => {
+    if (!discarded) return;
+    client.clear();
+    window.location.reload();
+  }, [client, discarded]);
+  if (discarded) return null;
   return (
     <QueryClientProvider client={client}>
-      <SessionCheck {...props} />
+      <SessionCheck {...props} onDiscard={discard} />
     </QueryClientProvider>
   );
 }
 
-function SessionCheck({ initial, linked, children }: Props) {
-  const client = useQueryClient();
+function SessionCheck({ initial, linked, children, onDiscard }: Props & { onDiscard: () => void }) {
   const [review, setReview] = useState<SessionReviewState>({ revision: 0, status: "ready" });
   const { data, error, refetch } = useQuery({
     ...authAbilityQueries.current(),
@@ -71,10 +78,8 @@ function SessionCheck({ initial, linked, children }: Props) {
       JSON.stringify(data.rules) !== JSON.stringify(initial.rules);
   const discard = changed || denied(error);
   useEffect(() => {
-    if (!discard) return;
-    client.clear();
-    window.location.reload();
-  }, [client, discard]);
+    if (discard) onDiscard();
+  }, [discard, onDiscard]);
 
   useEffect(() => {
     let pending: "checking" | "background" | undefined;

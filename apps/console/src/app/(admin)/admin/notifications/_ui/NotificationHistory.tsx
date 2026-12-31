@@ -3,9 +3,10 @@
 import { useEffect, useRef } from "react";
 import type { NotificationType } from "@oioi-bwg/contracts/notification";
 import { CheckCheck, Settings, X } from "lucide-react";
+import Link from "next/link";
 import { Tabs } from "radix-ui";
 
-import { ApiError, ClientTransportError } from "@/shared/api/http-errors";
+import { getHttpErrorStatus } from "@/shared/api/http-errors";
 import { useMediaQuery } from "@/shared/model/useMediaQuery";
 import { Button } from "@/shared/ui/button";
 import { FilterSelect, ListFilterSheet } from "@/shared/ui/list-filter-sheet";
@@ -39,28 +40,34 @@ export function NotificationHistory({ selectedId }: { selectedId?: string }) {
   const history = useNotificationHistory(accountId, selectedId);
   const { actions, filters, query } = history;
   const panel = useRef<HTMLDivElement>(null);
-  const pending = actions.read.isPending || actions.all.isPending;
+  const pending = actions.pending;
   const hasResult = filters.result !== "all";
-  const showScope = hasResult && history.unreadCount > 0;
+  const canReadAll = history.unreadCount > 0 && !query.isError;
+  const scope = canReadAll ? (
+    <p id="notification-read-scope" className="text-muted-foreground text-sm md:mr-2">
+      계정 전체 안 읽은 알림 {history.unreadCount}개 · 필터 밖과 다른 페이지 포함
+    </p>
+  ) : null;
+  const failure = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
-    if (
-      filters.view === "unread" &&
-      actions.read.isSuccess &&
-      document.activeElement === document.body
-    )
-      panel.current?.focus();
-  }, [actions.read.isSuccess, filters.view]);
+    if (document.activeElement !== document.body) return;
+    if (actions.message) failure.current?.focus();
+    else if ((filters.view === "unread" && actions.read) || actions.readAll) panel.current?.focus();
+  }, [actions.read, actions.readAll, actions.message, filters.view]);
 
-  const status =
-    query.error instanceof ApiError || query.error instanceof ClientTransportError
-      ? query.error.status
-      : undefined;
+  const status = getHttpErrorStatus(query.error);
   if (status === 401 || status === 403) {
     return (
       <div role="alert" className="space-y-3 p-4 text-sm">
         <p>{status === 401 ? "로그인이 만료되었습니다." : "알림 내역을 볼 권한이 없습니다."}</p>
         <Button asChild>
-          <a href="/admin-access">다시 로그인</a>
+          {status === 403 ? (
+            <Link href="/" prefetch={false}>
+              콘솔 첫 화면으로
+            </Link>
+          ) : (
+            <a href="/admin-login">다시 로그인</a>
+          )}
         </Button>
       </div>
     );
@@ -194,39 +201,40 @@ export function NotificationHistory({ selectedId }: { selectedId?: string }) {
               onRefresh={query.isError || !query.data ? undefined : refresh}
               refreshing={query.isFetching}
               actions={
-                <Button
-                  variant="outline"
-                  disabled={!history.unreadCount || pending}
-                  aria-describedby={showScope ? "notification-read-scope" : undefined}
-                  onClick={() => actions.all.mutate()}
-                >
-                  <CheckCheck className="size-4" />
-                  모두 읽음
-                </Button>
+                <>
+                  {wide && scope}
+                  <Button
+                    variant="outline"
+                    className="max-md:min-h-11"
+                    disabled={!canReadAll || pending}
+                    aria-describedby={canReadAll ? "notification-read-scope" : undefined}
+                    onClick={actions.markAll}
+                  >
+                    <CheckCheck aria-hidden className="size-4" />
+                    모두 읽음
+                  </Button>
+                </>
               }
             />
-            {showScope && (
-              <p id="notification-read-scope" className="text-muted-foreground text-sm">
-                모두 읽음은 필터 밖의 알림을 포함해 계정 전체 알림 {history.unreadCount}개에
-                적용됩니다.
-              </p>
-            )}
-            {(actions.read.isError || actions.all.isError) && (
-              <p role="alert" className="text-destructive text-sm">
-                읽음 처리를 완료하지 못했습니다. 다시 선택해 주세요.
-              </p>
-            )}
-            {actions.selected.isError && selectedId && (
-              <p role="alert" className="text-destructive text-sm">
-                알림을 찾을 수 없습니다. 아래 내역을 확인해 주세요.
+            {!wide && scope}
+            {actions.message && (
+              <p
+                ref={failure}
+                tabIndex={-1}
+                role="alert"
+                className="text-destructive focus-visible:outline-ring text-sm"
+              >
+                {actions.message}
               </p>
             )}
             {query.isError && (
               <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
                 <p>
-                  {query.data
-                    ? "알림을 갱신하지 못했습니다. 이전 결과를 표시합니다."
-                    : "알림을 불러오지 못했습니다."}
+                  {actions.readAll
+                    ? "모두 읽음은 적용됐지만 내역을 갱신하지 못했습니다."
+                    : query.data
+                      ? "알림을 갱신하지 못했습니다. 이전 결과를 표시합니다."
+                      : "알림을 불러오지 못했습니다."}
                 </p>
                 <Button variant="secondary" size="sm" disabled={query.isFetching} onClick={refresh}>
                   다시 시도

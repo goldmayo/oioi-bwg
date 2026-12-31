@@ -16,10 +16,10 @@ const lanes: { id: "lyrics" | "extra"; label: string }[] = [
   { id: "extra", label: "추임새" },
 ];
 const colors: Record<NoteLane, string> = {
-  lyrics: "bg-muted text-foreground border-muted-foreground/60",
-  cheer: "bg-qwer-bwg/10 border-qwer-bwg/60",
-  echo: "bg-qwer-r/10 border-qwer-r/60",
-  extra: "bg-cyan-950/20 text-foreground border-cyan-400/70",
+  lyrics: "bg-control-surface text-foreground border-muted-foreground/70",
+  cheer: "bg-sky-50 border-qwer-bwg dark:bg-sky-950/60",
+  echo: "bg-lime-50 border-lime-700 dark:bg-lime-950/50 dark:border-qwer-r/70",
+  extra: "bg-cyan-50 border-cyan-700 dark:bg-cyan-950 dark:border-cyan-400/70",
 };
 export interface PianoRollInteraction {
   selected?: EditorNote;
@@ -103,7 +103,7 @@ export function PianoRoll({
               <span
                 key={time}
                 aria-hidden="true"
-                className="border-border absolute bottom-0 h-2 border-l"
+                className="border-input absolute bottom-0 h-2 border-l"
                 style={{ left: `${((time - range.start) / span) * 100}%` }}
               />
             ))}
@@ -120,7 +120,7 @@ export function PianoRoll({
       </div>
       <div
         data-note-lanes
-        className="border-border bg-card/10 col-span-2 row-start-5 grid grid-cols-[var(--editor-gutter)_minmax(0,1fr)] border-b"
+        className="border-border bg-muted/40 col-span-2 row-start-5 grid grid-cols-[var(--editor-gutter)_minmax(0,1fr)] border-b"
       >
         {lanes.map((lane) => (
           <Lane
@@ -159,7 +159,7 @@ export function PianoRoll({
         ))}
         {loop && loop.end > range.start && loop.start < range.end && (
           <div
-            className="absolute inset-y-0 border-x border-dashed border-cyan-400/70 bg-cyan-400/10"
+            className="absolute inset-y-0 border-x border-dashed border-cyan-700 bg-cyan-500/10 dark:border-cyan-300"
             style={{
               left: `${Math.max(0, ((loop.start - range.start) / span) * 100)}%`,
               right: `${Math.max(0, ((range.end - loop.end) / span) * 100)}%`,
@@ -227,7 +227,7 @@ function Lane({
   }
   return (
     <>
-      <div className="border-border flex flex-col items-center justify-center gap-1 border-t text-xs">
+      <div className="border-border bg-muted flex flex-col items-center justify-center gap-1 border-t text-xs font-semibold">
         <span>{lane.label}</span>
       </div>
       <div
@@ -281,9 +281,10 @@ function Lane({
               onPointerCancel={drag.cancel}
               onLostPointerCapture={drag.cancel}
               className={cn(
-                "absolute z-10 h-9 w-max max-w-80 cursor-ew-resize touch-pan-y rounded-md border px-4 text-left text-sm font-medium whitespace-nowrap select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-200",
+                "absolute z-10 h-9 w-max max-w-80 cursor-ew-resize touch-pan-y rounded-md border px-4 text-left text-sm font-medium whitespace-nowrap select-none hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground",
                 colors[note.lane],
-                selectedIds.includes(note.id) && "border-cyan-300 bg-cyan-950/40",
+                selectedIds.includes(note.id) &&
+                  "border-cyan-800 bg-cyan-100 ring-2 ring-cyan-700 dark:border-cyan-200 dark:bg-cyan-950 dark:ring-cyan-300",
               )}
               style={{
                 left: `${((time - range.start) / span) * 100}%`,
@@ -295,7 +296,7 @@ function Lane({
                   aria-hidden="true"
                   className="text-foreground/80 absolute -top-6 left-0 flex items-center gap-1 text-[11px] font-normal"
                 >
-                  <span className="size-2 rounded-full bg-cyan-300" />
+                  <span className="size-2 rounded-full bg-cyan-700 dark:bg-cyan-300" />
                   {formatTime(time, 3)}
                 </span>
               )}
@@ -312,7 +313,7 @@ function Lane({
                   note.segments.some((segment) => segment.isEcho) && (
                     <span
                       aria-label="에코 포함"
-                      className="bg-qwer-r size-1.5 shrink-0 rounded-full"
+                      className="dark:bg-qwer-r size-1.5 shrink-0 rounded-full bg-lime-700"
                     />
                   )}
               </span>
@@ -340,13 +341,17 @@ function Playhead({ range }: { range: Props["range"] }) {
     return subscribeToTime(update);
   }, [range.start, range.end, subscribeToTime, currentTimeRef]);
   return (
-    <div ref={ref} data-editor-cti className="absolute inset-y-0 z-20 w-px bg-cyan-300">
+    <div
+      ref={ref}
+      data-editor-cti
+      className="absolute inset-y-0 z-20 w-px bg-cyan-800 dark:bg-cyan-300"
+    >
       <output
         ref={label}
         aria-label="현재 재생 시각"
         role="timer"
         aria-live="off"
-        className="absolute top-2 left-0 rounded-r bg-cyan-300 px-1.5 py-1 font-mono text-[11px] whitespace-nowrap text-cyan-950"
+        className="absolute top-2 left-0 rounded-r bg-cyan-800 px-1.5 py-1 font-mono text-[11px] whitespace-nowrap text-white dark:bg-cyan-300 dark:text-cyan-950"
       />
     </div>
   );

@@ -12,7 +12,7 @@ import {
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { http } from "@/shared/api/http-client";
-import { parseClientResponse } from "@/shared/api/http-errors";
+import { isMutationOutcomeUnknown, parseClientResponse } from "@/shared/api/http-errors";
 
 const access = "/api/admin/access";
 const accounts = "/api/admin/accounts";
@@ -59,7 +59,13 @@ export async function finishAdminLogin(otp: string) {
   announceSessionChange();
 }
 export async function logoutAdmin() {
-  await http.postVoid(access, { json: { action: "logout" } });
+  try {
+    await http.postVoid(access, { json: { action: "logout" } });
+  } catch (error) {
+    // 서버에서 이미 종료됐을 수 있다. 다른 탭도 세션을 다시 확인하되 로그아웃을 재전송하지 않는다.
+    if (isMutationOutcomeUnknown(error)) announceSessionChange();
+    throw error;
+  }
   announceSessionChange();
 }
 

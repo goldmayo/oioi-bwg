@@ -94,6 +94,32 @@ it("깨진 응답은 원문 대신 고정 오류만 보고하고 CLI 확인을 �
   expect(document.body.textContent).not.toContain("private-token");
 });
 
+it.each([
+  [401, "UNAUTHENTICATED", "로그인 상태"],
+  [403, "FORBIDDEN", "승인 권한"],
+  [404, "FORBIDDEN", "연결 설정"],
+  [500, "INTERNAL_SERVER_ERROR", "CLI 상태"],
+] as const)(
+  "승인 응답 %i에 맞는 확인 경로를 안내하고 자동 재승인하지 않는다",
+  async (status, code, text) => {
+    server.use(
+      handlers.post("*/api/operator/auth/approve", () =>
+        HttpResponse.json({ code, message: "private" }, { status }),
+      ),
+    );
+    render(<OperatorConnectForm />);
+    enter();
+    expect((await screen.findByRole("alert")).textContent).toContain(text);
+    expect(document.body.textContent).not.toContain("private");
+    const login = screen.queryByRole("link", { name: "다시 로그인" });
+    if (status === 401) expect(login?.getAttribute("href")).toBe("/admin-login?next=operator");
+    else expect(login).toBeNull();
+    if (status === 401 || status === 500)
+      expect(screen.getByLabelText("연결 코드")).toHaveProperty("value", "");
+    expect(http.post).toHaveBeenCalledOnce();
+  },
+);
+
 it("hydration 전에는 코드를 입력·제출할 수 없고 native GET 경로도 만들지 않는다", () => {
   const container = document.createElement("div");
   container.innerHTML = renderToString(<OperatorConnectForm />);

@@ -21,9 +21,16 @@ import {
 import { NotificationInbox } from "./notification-inbox";
 import { useNotificationContext } from "./notification-provider";
 export function NotificationBell() {
-  const { accountId } = useNotificationContext();
+  const { accountId, suspended } = useNotificationContext();
+  // 세션 확인 중에는 이전 계정의 시트와 조회 구독을 함께 내린다.
+  if (suspended) return null;
+  return <AccountNotificationBell accountId={accountId} />;
+}
+
+function AccountNotificationBell({ accountId }: { accountId: string }) {
   const list = useInfiniteQuery(notificationQueries.list(accountId));
-  const count = list.data?.pages[0]?.unreadCount ?? 0;
+  const count = list.isError ? undefined : list.data?.pages[0]?.unreadCount;
+  const label = count === undefined ? "알림" : `알림, 읽지 않은 알림 ${count}개`;
   const isHistory = usePathname() === adminPaths.notificationList;
   const [open, setOpen] = useState(false);
   return (
@@ -39,8 +46,8 @@ export function NotificationBell() {
           variant="ghost"
           size="icon"
           className="relative size-11 shrink-0 md:size-8"
-          title={`알림, 읽지 않은 알림 ${count}개`}
-          aria-label={`알림, 읽지 않은 알림 ${count}개`}
+          title={label}
+          aria-label={label}
         >
           <Bell className="size-5 md:size-4" aria-hidden="true" />
           {count ? (

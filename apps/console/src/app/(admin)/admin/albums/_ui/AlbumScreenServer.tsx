@@ -31,7 +31,7 @@ export async function AlbumScreenServer({
   const returnHref = safeReturnPath(returnTo, adminPaths.albumList, [adminPaths.albumList]);
   return (
     <div className="min-w-0 p-4 sm:p-6 lg:p-8">
-      <div className="mx-auto w-full max-w-3xl">
+      <div className="mx-auto w-full max-w-7xl">
         <AdminPageLocation
           title={album ? `${album.name} · 앨범 정보 수정` : "앨범 추가"}
           parentHref={returnHref}

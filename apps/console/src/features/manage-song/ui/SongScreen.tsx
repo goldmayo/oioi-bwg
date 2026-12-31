@@ -26,13 +26,43 @@ export function SongScreen({
   submissionNotice?: ReactNode;
   onMutationError?: (error: unknown) => void;
 }) {
-  const { information, albums, submit, saved } = useSongScreen({
+  const { information, albums, submit, saved, confirmation } = useSongScreen({
     id,
     canManage,
     onMutationError,
     returnTo,
   });
   const song = information.data;
+  if (id && confirmation) {
+    return (
+      <section className="space-y-4 py-6">
+        {submissionNotice}
+        <h1 className="text-xl font-semibold">저장 완료</h1>
+        <p role="status">{confirmation}</p>
+        {canManage && (
+          <>
+            {information.isFetching ? (
+              <p role="status">최신 곡 정보를 확인하고 있습니다.</p>
+            ) : information.isError ? (
+              <div className="space-y-3">
+                <p role="alert">최신 곡 정보를 불러오지 못했습니다. 다시 저장할 필요는 없습니다.</p>
+                <Button variant="outline" onClick={() => void information.refetch()}>
+                  곡 정보 다시 불러오기
+                </Button>
+              </div>
+            ) : (
+              <Button asChild>
+                <a href={withSongList(adminLinks.song(id), returnTo)}>곡 정보 보기</a>
+              </Button>
+            )}
+            <Button variant="ghost" asChild>
+              <a href={returnTo}>곡 목록으로</a>
+            </Button>
+          </>
+        )}
+      </section>
+    );
+  }
   if (id && !song)
     return (
       <div role="status" className="space-y-4 py-8">

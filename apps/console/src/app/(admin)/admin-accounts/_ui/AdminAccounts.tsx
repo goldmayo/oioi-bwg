@@ -3,16 +3,18 @@
 import { useRef, useState } from "react";
 import type { ConsoleQuerySource } from "@oioi-bwg/contracts/console-admin";
 import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
 import { Tabs } from "radix-ui";
 
 import { useSessionReview } from "@/features/auth";
 
-import { adminOverviewOptions } from "@/entities/console-admin";
+import { adminOverviewOptions, getAccessRateLimitMessage } from "@/entities/console-admin";
 
-import { ApiError } from "@/shared/api/http-errors";
+import { getHttpErrorStatus } from "@/shared/api/http-errors";
 import { Button } from "@/shared/ui/button";
 import { ListHeader, ListTab, ListTabs } from "@/shared/ui/list-layout";
 
+import { AdminCommandNotice, type CommandNotice } from "./AdminCommandNotice";
 import { AdminDialog } from "./AdminDialog";
 import { type AdminSection, AdminTable, type AdminTableState } from "./AdminTable";
 
@@ -33,8 +35,8 @@ export function AdminAccounts() {
     source.current = "automatic";
     return current;
   }
-  function markRetry() {
-    source.current = "retry";
+  function markSource(value: ConsoleQuerySource) {
+    source.current = value;
   }
   if (status === "checking" || (status === "background" && section !== "roles"))
     return (
@@ -59,7 +61,7 @@ export function AdminAccounts() {
       section={section}
       setSection={setSection}
       takeSource={takeSource}
-      markRetry={markRetry}
+      markSource={markSource}
     />
   );
 }
@@ -69,22 +71,23 @@ function AccountList({
   section,
   setSection,
   takeSource,
-  markRetry,
+  markSource,
 }: {
   revision: number;
   section: string;
   setSection: (value: string) => void;
   takeSource: () => ConsoleQuerySource;
-  markRetry: () => void;
+  markSource: (value: ConsoleQuerySource) => void;
 }) {
   const overview = useQuery(adminOverviewOptions(revision, takeSource));
   // 계정이나 권한을 다시 확인하면 목록과 함께 폐기한다. 식별자와 이메일은 보존하지 않는다.
   const [tables, setTables] = useState<Partial<Record<AdminSection, AdminTableState>>>({});
-  function retry() {
-    markRetry();
+  const [notice, setNotice] = useState<CommandNotice | null>(null);
+  function refresh() {
+    markSource(overview.isError ? "retry" : "direct");
     void overview.refetch();
   }
-  const status = overview.error instanceof ApiError ? overview.error.status : undefined;
+  const status = getHttpErrorStatus(overview.error);
   const data = overview.isError ? undefined : overview.data;
   const createRole = section === "roles" || !data?.roles.length;
   return (
@@ -95,13 +98,25 @@ function AccountList({
         description={timing}
         action={
           data && (
-            <AdminDialog data={data} task={{ action: createRole ? "createRole" : "invite" }}>
+            <AdminDialog
+              data={data}
+              task={{ action: createRole ? "createRole" : "invite" }}
+              onResult={setNotice}
+            >
               {createRole ? "역할 만들기" : "관리자 초대"}
             </AdminDialog>
           )
         }
       />
       <p className="text-muted-foreground text-sm md:hidden">{timing}</p>
+      {notice && (
+        <AdminCommandNotice
+          notice={notice}
+          refresh={data ? refresh : undefined}
+          refreshing={overview.isFetching}
+          dismiss={() => setNotice(null)}
+        />
+      )}
       {overview.isError ? (
         <div role="alert" className="space-y-3 border-t py-6 text-sm">
           <p>
@@ -109,14 +124,20 @@ function AccountList({
               ? "슈퍼 관리자만 관리자 목록을 볼 수 있습니다."
               : status === 401
                 ? "로그인이 만료되었습니다. 다시 로그인해 주세요."
-                : "목록을 불러오지 못했습니다."}
+                : (getAccessRateLimitMessage(overview.error) ?? "목록을 불러오지 못했습니다.")}
           </p>
-          {status === 401 || status === 403 ? (
+          {status === 403 ? (
+            <Button asChild>
+              <Link href="/" prefetch={false}>
+                콘솔 첫 화면으로
+              </Link>
+            </Button>
+          ) : status === 401 ? (
             <Button asChild>
               <a href="/admin-access">다시 로그인</a>
             </Button>
           ) : (
-            <Button variant="outline" onClick={retry}>
+            <Button variant="outline" onClick={refresh} disabled={overview.isFetching}>
               다시 시도
             </Button>
           )}
@@ -147,6 +168,7 @@ function AccountList({
           {sections.map(([key, label]) => (
             <Tabs.Content key={key} value={key} className="focus-visible:outline-ring min-w-0">
               <AdminTable
+                onResult={setNotice}
                 section={key}
                 label={label}
                 data={data}

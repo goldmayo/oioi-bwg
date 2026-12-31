@@ -1,4 +1,8 @@
-import type { AnalyticsRange, AnalyticsReport } from "@oioi-bwg/contracts/analytics";
+import {
+  type AnalyticsRange,
+  analyticsRangeSchema,
+  type AnalyticsReport,
+} from "@oioi-bwg/contracts/analytics";
 
 const calendar = new Intl.DateTimeFormat("en-CA", { dateStyle: "short", timeZone: "Asia/Seoul" });
 export const analyticsNumber = new Intl.NumberFormat("ko-KR");
@@ -24,6 +28,11 @@ export function analyticsDateAgo(days: number, now = Date.now()) {
 
 export function analyticsPreset(days: number): AnalyticsRange {
   return { from: analyticsDateAgo(days + 1), to: analyticsDateAgo(2) };
+}
+
+export function parseDashboardRange(input: AnalyticsRange) {
+  const parsed = analyticsRangeSchema.safeParse(input);
+  return parsed.success && parsed.data.to <= analyticsDateAgo(1) ? parsed.data : null;
 }
 
 export function analyticsShare(users: number, total: number) {

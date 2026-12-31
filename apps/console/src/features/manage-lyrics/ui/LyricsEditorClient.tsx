@@ -138,7 +138,9 @@ function LyricsEditorWorkspace({
         leave.open ||
         event.isComposing ||
         event.defaultPrevented ||
-        document.querySelector('[role="dialog"][data-state="open"], dialog[open]')
+        document.querySelector(
+          ':is([role="dialog"],[role="alertdialog"])[data-state="open"], dialog[open]',
+        )
       )
         return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
@@ -229,7 +231,7 @@ function LyricsEditorWorkspace({
           onAdd={addNote}
         />
         <div className="grid min-h-0 flex-none grid-cols-1 gap-4 p-4 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_280px] xl:grid-cols-[minmax(0,1fr)_320px]">
-          <section className="border-border bg-card/20 flex h-[860px] min-h-0 min-w-0 flex-col rounded-md border lg:h-auto">
+          <section className="border-border bg-control-surface flex h-[860px] min-h-0 min-w-0 flex-col rounded-md border lg:h-auto">
             <div
               role="tablist"
               aria-label="편집 보기"
@@ -248,7 +250,7 @@ function LyricsEditorWorkspace({
                   aria-controls={`panel-${id}`}
                   tabIndex={tab === id ? 0 : -1}
                   title={`${label} 보기`}
-                  className={`border-b-2 px-1 text-sm ${tab === id ? "border-cyan-400 text-cyan-300" : "text-muted-foreground border-transparent"}`}
+                  className="text-muted-foreground hover:text-foreground focus-visible:outline-ring border-b-2 border-transparent px-1 text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 aria-selected:border-cyan-700 aria-selected:font-semibold aria-selected:text-cyan-800 dark:aria-selected:border-cyan-400 dark:aria-selected:text-cyan-300"
                   onClick={() => setTab(id)}
                   onKeyDown={(event) => {
                     if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
@@ -349,7 +351,7 @@ function LyricsEditorWorkspace({
           </section>
           <aside
             aria-label="참고 영상"
-            className="border-border bg-card/20 min-h-0 min-w-0 rounded-md border p-3 lg:overflow-y-auto"
+            className="border-border bg-card min-h-0 min-w-0 rounded-md border p-3 lg:overflow-y-auto"
           >
             <EditorReferenceVideo readOnly={referenceVideoReadOnly} />
           </aside>
