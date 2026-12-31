@@ -12,7 +12,7 @@ import { useConfirmNavigation } from "@/shared/model/navigation-confirmation";
 
 import { notificationReadOptions, readFailure } from "./use-notification-actions";
 
-export function usePushMessages(accountId: string) {
+export function usePushMessages(accountId: string, suspended: boolean) {
   const router = useRouter();
   const confirmNavigation = useConfirmNavigation();
   const queryClient = useQueryClient();
@@ -20,6 +20,7 @@ export function usePushMessages(accountId: string) {
   const seen = useRef(new Set<string>());
   const lifetime = useRef<AbortController | null>(null);
   useEffect(() => {
+    if (suspended) return;
     const current = new AbortController();
     lifetime.current = current;
     const ids = seen.current;
@@ -28,7 +29,7 @@ export function usePushMessages(accountId: string) {
       for (const id of ids) toast.dismiss(id);
       ids.clear();
     };
-  }, [accountId]);
+  }, [accountId, suspended]);
 
   return useCallback(
     async (payload: unknown) => {

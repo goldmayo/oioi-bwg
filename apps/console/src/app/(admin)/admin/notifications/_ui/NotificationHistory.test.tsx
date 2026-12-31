@@ -269,8 +269,10 @@ it("조회 실패에서 재시도하고 단건 알림 진입은 읽은 뒤 결�
   fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
   await screen.findByText("1–10 / 25개");
   cleanup();
+  history.replaceState(null, "", "/admin/notifications?notificationId=" + items[24].id);
   mount("", items[24].id);
   await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith(items[24].href));
+  history.replaceState(null, "", "/");
   expect(vi.mocked(http.patch)).toHaveBeenCalledTimes(1);
 });
 it("재조회 실패 시 기존 결과를 구분하고 권한이 거절되면 내역과 동작을 숨긴다", async () => {

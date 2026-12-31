@@ -17,6 +17,7 @@ import { NotificationInbox } from "./notification-inbox";
 import { NotificationProvider } from "./notification-provider";
 
 const server = createHttpTestServer(window.location.href);
+vi.mock("@/features/auth", () => ({ useSessionReview: () => ({ status: "ready" }) }));
 const createClient = createQueryClientFixture();
 let queryFixture: ReturnType<typeof createClient>;
 beforeHttp(() => {
@@ -63,6 +64,7 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
+  history.replaceState(null, "", "/");
   cleanup();
   client.clear();
   vi.clearAllMocks();
@@ -103,11 +105,22 @@ it("모두 읽음의 204 응답을 수용하고 내역을 갱신한다", async (
 });
 it("OS 알림의 읽음 결과가 불확실하면 내역만 재조회하고 자동 재시도나 이동을 막는다", async () => {
   server.use(handlers.patch("*/api/admin/notifications/:id/read", () => HttpResponse.error()));
+  history.replaceState(
+    null,
+    "",
+    "/admin/notifications?view=unread&notificationId=" + item.id + "#history",
+  );
   mount(item.id);
   await screen.findByText(/읽음 처리 결과를 확인하지 못했습니다/);
   expect(http.patch).toHaveBeenCalledOnce();
   expect(vi.mocked(http.get).mock.calls.filter(([url]) => url.includes("?"))).toHaveLength(2);
   expect(mocks.replace).not.toHaveBeenCalled();
+  expect(location.search + location.hash).toBe("?view=unread#history");
+  cleanup();
+  mount(item.id);
+  await screen.findByRole("button", { name: /파형 생성을 완료했습니다/ });
+  await waitFor(() => expect(client.isFetching()).toBe(0));
+  expect(http.patch).toHaveBeenCalledOnce();
 });
 it("일괄 처리 응답 유실 시 조회만 갱신하고 다른 읽음 요청과 겹치지 않는다", async () => {
   server.use(handlers.post("*/api/admin/notifications/read-all", () => HttpResponse.error()));
@@ -154,6 +167,7 @@ it("권한 거절 후에는 이전 내역과 건수, 재시도를 숨긴다", as
   expect(screen.queryByRole("button", { name: "다시 시도" })).toBeNull();
 });
 it("OS 알림 선택은 검증된 단건을 읽은 뒤 결과로 이동한다", async () => {
+  history.replaceState(null, "", "/admin/notifications?notificationId=" + item.id);
   mount(item.id);
   await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith(item.href));
   expect(vi.mocked(http.patch)).toHaveBeenCalledTimes(1);
