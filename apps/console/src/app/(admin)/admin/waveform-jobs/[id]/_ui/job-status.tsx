@@ -1,10 +1,12 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, CircleCheck, Clock3, Loader2, OctagonX, RefreshCw } from "lucide-react";
+import Link from "next/link";
 
-import { waveformQueries } from "@/entities/waveform";
+import { canRefreshWaveformJob, waveformQueries } from "@/entities/waveform";
 
-import { adminLinks } from "@/shared/config/admin-routes";
+import { ApiError, getHttpErrorStatus } from "@/shared/api/http-errors";
+import { adminLinks, adminPaths } from "@/shared/config/admin-routes";
 import { Button } from "@/shared/ui/button";
 
 import { useNotificationContext } from "../../../../_ui/notification-provider";
@@ -41,12 +43,25 @@ const loading = {
   icon: Loader2,
   color: "text-muted-foreground",
 };
-const loadError = {
-  title: "작업 결과를 불러오지 못했습니다.",
-  description: "상태를 새로고침하거나 알림 내역으로 돌아가 주세요.",
-  icon: OctagonX,
-  color: "text-destructive",
-};
+function describeProblem(error: unknown) {
+  const status = getHttpErrorStatus(error);
+  switch (status) {
+    case 401:
+      return "로그인 상태를 다시 확인해 주세요.";
+    case 403:
+      return "이 작업의 결과를 볼 권한이 없습니다.";
+    case 404:
+      return "작업을 찾을 수 없습니다. 곡이나 작업이 삭제됐을 수 있습니다.";
+    case 429:
+      return error instanceof ApiError && error.retryAfterSeconds
+        ? `조회 요청이 많습니다. ${error.retryAfterSeconds}초 후 다시 조회해 주세요.`
+        : "조회 요청이 많습니다. 잠시 후 다시 조회해 주세요.";
+    default:
+      return canRefreshWaveformJob(error)
+        ? "현재 상태를 불러오지 못했습니다. 잠시 후 다시 조회해 주세요."
+        : "작업 정보를 확인할 수 없습니다. 알림 내역에서 해당 작업을 확인해 주세요.";
+  }
+}
 const reasons = {
   ENQUEUE_FAILED: "작업을 시작하지 못했습니다.",
   PROCESSING_FAILED: "파형 처리 중 오류가 발생했습니다.",
@@ -59,30 +74,42 @@ const date = new Intl.DateTimeFormat("ko-KR", { dateStyle: "medium", timeStyle: 
 export function WaveformJobStatus({ id }: { id: string }) {
   const { accountId } = useNotificationContext();
   const query = useQuery(waveformQueries.job(accountId, id));
-  const job = query.data;
-  let state = job ? states[job.status] : loading;
-  if (query.isError) state = loadError;
+  const { error, isFetching } = query;
+  const status = getHttpErrorStatus(error);
+  const transient = canRefreshWaveformJob(error);
+  const canRetry = transient || status === 429;
+  const job = transient ? query.data : undefined;
+  const state = job ? states[job.status] : loading;
   const Icon = state.icon;
-  const reason = !query.isError && job?.errorCode ? reasons[job.errorCode] : null;
+  const reason = job?.status === "FAILED" && job.errorCode ? reasons[job.errorCode] : null;
 
   return (
-    <div className="bg-card rounded-xl p-6">
-      <div role={query.isError ? "alert" : "status"}>
-        <div className="flex items-center gap-2.5">
-          <Icon
-            size={20}
-            aria-hidden="true"
-            className={`shrink-0 ${state.color} ${state === loading || state === states.RUNNING ? "animate-spin motion-reduce:animate-none" : ""}`}
-          />
-          <h2 className="text-lg leading-7 font-semibold">{state.title}</h2>
+    <div className="bg-card space-y-5 rounded-xl border p-5 break-keep sm:p-6">
+      {error && (
+        <div role="alert" className="flex items-start gap-2.5 text-sm leading-6">
+          <OctagonX size={20} aria-hidden className="text-destructive mt-0.5 shrink-0" />
+          <p>{describeProblem(error)}</p>
         </div>
-        {reason ? <p className="mt-3 text-sm leading-6">{reason}</p> : null}
-        {state.description ? (
-          <p className={`text-muted-foreground text-sm leading-6 ${reason ? "" : "mt-3"}`}>
-            {state.description}
-          </p>
-        ) : null}
-      </div>
+      )}
+      {(job || !error) && (
+        <div role="status">
+          {error && <p className="text-muted-foreground mb-2 text-sm">마지막으로 확인한 결과</p>}
+          <div className="flex items-start gap-2.5">
+            <Icon
+              size={20}
+              aria-hidden
+              className={`mt-1 shrink-0 ${state.color} ${!error && Icon === Loader2 ? "motion-safe:animate-spin" : ""}`}
+            />
+            <h2 className="text-base leading-7 font-semibold sm:text-lg">{state.title}</h2>
+          </div>
+          {reason && <p className="mt-2 text-sm leading-6">{reason}</p>}
+          {!error && state.description && (
+            <p className={`text-muted-foreground text-sm leading-6 ${reason ? "" : "mt-2"}`}>
+              {state.description}
+            </p>
+          )}
+        </div>
+      )}
 
       {job ? (
         <dl className="border-border my-6 divide-y border-y text-sm sm:flex sm:divide-y-0">
@@ -97,6 +124,8 @@ export function WaveformJobStatus({ id }: { id: string }) {
             <dd className="text-right tabular-nums">
               {job.finishedAt ? (
                 <time dateTime={job.finishedAt}>{date.format(new Date(job.finishedAt))}</time>
+              ) : error ? (
+                "확인 당시 진행 중"
               ) : (
                 "아직 종료되지 않음"
               )}
@@ -105,25 +134,46 @@ export function WaveformJobStatus({ id }: { id: string }) {
         </dl>
       ) : null}
 
-      <div className={`grid gap-2 sm:flex sm:gap-3 ${job ? "" : "mt-6"}`}>
-        {job ? (
+      <div className="grid gap-2 sm:flex sm:flex-wrap sm:gap-3">
+        {job && (
           <Button asChild className="min-h-11">
-            <a href={adminLinks.song(job.songId)}>
-              곡 정보 보기 <ArrowRight size={16} aria-hidden="true" />
-            </a>
+            <Link href={adminLinks.song(job.songId)} prefetch={false}>
+              곡 정보 보기 <ArrowRight size={16} aria-hidden />
+            </Link>
           </Button>
-        ) : null}
-        <Button
-          variant="ghost"
-          className="text-muted-foreground min-h-11"
-          disabled={query.isFetching}
-          onClick={() => {
-            void query.refetch();
-          }}
-        >
-          <RefreshCw size={16} aria-hidden="true" />
-          상태 새로고침
-        </Button>
+        )}
+        {canRetry && (
+          <Button
+            variant={job ? "outline" : "default"}
+            className="min-h-11"
+            disabled={isFetching}
+            onClick={() => void query.refetch()}
+          >
+            <RefreshCw
+              size={16}
+              aria-hidden
+              className={isFetching ? "motion-safe:animate-spin" : undefined}
+            />
+            {isFetching ? "조회 중…" : error ? "상태 다시 조회" : "상태 새로고침"}
+          </Button>
+        )}
+        {error && (
+          <Button asChild variant={canRetry ? "ghost" : "default"} className="min-h-11">
+            {status === 401 ? (
+              <Link href="/admin-login" prefetch={false}>
+                다시 로그인
+              </Link>
+            ) : status === 403 ? (
+              <Link href="/" prefetch={false}>
+                콘솔 첫 화면으로
+              </Link>
+            ) : (
+              <Link href={adminPaths.notificationList} prefetch={false}>
+                알림 내역으로
+              </Link>
+            )}
+          </Button>
+        )}
       </div>
     </div>
   );

@@ -1,13 +1,16 @@
 "use client";
+import { useEffect, useRef } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Bell, CheckCheck, ChevronRight, CircleCheck, Loader2, OctagonX } from "lucide-react";
 
 import { notificationQueries } from "@/entities/notification";
 
+import { getHttpErrorStatus } from "@/shared/api/http-errors";
 import { Button } from "@/shared/ui/button";
 
 import { useNotificationActions } from "../_model/use-notification-actions";
 
+import { InboxPushControl } from "./inbox-push-control";
 import { useNotificationContext } from "./notification-provider";
 
 export function NotificationInbox({
@@ -17,59 +20,80 @@ export function NotificationInbox({
   onNavigate?: () => void;
   selectedId?: string;
 }) {
-  const { accountId, pushState, enable, disable } = useNotificationContext();
+  const { accountId } = useNotificationContext();
   const list = useInfiniteQuery(notificationQueries.list(accountId));
-  const { read, all, selected, open } = useNotificationActions(accountId, {
+  const { open, markAll, message, pending, readAll } = useNotificationActions(accountId, {
     selectedId,
     onNavigate,
   });
-  const count = list.data?.pages[0]?.unreadCount ?? 0;
+  const status = getHttpErrorStatus(list.error);
+  const denied = status === 401 || status === 403;
+  const count = list.isError ? undefined : list.data?.pages[0]?.unreadCount;
+  const alert = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (message) alert.current?.focus();
+  }, [message]);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="border-border flex flex-wrap items-center justify-between gap-2 border-b px-5 py-4">
-        <span className="text-foreground text-sm font-medium">읽지 않은 알림 {count}개</span>
+        <span className="text-foreground text-sm font-medium">
+          {count == null ? "알림 내역" : `읽지 않은 알림 ${count}개`}
+        </span>
         <Button
           variant="ghost"
           size="sm"
-          disabled={!count || all.isPending}
-          onClick={() => all.mutate()}
+          className="max-md:min-h-11"
+          disabled={!count || pending}
+          aria-describedby={count ? "inbox-read-scope" : undefined}
+          onClick={markAll}
         >
           <CheckCheck aria-hidden="true" size={16} />
           모두 읽음
         </Button>
+        {count ? (
+          <p id="inbox-read-scope" className="text-muted-foreground w-full text-xs leading-5">
+            모두 읽음은 필터 밖과 이전 알림을 포함해 이 계정 전체에 적용됩니다.
+          </p>
+        ) : null}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto" aria-busy={list.isPending}>
-        {read.isError || all.isError ? (
-          <p role="alert" className="text-destructive p-4 text-sm">
-            읽음 처리를 완료하지 못했습니다. 다시 선택해 주세요.
+      {message && (
+        <p
+          ref={alert}
+          tabIndex={-1}
+          role="alert"
+          className="text-destructive focus-visible:outline-ring px-5 py-3 text-sm"
+        >
+          {message}
+        </p>
+      )}
+      {list.isError && !denied && !list.isFetchNextPageError && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 p-4 text-sm">
+          <p>
+            {readAll
+              ? "모두 읽음은 적용됐지만 내역을 갱신하지 못했습니다."
+              : list.data
+                ? "알림을 갱신하지 못했습니다. 이전 결과를 표시합니다."
+                : "알림을 불러오지 못했습니다."}
           </p>
-        ) : null}
-        {selected.isError && selectedId ? (
-          <p role="alert" className="p-4 text-sm">
-            알림을 찾을 수 없습니다. 아래 내역을 확인해 주세요.
+          <Button variant="outline" disabled={list.isFetching} onClick={() => void list.refetch()}>
+            다시 시도
+          </Button>
+        </div>
+      )}
+      <div className="min-h-0 flex-1 overflow-y-auto" aria-busy={list.isFetching}>
+        {denied ? (
+          <p role="alert" className="p-5 text-sm">
+            {status === 403 ? "알림 내역을 볼 권한이 없습니다." : "로그인 상태를 확인해 주세요."}
           </p>
-        ) : null}
-        {list.isPending ? (
+        ) : list.isPending ? (
           <div
             role="status"
             className="text-muted-foreground flex justify-center gap-2 p-8 text-sm"
           >
-            <Loader2 className="animate-spin" size={16} />
+            <Loader2 className="motion-safe:animate-spin" size={16} />
             알림을 불러오고 있습니다.
           </div>
-        ) : list.isError ? (
-          <div role="alert" className="space-y-3 p-6 text-center text-sm">
-            <p>알림을 불러오지 못했습니다.</p>
-            <Button
-              variant="outline"
-              onClick={() => {
-                void list.refetch();
-              }}
-            >
-              다시 시도
-            </Button>
-          </div>
-        ) : list.data?.pages[0]?.items.length === 0 ? (
+        ) : !list.data ? null : list.data.pages[0]?.items.length === 0 ? (
           <div className="text-muted-foreground px-6 py-16 text-center">
             <Bell className="mx-auto mb-4 size-8" aria-hidden="true" />
             <p className="text-foreground font-medium">아직 알림이 없습니다.</p>
@@ -84,11 +108,11 @@ export function NotificationInbox({
                   <button
                     type="button"
                     className="hover:bg-accent/40 focus-visible:ring-ring flex w-full items-start gap-3 px-5 py-5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset disabled:opacity-60"
-                    disabled={read.isPending}
+                    disabled={pending}
                     onClick={() => open(item.id)}
                   >
                     <span
-                      className={`bg-muted flex size-10 shrink-0 items-center justify-center rounded-lg ${item.type === "WAVEFORM_FAILED" ? "text-destructive" : "text-emerald-400"}`}
+                      className={`bg-muted flex size-10 shrink-0 items-center justify-center rounded-lg ${item.type === "WAVEFORM_FAILED" ? "text-destructive" : "text-success"}`}
                       aria-hidden="true"
                     >
                       {item.type === "WAVEFORM_FAILED" ? (
@@ -99,7 +123,7 @@ export function NotificationInbox({
                     </span>
                     <span className="min-w-0 flex-1">
                       <span
-                        className={`block text-sm leading-6 ${item.readAt ? "text-muted-foreground" : "text-foreground font-semibold"}`}
+                        className={`block text-sm leading-6 [overflow-wrap:anywhere] ${item.readAt ? "text-muted-foreground" : "text-foreground font-semibold"}`}
                       >
                         {item.title}
                       </span>
@@ -128,46 +152,32 @@ export function NotificationInbox({
               ))}
           </ul>
         )}
-        {list.hasNextPage ? (
-          <div className="p-4">
+        {!denied && list.hasNextPage ? (
+          <div className="space-y-2 p-4">
+            {list.isFetchNextPageError && (
+              <p role="alert" className="text-destructive text-sm">
+                이전 알림을 불러오지 못했습니다.
+              </p>
+            )}
             <Button
               variant="outline"
               className="w-full"
-              disabled={list.isFetchingNextPage}
+              disabled={list.isFetching || pending}
               onClick={() => {
                 void list.fetchNextPage();
               }}
             >
-              {list.isFetchingNextPage ? "불러오는 중…" : "이전 알림 더 보기"}
+              {list.isFetchingNextPage
+                ? "불러오는 중…"
+                : list.isFetchNextPageError
+                  ? "이전 알림 다시 불러오기"
+                  : "이전 알림 더 보기"}
             </Button>
           </div>
         ) : null}
       </div>
       <div className="border-border bg-muted/30 border-t px-5 py-4">
-        {pushState === "denied" ? (
-          <p className="text-muted-foreground text-xs">
-            브라우저 설정에서 알림을 허용하면 작업 결과를 받아볼 수 있습니다.
-          </p>
-        ) : pushState === "unavailable" || pushState === "unsupported" ? (
-          <p className="text-muted-foreground text-xs">
-            브라우저 알림을 사용할 수 없습니다. 결과는 알림함에서 확인할 수 있습니다.
-          </p>
-        ) : (
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={pushState === "loading"}
-            onClick={() => {
-              void (pushState === "enabled" ? disable() : enable()).catch(() => {});
-            }}
-          >
-            {pushState === "loading"
-              ? "알림 설정 중…"
-              : pushState === "enabled"
-                ? "브라우저 알림 끄기"
-                : "브라우저 알림 켜기"}
-          </Button>
-        )}
+        <InboxPushControl />
       </div>
     </div>
   );
