@@ -16,8 +16,9 @@ import {
   analyticsPercent,
   analyticsShare,
 } from "../_lib/analytics";
+import type { AnalyticsResult } from "../_model/use-dashboard-analytics";
 
-import { type AnalyticsResult, AnalyticsStatus } from "./analytics-status";
+import { AnalyticsStatus } from "./analytics-status";
 import { DashboardSkeleton } from "./dashboard-skeleton";
 
 const deviceLabels: Record<string, string> = {

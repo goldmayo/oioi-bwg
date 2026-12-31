@@ -43,6 +43,23 @@ it("기간·보고서 입력을 직렬화하고 계정·조건별 조회를 구�
   }
 });
 
+it.each([{ from: "2026-10-01" }, { to: "2026-11-15" }, { report: "pages" }])(
+  "요청과 집계 조건이 다른 응답을 현재 값으로 쓰지 않는다 %j",
+  async (mismatch) => {
+    const client = new QueryClient();
+    const query = analyticsQuery("admin", input);
+    server.use(
+      http.get("*/api/admin/analytics", () => HttpResponse.json({ ...report, ...mismatch })),
+    );
+    try {
+      await expect(client.fetchQuery(query)).rejects.toBeInstanceOf(ClientContractError);
+      expect(client.getQueryData(query.queryKey)).toBeUndefined();
+    } finally {
+      client.clear();
+    }
+  },
+);
+
 it("깨진 응답과 HTTP 오류를 구분하며 실패를 재시도하지 않는다", async () => {
   const client = new QueryClient();
   let calls = 0;
