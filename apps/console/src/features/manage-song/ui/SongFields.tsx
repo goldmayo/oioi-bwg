@@ -57,11 +57,13 @@ export function SongBasics({
                 onValueChange={(v: string) => field.onChange(v)}
               >
                 <FormControl>
-                  <SelectTrigger className="h-11! w-full">
-                    <SelectValue placeholder="앨범을 선택하세요" />
+                  <SelectTrigger className="h-11! w-full min-w-0">
+                    <span className="truncate">
+                      <SelectValue placeholder="앨범을 선택하세요" />
+                    </span>
                   </SelectTrigger>
                 </FormControl>
-                <SelectContent>
+                <SelectContent className="max-w-[calc(100vw-2rem)] wrap-anywhere">
                   {albums.map((a) => (
                     <SelectItem key={a.id} value={String(a.id)}>
                       {a.name}
