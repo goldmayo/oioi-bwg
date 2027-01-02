@@ -4,6 +4,7 @@ import { startPushWorker, stopPushWorker } from "@oioi-bwg/server/jobs/push";
 
 import { reportServerError } from "@/server/observability/server-error-reporter";
 
+import { getNotificationOrganizationId } from "./config";
 import { createFcmSender } from "./fcm";
 
 const runtime = globalThis as typeof globalThis & {
@@ -32,7 +33,9 @@ function stop() {
 }
 
 async function start() {
-  await startPushWorker(createFcmSender(), report);
+  const organizationId = getNotificationOrganizationId();
+  if (organizationId === undefined) return;
+  await startPushWorker(createFcmSender(), report, organizationId);
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
 }

@@ -4,6 +4,7 @@ import type { WaveformData } from "@oioi-bwg/contracts/waveform";
 import type { DbExecutor } from "../db";
 import { createEntityId } from "../db/entity-id";
 import { song, waveform, waveformJob, waveformJobRequester } from "../db/schema";
+import { notificationRecipients } from "./notification-recipient";
 export async function lockWaveformSong(db: DbExecutor, id: string) {
   await db.execute(sql`set local lock_timeout = '5s'`);
   const [row] = await db.select().from(song).where(eq(song.id, id)).for("update");
@@ -60,8 +61,17 @@ export async function insertWaveformJob(db: DbExecutor, songId: string, videoId:
 export async function insertWaveformRequester(db: DbExecutor, jobId: string, accountId: string) {
   await db.insert(waveformJobRequester).values({ jobId, accountId }).onConflictDoNothing();
 }
-export function findWaveformRequesters(db: DbExecutor, jobId: string) {
-  return db.select().from(waveformJobRequester).where(eq(waveformJobRequester.jobId, jobId));
+export function findWaveformRecipients(
+  db: DbExecutor,
+  jobId: string,
+  organizationId: string | null,
+) {
+  const recipient = notificationRecipients(db, organizationId);
+  return db
+    .select({ accountId: waveformJobRequester.accountId })
+    .from(waveformJobRequester)
+    .innerJoin(recipient, eq(recipient.id, waveformJobRequester.accountId))
+    .where(eq(waveformJobRequester.jobId, jobId));
 }
 export async function updateWaveformJob(
   db: DbExecutor,

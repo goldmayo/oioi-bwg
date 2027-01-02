@@ -104,7 +104,7 @@ it("완료 결과의 최초 반영과 무시 여부를 응답에 보존한다", 
   const response = await POST(request(JSON.stringify(input)), context);
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual(ack);
-  expect(mock.complete).toHaveBeenCalledWith(input);
+  expect(mock.complete).toHaveBeenCalledWith(input, null);
   const ignored = { ...ack, status: "SUCCEEDED", applied: false };
   mock.complete.mockResolvedValueOnce(ignored);
   const duplicate = await POST(request(JSON.stringify(input)), context);

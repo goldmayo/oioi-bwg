@@ -6,7 +6,14 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { register } from "./instrumentation";
 
 const mocks = vi.hoisted(() => ({
-  start: vi.fn<(send: unknown, report: (code: string) => void) => Promise<void>>(),
+  start:
+    vi.fn<
+      (
+        send: unknown,
+        report: (code: string) => void,
+        organizationId: string | null,
+      ) => Promise<void>
+    >(),
   stop: vi.fn<() => Promise<void>>(),
   sender: vi.fn(),
   report: vi.fn(),
@@ -51,12 +58,21 @@ test.each([
   ["OIOI_EPHEMERAL_BUILD", "true"],
   ["CONSOLE_PUSH_ENABLED", "false"],
   ["CONSOLE_PUSH_ENABLED", undefined],
+  ["CONSOLE_AUTH_MODE", "disabled"],
 ] as const)("%s=%s에서는 발송기와 워커를 준비하지 않는다", async (key, value) => {
   vi.stubEnv(key, value);
   await register();
   expect(mocks.sender).not.toHaveBeenCalled();
   expect(mocks.start).not.toHaveBeenCalled();
   expect(signals.flatMap(addedListeners)).toEqual([]);
+});
+
+test("전환된 인증에서는 지정 조직을 워커에 전달한다", async () => {
+  const organizationId = "019a0170-0000-7000-8000-000000000003";
+  vi.stubEnv("CONSOLE_LOCAL_BETTER_AUTH_ORGANIZATION_ID", organizationId);
+  vi.stubEnv("CONSOLE_LOCAL_BETTER_AUTH_SECRET", "a".repeat(36));
+  await register();
+  expect(mocks.start.mock.calls[0]?.[2]).toBe(organizationId);
 });
 
 test.each(signals)(
@@ -66,7 +82,7 @@ test.each(signals)(
     mocks.sender.mockReturnValue(send);
     await Promise.all([register(), register()]);
     expect(mocks.sender).toHaveBeenCalledOnce();
-    expect(mocks.start).toHaveBeenCalledExactlyOnceWith(send, expect.any(Function));
+    expect(mocks.start).toHaveBeenCalledExactlyOnceWith(send, expect.any(Function), null);
     expect(addedListeners(signal)).toHaveLength(1);
     // 실제 프로세스에 신호를 보내지 않고 이 테스트에서 추가한 리스너만 호출한다.
     addedListeners(signal)[0]!(signal);
