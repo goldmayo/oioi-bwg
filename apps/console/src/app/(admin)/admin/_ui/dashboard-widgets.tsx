@@ -24,11 +24,13 @@ const DashboardGridEditor = lazy(() =>
 export function DashboardWidgets({
   layout,
   widgets,
+  actions,
   editing,
   onDesktopChange,
 }: {
   layout: DashboardLayout;
   widgets: Record<WidgetId, ReactNode>;
+  actions: Partial<Record<WidgetId, ReactNode>>;
   editing: boolean;
   onDesktopChange: (items: Layout) => void;
 }) {
@@ -63,7 +65,6 @@ export function DashboardWidgets({
         }
       >
         <header
-          data-widget-grip={draggable ? "" : undefined}
           className={
             compact
               ? id === "summary"
@@ -72,21 +73,31 @@ export function DashboardWidgets({
                   ? "mb-1"
                   : "px-4 pt-3"
               : draggable
-                ? "border-border flex shrink-0 cursor-grab items-center gap-2 border-b px-4 py-3 active:cursor-grabbing"
-                : "flex shrink-0 items-center gap-2 px-4 py-3"
+                ? "border-border flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-4 py-2"
+                : "flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 pt-4 pb-2"
           }
         >
-          {draggable && <GripHorizontal className="size-4 shrink-0" aria-hidden="true" />}
-          <h2
-            id={"dashboard-widget-" + id}
+          <div
+            data-widget-grip={draggable ? "" : undefined}
             className={
-              compact
-                ? "text-muted-foreground text-[13px] font-medium sm:text-sm"
-                : "min-w-0 text-base font-semibold break-keep"
+              draggable
+                ? "flex min-w-0 flex-1 cursor-grab items-center gap-2 py-1 active:cursor-grabbing"
+                : undefined
             }
           >
-            {compact && id === "content" ? "공개 중인 응원법" : widgetLabels[id]}
-          </h2>
+            {draggable && <GripHorizontal className="size-4 shrink-0" aria-hidden="true" />}
+            <h2
+              id={"dashboard-widget-" + id}
+              className={
+                compact
+                  ? "text-muted-foreground text-[13px] font-medium sm:text-sm"
+                  : "min-w-0 text-base font-semibold break-keep"
+              }
+            >
+              {compact && id === "content" ? "공개 중인 응원법" : widgetLabels[id]}
+            </h2>
+          </div>
+          {actions[id]}
         </header>
         <div
           className={

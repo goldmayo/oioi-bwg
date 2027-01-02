@@ -7,7 +7,6 @@ import { useFormLeaveConfirmation } from "@/shared/model/use-form-leave-confirma
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { UnsavedChangesDialog } from "@/shared/ui/unsaved-changes-dialog";
 
-import { type AnalyticsMetric, analyticsMetrics, analyticsNumber } from "../_lib/analytics";
 import {
   type DashboardLayout,
   defaultDashboardLayout,
@@ -19,11 +18,18 @@ import { useDashboardAnalytics } from "../_model/use-dashboard-analytics";
 
 import { AnalyticsRankedReport } from "./analytics-ranked-report";
 import { AnalyticsStatus } from "./analytics-status";
-import { AnalyticsTrend } from "./analytics-trend";
+import {
+  AnalyticsMetricPicker,
+  AnalyticsSummary,
+  AnalyticsTrend,
+  TrendCursorProvider,
+} from "./analytics-trend";
 import { DashboardHeader } from "./dashboard-header";
 import { DashboardLayoutControls } from "./dashboard-layout-controls";
 import { DashboardSkeleton } from "./dashboard-skeleton";
 import { DashboardWidgets } from "./dashboard-widgets";
+
+import styles from "./dashboard-widgets.module.css";
 
 export function DashboardAnalytics({
   accountId,
@@ -110,40 +116,20 @@ export function DashboardAnalytics({
         {!summary.data && summary.isPending ? (
           <DashboardSkeleton variant="summary" />
         ) : (
-          <dl className="divide-border grid grid-cols-3 divide-x">
-            {analyticsMetrics.map(({ key, title }) => (
-              <div
-                key={key}
-                className="flex min-w-0 flex-col justify-between ps-3 pe-2 first:ps-0 last:pe-0 lg:ps-4 lg:pe-3"
-              >
-                <dt className="text-muted-foreground text-xs break-keep">{title}</dt>
-                <dd className="mt-1 text-xl font-semibold [overflow-wrap:anywhere] tabular-nums">
-                  {summary.data ? analyticsNumber.format(summary.data.totals[key]) : "—"}
-                </dd>
-              </div>
-            ))}
-          </dl>
+          <AnalyticsSummary
+            report={summary.data}
+            trend={
+              layout.hidden.includes("trend") || trend.isError || summary.isError
+                ? undefined
+                : trend.data
+            }
+          />
         )}
         <AnalyticsStatus title="방문 요약" query={summary} />
       </>
     ),
     trend: (
       <div className="space-y-3">
-        <Select
-          value={state.metric}
-          onValueChange={(value) => state.setMetric(value as AnalyticsMetric)}
-        >
-          <SelectTrigger aria-label="추세 지표" size="sm">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {analyticsMetrics.map(({ key, title }) => (
-              <SelectItem key={key} value={key}>
-                {title}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
         {!trend.data && trend.isPending && <DashboardSkeleton variant="chart" />}
         {trend.data && (
           <AnalyticsTrend report={trend.data} metric={state.metric} onCurveReady={revealTrend} />
@@ -204,7 +190,7 @@ export function DashboardAnalytics({
   };
 
   return (
-    <section className="min-w-0 space-y-4 p-4 md:p-5 lg:space-y-5 xl:px-8 xl:py-7">
+    <section className={styles.dashboard}>
       <DashboardHeader editing={editing} state={state} />
       {editing && (
         <DashboardLayoutControls
@@ -218,12 +204,18 @@ export function DashboardAnalytics({
         />
       )}
       <UnsavedChangesDialog open={leave.open} onStay={leave.stay} onLeave={leave.leave} />
-      <DashboardWidgets
-        layout={layout}
-        widgets={widgets}
-        editing={editing}
-        onDesktopChange={updateDesktop}
-      />
+      <TrendCursorProvider key={JSON.stringify([accountId, state.range.from, state.range.to])}>
+        {" "}
+        <DashboardWidgets
+          actions={{
+            trend: <AnalyticsMetricPicker metric={state.metric} onChange={state.setMetric} />,
+          }}
+          layout={layout}
+          widgets={widgets}
+          editing={editing}
+          onDesktopChange={updateDesktop}
+        />
+      </TrendCursorProvider>
       {!editing && state.visibleReports.length > 0 && (
         <p className="text-muted-foreground text-xs">
           기간과 새로고침은 표시 중인 방문 통계에만 적용됩니다.
