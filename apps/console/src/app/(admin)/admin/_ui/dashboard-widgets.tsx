@@ -1,17 +1,22 @@
 "use client";
 
 import { type CSSProperties, lazy, type ReactNode, Suspense } from "react";
-import { type Layout, verticalCompactor } from "react-grid-layout/core";
+import type { Layout } from "react-grid-layout/core";
 import { GripHorizontal } from "lucide-react";
 
+import { cn } from "@/shared/lib/utils";
 import { useMediaQuery } from "@/shared/model/useMediaQuery";
 
 import {
   dashboardGrid,
   type DashboardLayout,
+  defaultDashboardLayout,
+  visibleDesktopLayout,
   type WidgetId,
   widgetLabels,
 } from "../_model/dashboard-layout";
+
+import styles from "./dashboard-widgets.module.css";
 
 const DashboardGridEditor = lazy(() =>
   import("./dashboard-grid-editor").then((module) => ({ default: module.DashboardGridEditor })),
@@ -20,50 +25,87 @@ const DashboardGridEditor = lazy(() =>
 export function DashboardWidgets({
   layout,
   widgets,
+  actions,
   editing,
   onDesktopChange,
 }: {
   layout: DashboardLayout;
   widgets: Record<WidgetId, ReactNode>;
+  actions: Partial<Record<WidgetId, ReactNode>>;
   editing: boolean;
   onDesktopChange: (items: Layout) => void;
 }) {
   const desktop = useMediaQuery("(min-width: 1024px)");
-  const visible = layout.desktop.filter(({ i }) => !layout.hidden.includes(i));
-  const compacted = verticalCompactor.compact(
-    visible,
-    dashboardGrid.cols,
-  ) as DashboardLayout["desktop"];
-  const visibleById = new Map(visible.map((item) => [item.i, item]));
+  const visibleById = new Map(layout.desktop.map((item) => [item.i, item]));
   const items = desktop
-    ? compacted.toSorted((a, b) => a.y - b.y || a.x - b.x)
+    ? visibleDesktopLayout(layout)
     : layout.mobile.flatMap((id) => {
         const item = visibleById.get(id);
-        return item ? [item] : [];
+        return item && !layout.hidden.includes(id) ? [item] : [];
       });
 
+  // 사용자가 옮기거나 크기를 바꾼 위젯은 저장한 좌표 그대로 독립적으로 배치한다.
+  const grouped =
+    !editing &&
+    defaultDashboardLayout.desktop.slice(0, 3).every(({ i, x, y, w, h }, index) => {
+      const item = items[index];
+      return (
+        item?.i === i &&
+        (!desktop || (item.x === x && item.y === y && item.w === w && item.h === h))
+      );
+    });
+
   function renderWidget(id: WidgetId, draggable = false) {
+    const overview = id === "summary" || id === "content" || id === "jobs";
+    if (overview && !editing) {
+      return (
+        <div
+          className={cn(
+            "flex h-full min-w-0 flex-col justify-center gap-1 px-4 py-3",
+            grouped ? "lg:py-0 xl:px-6" : "bg-card rounded-xl border",
+          )}
+        >
+          <h2
+            id={"dashboard-widget-" + id}
+            className={
+              id === "summary"
+                ? "sr-only"
+                : "text-muted-foreground text-[13px] font-medium sm:text-sm"
+            }
+          >
+            {id === "content" ? "공개 중인 응원법" : widgetLabels[id]}
+          </h2>
+          {widgets[id]}
+        </div>
+      );
+    }
     return (
       <div className="border-border bg-card flex h-full min-w-0 flex-col rounded-xl border">
         <header
-          data-widget-grip={draggable ? "" : undefined}
-          className={
-            draggable
-              ? "border-border flex shrink-0 cursor-grab items-center gap-2 border-b px-4 py-3 active:cursor-grabbing"
-              : "flex shrink-0 items-center gap-2 px-4 py-3"
-          }
+          className={cn(
+            "flex shrink-0 flex-wrap items-center justify-between gap-2 px-4",
+            draggable ? "border-b py-1.5" : "pt-4 pb-2",
+          )}
         >
-          {draggable && <GripHorizontal className="size-4 shrink-0" aria-hidden="true" />}
-          <h2 id={"dashboard-widget-" + id} className="min-w-0 text-sm font-semibold break-keep">
+          <h2
+            id={"dashboard-widget-" + id}
+            data-widget-grip={draggable ? "" : undefined}
+            className={cn(
+              "min-w-0 text-base font-semibold break-keep",
+              draggable &&
+                "flex flex-1 cursor-grab items-center gap-2 py-1 text-sm active:cursor-grabbing",
+            )}
+          >
+            {draggable && <GripHorizontal className="size-4 shrink-0" aria-hidden="true" />}
             {widgetLabels[id]}
           </h2>
+          {actions[id]}
         </header>
         <div
-          className={
-            draggable
-              ? "min-h-0 min-w-0 flex-1 overflow-auto px-4 pt-1 pb-4"
-              : "min-w-0 px-4 pt-1 pb-4"
-          }
+          className={cn(
+            "min-w-0 flex-1 px-4 pt-1",
+            draggable ? "min-h-0 overflow-auto pb-2" : "flex flex-col pb-3",
+          )}
           tabIndex={draggable ? 0 : undefined}
         >
           {widgets[id]}
@@ -83,7 +125,22 @@ export function DashboardWidgets({
         } as CSSProperties
       }
     >
-      {items.map(({ i, x, y, w, h }) => (
+      {grouped && (
+        <div className={styles.overview}>
+          {items.slice(0, 3).map(({ i }) => (
+            <div
+              key={i}
+              className="min-w-0"
+              data-widget={i}
+              role="region"
+              aria-labelledby={"dashboard-widget-" + i}
+            >
+              {renderWidget(i)}
+            </div>
+          ))}
+        </div>
+      )}
+      {items.slice(grouped ? 3 : 0).map(({ i, x, y, w, h }) => (
         <div
           key={i}
           data-widget={i}

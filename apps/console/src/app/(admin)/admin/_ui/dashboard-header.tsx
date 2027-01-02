@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import type { AnalyticsRange } from "@oioi-bwg/contracts/analytics";
-import { CalendarDays, RefreshCw } from "lucide-react";
+import { CalendarDays, RefreshCw, Settings2 } from "lucide-react";
 import Link from "next/link";
 
 import { adminPaths } from "@/shared/config/admin-routes";
@@ -29,6 +29,12 @@ type HeaderState = Pick<
   ReturnType<typeof useDashboardAnalytics>,
   "range" | "setRange" | "rangeSearch" | "canRefresh" | "refresh" | "visibleReports"
 >;
+
+function periodLabel({ from, to }: AnalyticsRange) {
+  const start = from.replaceAll("-", ".");
+  const end = (from.slice(0, 4) === to.slice(0, 4) ? to.slice(5) : to).replaceAll("-", ".");
+  return from === to ? start : start + " – " + end;
+}
 
 function PeriodDialog({ range, setRange }: Pick<HeaderState, "range" | "setRange">) {
   const [open, setOpen] = useState(false);
@@ -62,9 +68,14 @@ function PeriodDialog({ range, setRange }: Pick<HeaderState, "range" | "setRange
       }}
     >
       <DialogTrigger asChild>
-        <Button variant="outline" className="h-11 md:h-9">
+        <Button
+          variant="outline"
+          className="h-11 px-2 text-xs tabular-nums sm:px-3 sm:text-sm md:h-9"
+          title="통계 기간 변경 (KST)"
+        >
           <CalendarDays aria-hidden />
-          기간 변경
+          <span className="sr-only">통계 기간 변경 </span>
+          {periodLabel(range)}
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
@@ -129,67 +140,69 @@ export function DashboardHeader({ editing, state }: { editing: boolean; state: H
     .at(-1);
   const returnHref = adminPaths.dashboard + rangeSearch;
   return (
-    <header className="flex flex-wrap items-start justify-between gap-3">
-      {editing && <AdminPageLocation title="대시보드 관리" parentHref={returnHref} />}
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">
-          {editing ? "대시보드 관리" : "대시보드"}
+    <header className="flex flex-wrap items-center justify-between gap-3">
+      {editing && <AdminPageLocation title="위젯 설정" parentHref={returnHref} />}
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <h1 className="text-2xl font-semibold tracking-tight md:text-[28px]">
+          {editing ? "위젯 설정" : "대시보드"}
         </h1>
         {editing && (
-          <p className="text-muted-foreground mt-2 text-sm">
-            위젯 배치는 이 브라우저에 계정별로 저장됩니다.
-          </p>
+          <p className="text-muted-foreground text-sm">배치는 이 브라우저에 계정별로 저장됩니다.</p>
         )}
         {showsAnalytics && (
-          <div
-            aria-live="polite"
-            className="text-muted-foreground mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs tabular-nums"
-          >
-            <p>
-              집계 기간 {range.from} ~ {range.to} · KST
-            </p>
-            <p>
-              최근 갱신{" "}
-              {latestRefresh ? (
-                <time dateTime={latestRefresh}>
-                  {analyticsTime.format(new Date(latestRefresh))}
+          <p aria-live="polite" className="text-muted-foreground text-xs tabular-nums">
+            {editing && (
+              <span className="block sm:inline">
+                집계 기간 {periodLabel(range)} <span className="max-sm:hidden">· </span>
+              </span>
+            )}
+            {latestRefresh ? (
+              <>
+                최근 통계 갱신{" "}
+                <time className="whitespace-nowrap" dateTime={latestRefresh}>
+                  {analyticsTime.format(new Date(latestRefresh))} KST
                 </time>
-              ) : (
-                "—"
-              )}
-            </p>
-          </div>
+              </>
+            ) : visibleReports.some(({ isFetching }) => isFetching) ? (
+              "통계 조회 중"
+            ) : (
+              "통계 갱신 기록 없음"
+            )}
+          </p>
         )}
       </div>
-      <div className="flex flex-wrap gap-2">
-        {!editing && showsAnalytics && (
-          <>
-            <PeriodDialog range={range} setRange={state.setRange} />
-            <Button
-              variant="outline"
-              className="h-11 md:h-9"
-              aria-label="통계 새로고침"
-              disabled={!canRefresh}
-              onClick={refresh}
-            >
-              <RefreshCw
-                aria-hidden
-                className={
-                  visibleReports.some(({ isFetching }) => isFetching)
-                    ? "motion-safe:animate-spin"
-                    : undefined
-                }
-              />
-              <span className="max-sm:sr-only">새로고침</span>
-            </Button>
-          </>
-        )}
-        <Button variant="outline" className="h-11 md:h-9" asChild>
-          <Link href={editing ? returnHref : adminPaths.dashboardSettings + rangeSearch}>
-            {editing ? "대시보드로 돌아가기" : "대시보드 관리"}
-          </Link>
-        </Button>
-      </div>
+      {!editing && (
+        <div className="flex flex-wrap items-center gap-2 max-md:w-full">
+          {showsAnalytics && (
+            <>
+              <PeriodDialog range={range} setRange={state.setRange} />
+              <Button
+                variant="outline"
+                className="size-11 md:size-9"
+                aria-label="통계 새로고침"
+                title="표시 중인 방문 통계 새로고침"
+                disabled={!canRefresh}
+                onClick={refresh}
+              >
+                <RefreshCw
+                  aria-hidden
+                  className={
+                    visibleReports.some(({ isFetching }) => isFetching)
+                      ? "motion-safe:animate-spin"
+                      : undefined
+                  }
+                />
+              </Button>
+            </>
+          )}
+          <Button variant="outline" className="ml-auto h-11 px-2 sm:px-3 md:h-9" asChild>
+            <Link href={adminPaths.dashboardSettings + rangeSearch}>
+              <Settings2 aria-hidden className="max-[375px]:hidden" />
+              위젯 설정
+            </Link>
+          </Button>
+        </div>
+      )}
     </header>
   );
 }

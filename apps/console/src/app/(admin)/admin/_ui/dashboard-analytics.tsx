@@ -3,11 +3,11 @@
 import { type ReactNode, useCallback, useRef, useState } from "react";
 import type { Layout } from "react-grid-layout";
 
+import { adminPaths } from "@/shared/config/admin-routes";
 import { useFormLeaveConfirmation } from "@/shared/model/use-form-leave-confirmation";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
+import { Button } from "@/shared/ui/button";
 import { UnsavedChangesDialog } from "@/shared/ui/unsaved-changes-dialog";
 
-import { type AnalyticsMetric, analyticsMetrics, analyticsNumber } from "../_lib/analytics";
 import {
   type DashboardLayout,
   defaultDashboardLayout,
@@ -19,11 +19,18 @@ import { useDashboardAnalytics } from "../_model/use-dashboard-analytics";
 
 import { AnalyticsRankedReport } from "./analytics-ranked-report";
 import { AnalyticsStatus } from "./analytics-status";
-import { AnalyticsTrend } from "./analytics-trend";
+import {
+  AnalyticsMetricPicker,
+  AnalyticsSummary,
+  AnalyticsTrend,
+  TrendCursorProvider,
+} from "./analytics-trend";
 import { DashboardHeader } from "./dashboard-header";
 import { DashboardLayoutControls } from "./dashboard-layout-controls";
 import { DashboardSkeleton } from "./dashboard-skeleton";
 import { DashboardWidgets } from "./dashboard-widgets";
+
+import styles from "./dashboard-widgets.module.css";
 
 export function DashboardAnalytics({
   accountId,
@@ -110,40 +117,20 @@ export function DashboardAnalytics({
         {!summary.data && summary.isPending ? (
           <DashboardSkeleton variant="summary" />
         ) : (
-          <dl className="divide-border grid grid-cols-3 divide-x">
-            {analyticsMetrics.map(({ key, title }) => (
-              <div
-                key={key}
-                className="flex min-w-0 flex-col justify-between ps-3 pe-2 first:ps-0 last:pe-0 lg:ps-4 lg:pe-3"
-              >
-                <dt className="text-muted-foreground text-xs break-keep">{title}</dt>
-                <dd className="mt-1 text-xl font-semibold [overflow-wrap:anywhere] tabular-nums">
-                  {summary.data ? analyticsNumber.format(summary.data.totals[key]) : "—"}
-                </dd>
-              </div>
-            ))}
-          </dl>
+          <AnalyticsSummary
+            report={summary.data}
+            trend={
+              layout.hidden.includes("trend") || trend.isError || summary.isError
+                ? undefined
+                : trend.data
+            }
+          />
         )}
         <AnalyticsStatus title="방문 요약" query={summary} />
       </>
     ),
     trend: (
-      <div className="space-y-3">
-        <Select
-          value={state.metric}
-          onValueChange={(value) => state.setMetric(value as AnalyticsMetric)}
-        >
-          <SelectTrigger aria-label="추세 지표" size="sm">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {analyticsMetrics.map(({ key, title }) => (
-              <SelectItem key={key} value={key}>
-                {title}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+      <div className="flex flex-1 flex-col gap-2 [&>:empty]:hidden">
         {!trend.data && trend.isPending && <DashboardSkeleton variant="chart" />}
         {trend.data && (
           <AnalyticsTrend report={trend.data} metric={state.metric} onCurveReady={revealTrend} />
@@ -154,7 +141,6 @@ export function DashboardAnalytics({
     pages: (
       <AnalyticsRankedReport
         title="페이지별 조회수"
-        description="조회수 상위 페이지"
         query={pages}
         metric="views"
         summaryTotal={summaryTotals?.views}
@@ -163,51 +149,27 @@ export function DashboardAnalytics({
     traffic: (
       <AnalyticsRankedReport
         title="유입 경로"
-        description={state.traffic === "channels" ? "채널별 세션 수" : "소스/매체별 세션 수"}
+        description="세션 수"
         query={traffic}
         metric="sessions"
         summaryTotal={summaryTotals?.sessions}
-        action={
-          <Select
-            value={state.traffic}
-            onValueChange={(value) => state.setTraffic(value as "channels" | "sources")}
-          >
-            <SelectTrigger aria-label="유입 경로 구분" size="sm">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="sources">소스/매체별</SelectItem>
-              <SelectItem value="channels">채널별</SelectItem>
-            </SelectContent>
-          </Select>
-        }
       />
     ),
     devices: (
-      <AnalyticsRankedReport
-        title="기기별 활성 사용자"
-        description="표시된 항목의 활성 사용자 집계"
-        query={devices}
-        metric="users"
-        share
-      />
+      <AnalyticsRankedReport title="기기별 활성 사용자" query={devices} metric="users" share />
     ),
     browsers: (
-      <AnalyticsRankedReport
-        title="브라우저별 활성 사용자"
-        description="표시된 항목의 활성 사용자 집계"
-        query={browsers}
-        metric="users"
-        share
-      />
+      <AnalyticsRankedReport title="브라우저별 활성 사용자" query={browsers} metric="users" share />
     ),
   };
 
   return (
-    <section className="min-w-0 space-y-5 p-4 md:px-5 md:py-4">
+    <section className={styles.dashboard}>
       <DashboardHeader editing={editing} state={state} />
       {editing && (
         <DashboardLayoutControls
+          returnHref={adminPaths.dashboard + state.rangeSearch}
+          onDesktopChange={updateDesktop}
           layout={layout}
           dirty={!!draft}
           notice={notice}
@@ -218,12 +180,43 @@ export function DashboardAnalytics({
         />
       )}
       <UnsavedChangesDialog open={leave.open} onStay={leave.stay} onLeave={leave.leave} />
-      <DashboardWidgets
-        layout={layout}
-        widgets={widgets}
-        editing={editing}
-        onDesktopChange={updateDesktop}
-      />
+      <TrendCursorProvider key={state.range.from + "/" + state.range.to}>
+        <DashboardWidgets
+          actions={{
+            traffic: (
+              <div
+                role="group"
+                aria-label="유입 경로 구분"
+                className="bg-muted flex rounded-[10px] p-1"
+              >
+                {(["sources", "channels"] as const).map((value) => (
+                  <Button
+                    key={value}
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground min-h-10 px-2 text-xs active:opacity-75 aria-pressed:font-semibold md:min-h-8 md:px-3 md:text-[13px]"
+                    aria-pressed={state.traffic === value}
+                    onClick={() => state.setTraffic(value)}
+                  >
+                    {value === "sources" ? "소스/매체" : "채널"}
+                  </Button>
+                ))}
+              </div>
+            ),
+            trend: <AnalyticsMetricPicker metric={state.metric} onChange={state.setMetric} />,
+          }}
+          layout={layout}
+          widgets={widgets}
+          editing={editing}
+          onDesktopChange={updateDesktop}
+        />
+      </TrendCursorProvider>
+      {!editing && state.visibleReports.length > 0 && (
+        <p className="text-muted-foreground text-xs">
+          기간과 새로고침은 표시 중인 방문 통계에만 적용됩니다.
+        </p>
+      )}
     </section>
   );
 }

@@ -4,28 +4,11 @@ import { DashboardNotificationsLink } from "./dashboard-notifications-link";
 
 export function DashboardContent({ publishedGuideCount }: { publishedGuideCount: number }) {
   return (
-    <table aria-labelledby="dashboard-widget-content" className="w-full text-sm">
-      <thead className="text-muted-foreground text-xs">
-        <tr className="border-border border-b">
-          <th scope="col" className="py-1.5 text-left font-medium">
-            항목
-          </th>
-          <th scope="col" className="py-1.5 text-right font-medium">
-            공개 수
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <th scope="row" className="py-1.5 text-left font-medium">
-            응원법
-          </th>
-          <td className="py-1.5 text-right font-semibold tabular-nums">
-            {analyticsNumber.format(publishedGuideCount)}개
-          </td>
-        </tr>
-      </tbody>
-    </table>
+    <p className="text-2xl font-semibold tracking-tight tabular-nums lg:text-[32px]">
+      <span className="sr-only">현재 공개 중인 응원법 </span>
+      {analyticsNumber.format(publishedGuideCount)}
+      <span className="ms-1 text-base font-medium">개</span>
+    </p>
   );
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { verticalCompactor } from "react-grid-layout/core";
 import { z } from "zod";
 
 export const widgetLabels = {
@@ -36,13 +37,13 @@ export const widgetHeight = (rows: number) =>
 
 const widgetMinimum = {
   summary: { minW: 4, minH: 4 },
-  content: { minW: 3, minH: 5 },
+  content: { minW: 3, minH: 4 },
   jobs: { minW: 2, minH: 4 },
   trend: { minW: 6, minH: 13 },
-  traffic: { minW: 5, minH: 13 },
+  traffic: { minW: 4, minH: 13 },
   pages: { minW: 5, minH: 13 },
-  devices: { minW: 5, minH: 12 },
-  browsers: { minW: 5, minH: 12 },
+  devices: { minW: 4, minH: 12 },
+  browsers: { minW: 4, minH: 12 },
 } satisfies Record<WidgetId, { minW: number; minH: number }>;
 
 export const dashboardMaxWidgetRows = 22;
@@ -88,18 +89,27 @@ export type DashboardLayout = z.infer<typeof settingsSchema>;
 
 export const defaultDashboardLayout: DashboardLayout = {
   desktop: [
-    { i: "summary", x: 0, y: 0, w: 4, h: 5 },
-    { i: "content", x: 4, y: 0, w: 4, h: 5 },
-    { i: "jobs", x: 8, y: 0, w: 4, h: 5 },
-    { i: "trend", x: 0, y: 5, w: 12, h: 13 },
-    { i: "traffic", x: 0, y: 18, w: 6, h: 13 },
-    { i: "pages", x: 6, y: 18, w: 6, h: 13 },
-    { i: "devices", x: 0, y: 31, w: 6, h: 12 },
-    { i: "browsers", x: 6, y: 31, w: 6, h: 12 },
+    { i: "summary", x: 0, y: 0, w: 6, h: 4 },
+    { i: "content", x: 6, y: 0, w: 3, h: 4 },
+    { i: "jobs", x: 9, y: 0, w: 3, h: 4 },
+    { i: "trend", x: 0, y: 4, w: 7, h: 13 },
+    { i: "pages", x: 7, y: 4, w: 5, h: 13 },
+    { i: "traffic", x: 0, y: 17, w: 4, h: 13 },
+    { i: "devices", x: 4, y: 17, w: 4, h: 13 },
+    { i: "browsers", x: 8, y: 17, w: 4, h: 13 },
   ],
-  mobile: ["summary", "trend", "traffic", "pages", "content", "jobs", "devices", "browsers"],
+  mobile: ["summary", "content", "jobs", "trend", "pages", "traffic", "devices", "browsers"],
   hidden: [],
 };
+
+export function visibleDesktopLayout(layout: DashboardLayout) {
+  const visible = layout.desktop.filter(({ i }) => !layout.hidden.includes(i));
+  const compacted = verticalCompactor.compact(
+    visible,
+    dashboardGrid.cols,
+  ) as DashboardLayout["desktop"];
+  return compacted.toSorted((a, b) => a.y - b.y || a.x - b.x);
+}
 
 function migrateLegacyLayout(value: unknown) {
   const legacy = layoutSchema.safeParse(value);
@@ -121,7 +131,8 @@ function migrateLegacyLayout(value: unknown) {
       x: x * 2,
       y: toRows(y),
       w: w * 2,
-      h: Math.max(minimumWidgetSize(i).minH, toRows(y + h) - toRows(y)),
+      // v2의 공개 현황은 표에 맞춘 기존 5행 하한으로 이관한다.
+      h: Math.max(i === "content" ? 5 : minimumWidgetSize(i).minH, toRows(y + h) - toRows(y)),
     })),
     mobile,
     hidden,

@@ -11,9 +11,9 @@ export function DashboardNotificationsLink() {
   return (
     <Button
       asChild
-      variant="outline"
+      variant="ghost"
       size="sm"
-      className="h-auto min-h-8 max-w-full justify-start gap-1 px-2 py-1 break-keep whitespace-normal"
+      className="min-h-11 w-full justify-between gap-1 px-0 text-[15px] whitespace-normal md:min-h-10 md:text-base"
     >
       <Link href={adminPaths.notificationList}>
         알림 내역
