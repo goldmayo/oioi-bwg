@@ -9,10 +9,13 @@ import { useMediaQuery } from "@/shared/model/useMediaQuery";
 import {
   dashboardGrid,
   type DashboardLayout,
+  defaultDashboardLayout,
   visibleDesktopLayout,
   type WidgetId,
   widgetLabels,
 } from "../_model/dashboard-layout";
+
+import styles from "./dashboard-widgets.module.css";
 
 const DashboardGridEditor = lazy(() =>
   import("./dashboard-grid-editor").then((module) => ({ default: module.DashboardGridEditor })),
@@ -38,27 +41,62 @@ export function DashboardWidgets({
         return item && !layout.hidden.includes(id) ? [item] : [];
       });
 
-  function renderWidget(id: WidgetId, draggable = false) {
+  // 사용자가 옮기거나 크기를 바꾼 위젯은 저장한 좌표 그대로 독립적으로 배치한다.
+  const grouped =
+    !editing &&
+    defaultDashboardLayout.desktop.slice(0, 3).every(({ i, x, y, w, h }, index) => {
+      const item = items[index];
+      return (
+        item?.i === i &&
+        (!desktop || (item.x === x && item.y === y && item.w === w && item.h === h))
+      );
+    });
+
+  function renderWidget(id: WidgetId, draggable = false, inOverview = false) {
+    const compact = !editing && (id === "summary" || id === "content" || id === "jobs");
     return (
-      <div className="border-border bg-card flex h-full min-w-0 flex-col rounded-xl border">
+      <div
+        className={
+          inOverview
+            ? "flex h-full min-w-0 flex-col justify-center px-4 py-3 lg:py-0 xl:px-6"
+            : "border-border bg-card flex h-full min-w-0 flex-col rounded-xl border"
+        }
+      >
         <header
           data-widget-grip={draggable ? "" : undefined}
           className={
-            draggable
-              ? "border-border flex shrink-0 cursor-grab items-center gap-2 border-b px-4 py-3 active:cursor-grabbing"
-              : "flex shrink-0 items-center gap-2 px-4 py-3"
+            compact
+              ? id === "summary"
+                ? "sr-only"
+                : inOverview
+                  ? "mb-1"
+                  : "px-4 pt-3"
+              : draggable
+                ? "border-border flex shrink-0 cursor-grab items-center gap-2 border-b px-4 py-3 active:cursor-grabbing"
+                : "flex shrink-0 items-center gap-2 px-4 py-3"
           }
         >
           {draggable && <GripHorizontal className="size-4 shrink-0" aria-hidden="true" />}
-          <h2 id={"dashboard-widget-" + id} className="min-w-0 text-base font-semibold break-keep">
-            {widgetLabels[id]}
+          <h2
+            id={"dashboard-widget-" + id}
+            className={
+              compact
+                ? "text-muted-foreground text-[13px] font-medium sm:text-sm"
+                : "min-w-0 text-base font-semibold break-keep"
+            }
+          >
+            {compact && id === "content" ? "공개 중인 응원법" : widgetLabels[id]}
           </h2>
         </header>
         <div
           className={
-            draggable
-              ? "min-h-0 min-w-0 flex-1 overflow-auto px-4 pt-1 pb-4"
-              : "min-w-0 px-4 pt-1 pb-4"
+            inOverview
+              ? "min-w-0"
+              : draggable
+                ? "min-h-0 min-w-0 flex-1 overflow-auto px-4 pt-1 pb-4"
+                : id === "summary"
+                  ? "my-auto min-w-0 p-4"
+                  : "min-w-0 px-4 pt-1 pb-4"
           }
           tabIndex={draggable ? 0 : undefined}
         >
@@ -79,7 +117,22 @@ export function DashboardWidgets({
         } as CSSProperties
       }
     >
-      {items.map(({ i, x, y, w, h }) => (
+      {grouped && (
+        <div className={styles.overview}>
+          {items.slice(0, 3).map(({ i }) => (
+            <div
+              key={i}
+              className="min-w-0"
+              data-widget={i}
+              role="region"
+              aria-labelledby={"dashboard-widget-" + i}
+            >
+              {renderWidget(i, false, true)}
+            </div>
+          ))}
+        </div>
+      )}
+      {items.slice(grouped ? 3 : 0).map(({ i, x, y, w, h }) => (
         <div
           key={i}
           data-widget={i}
