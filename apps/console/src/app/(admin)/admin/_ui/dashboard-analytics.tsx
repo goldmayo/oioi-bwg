@@ -204,7 +204,7 @@ export function DashboardAnalytics({
   };
 
   return (
-    <section className="min-w-0 space-y-5 p-4 md:px-5 md:py-4">
+    <section className="min-w-0 space-y-4 p-4 md:p-5 lg:space-y-5 xl:px-8 xl:py-7">
       <DashboardHeader editing={editing} state={state} />
       {editing && (
         <DashboardLayoutControls
@@ -224,6 +224,11 @@ export function DashboardAnalytics({
         editing={editing}
         onDesktopChange={updateDesktop}
       />
+      {!editing && state.visibleReports.length > 0 && (
+        <p className="text-muted-foreground text-xs">
+          기간과 새로고침은 표시 중인 방문 통계에만 적용됩니다.
+        </p>
+      )}
     </section>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { type CSSProperties, lazy, type ReactNode, Suspense } from "react";
-import { type Layout, verticalCompactor } from "react-grid-layout/core";
+import type { Layout } from "react-grid-layout/core";
 import { GripHorizontal } from "lucide-react";
 
 import { useMediaQuery } from "@/shared/model/useMediaQuery";
@@ -9,6 +9,7 @@ import { useMediaQuery } from "@/shared/model/useMediaQuery";
 import {
   dashboardGrid,
   type DashboardLayout,
+  visibleDesktopLayout,
   type WidgetId,
   widgetLabels,
 } from "../_model/dashboard-layout";
@@ -29,17 +30,12 @@ export function DashboardWidgets({
   onDesktopChange: (items: Layout) => void;
 }) {
   const desktop = useMediaQuery("(min-width: 1024px)");
-  const visible = layout.desktop.filter(({ i }) => !layout.hidden.includes(i));
-  const compacted = verticalCompactor.compact(
-    visible,
-    dashboardGrid.cols,
-  ) as DashboardLayout["desktop"];
-  const visibleById = new Map(visible.map((item) => [item.i, item]));
+  const visibleById = new Map(layout.desktop.map((item) => [item.i, item]));
   const items = desktop
-    ? compacted.toSorted((a, b) => a.y - b.y || a.x - b.x)
+    ? visibleDesktopLayout(layout)
     : layout.mobile.flatMap((id) => {
         const item = visibleById.get(id);
-        return item ? [item] : [];
+        return item && !layout.hidden.includes(id) ? [item] : [];
       });
 
   function renderWidget(id: WidgetId, draggable = false) {
@@ -54,7 +50,7 @@ export function DashboardWidgets({
           }
         >
           {draggable && <GripHorizontal className="size-4 shrink-0" aria-hidden="true" />}
-          <h2 id={"dashboard-widget-" + id} className="min-w-0 text-sm font-semibold break-keep">
+          <h2 id={"dashboard-widget-" + id} className="min-w-0 text-base font-semibold break-keep">
             {widgetLabels[id]}
           </h2>
         </header>
