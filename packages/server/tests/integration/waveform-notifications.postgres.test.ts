@@ -1,6 +1,7 @@
 import { resolveOperatorSongs } from "../../src/services/operator-song-service";
 import { readFileSync } from "node:fs";
 import { SYSTEM_ROLE } from "@oioi-bwg/contracts/authorization";
+import { auditQuerySchema } from "@oioi-bwg/contracts/console-audit";
 import { waveformDataSchema, type WaveformTerminal } from "@oioi-bwg/contracts/waveform";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -909,7 +910,17 @@ test("Operator 교체 감사에 실패하면 작업·요청자·파형을 복원
 
   await deleteSong(viewer, track.id);
   expect(await jobEvidence()).toEqual(before.filter((row) => row.id !== job.id));
-  const content = await listConsoleAudit(viewer, { scope: "content" }, "direct");
+  // 공용 응원법 이력과 섞이므로 이 곡의 삭제 기록이 첫 페이지에 있다고 가정하지 않는다.
+  let content = await listConsoleAudit(viewer, { scope: "content" }, "direct");
+  while (
+    content.nextCursor &&
+    !content.items.some(
+      (row) => row.action === auditAction.songDeleted && row.target.id === track.id,
+    )
+  ) {
+    const query = auditQuerySchema.parse({ scope: "content", cursor: content.nextCursor });
+    content = await listConsoleAudit(viewer, query, "direct");
+  }
   expect(content.items).toContainEqual(
     expect.objectContaining({
       action: auditAction.songDeleted,
