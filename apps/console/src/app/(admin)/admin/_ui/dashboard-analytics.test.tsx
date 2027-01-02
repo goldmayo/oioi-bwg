@@ -5,6 +5,7 @@ import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { createQueryClientFixture } from "../../../../../tests/query-client";
+import { defaultDashboardLayout } from "../_model/dashboard-layout";
 
 import { DashboardAnalytics } from "./dashboard-analytics";
 
@@ -61,7 +62,7 @@ it("갱신 실패 위젯만 마지막 값을 표시하고 거절된 보고서를
   const { requests, problems } = show(false, params + "&other=ignore");
   const refresh = screen.getByRole("button", { name: "통계 새로고침" });
   await waitFor(() => expect(refresh).toHaveProperty("disabled", false));
-  expect(screen.getByRole("link", { name: "대시보드 관리" }).getAttribute("href")).toBe(
+  expect(screen.getByRole("link", { name: "위젯 설정" }).getAttribute("href")).toBe(
     "/admin/dashboard/settings" + params,
   );
   expect(requests).toHaveLength(6);
@@ -110,7 +111,25 @@ it("설정 저장에 실패한 뒤 이탈을 취소하면 초안을 유지하고
 
 it("허용되지 않는 집계 기간을 설정 링크에 전달하지 않는다", () => {
   show(false, "?from=2025-11-01&to=2999-12-31");
-  expect(screen.getByRole("link", { name: "대시보드 관리" }).getAttribute("href")).toBe(
+  expect(screen.getByRole("link", { name: "위젯 설정" }).getAttribute("href")).toBe(
     "/admin/dashboard/settings",
   );
+});
+
+it("통계를 모두 숨기면 저장한 운영 위젯 순서만 표시하고 보고서를 요청하지 않는다", () => {
+  localStorage.setItem(
+    key,
+    JSON.stringify({
+      ...defaultDashboardLayout,
+      mobile: [...defaultDashboardLayout.mobile].reverse(),
+      hidden: ["summary", "trend", "traffic", "pages", "devices", "browsers"],
+    }),
+  );
+  const { requests } = show();
+  expect(
+    screen.getAllByRole("region").map((region) => region.getAttribute("aria-labelledby")),
+  ).toEqual(["dashboard-widget-jobs", "dashboard-widget-content"]);
+  expect(screen.queryByRole("button", { name: /통계 기간 변경/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: "통계 새로고침" })).toBeNull();
+  expect(requests).toEqual([]);
 });
