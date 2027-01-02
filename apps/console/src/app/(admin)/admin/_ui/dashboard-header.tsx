@@ -167,36 +167,38 @@ export function DashboardHeader({ editing, state }: { editing: boolean; state: H
           </p>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-2 max-md:w-full">
-        {!editing && showsAnalytics && (
-          <>
-            <PeriodDialog range={range} setRange={state.setRange} />
-            <Button
-              variant="outline"
-              className="size-11 md:size-9"
-              aria-label="통계 새로고침"
-              title="표시 중인 방문 통계 새로고침"
-              disabled={!canRefresh}
-              onClick={refresh}
-            >
-              <RefreshCw
-                aria-hidden
-                className={
-                  visibleReports.some(({ isFetching }) => isFetching)
-                    ? "motion-safe:animate-spin"
-                    : undefined
-                }
-              />
-            </Button>
-          </>
-        )}
-        <Button variant="outline" className="ml-auto h-11 px-2 sm:px-3 md:h-9" asChild>
-          <Link href={editing ? returnHref : adminPaths.dashboardSettings + rangeSearch}>
-            <Settings2 aria-hidden className="max-[375px]:hidden" />
-            {editing ? "대시보드로 돌아가기" : "위젯 설정"}
-          </Link>
-        </Button>
-      </div>
+      {!editing && (
+        <div className="flex flex-wrap items-center gap-2 max-md:w-full">
+          {showsAnalytics && (
+            <>
+              <PeriodDialog range={range} setRange={state.setRange} />
+              <Button
+                variant="outline"
+                className="size-11 md:size-9"
+                aria-label="통계 새로고침"
+                title="표시 중인 방문 통계 새로고침"
+                disabled={!canRefresh}
+                onClick={refresh}
+              >
+                <RefreshCw
+                  aria-hidden
+                  className={
+                    visibleReports.some(({ isFetching }) => isFetching)
+                      ? "motion-safe:animate-spin"
+                      : undefined
+                  }
+                />
+              </Button>
+            </>
+          )}
+          <Button variant="outline" className="ml-auto h-11 px-2 sm:px-3 md:h-9" asChild>
+            <Link href={adminPaths.dashboardSettings + rangeSearch}>
+              <Settings2 aria-hidden className="max-[375px]:hidden" />
+              위젯 설정
+            </Link>
+          </Button>
+        </div>
+      )}
     </header>
   );
 }

@@ -93,7 +93,7 @@ it("설정 저장에 실패한 뒤 이탈을 취소하면 초안을 유지하고
   vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
     throw new Error("storage");
   });
-  const save = screen.getByRole("button", { name: "저장" });
+  const save = screen.getByRole("button", { name: "배치 저장" });
   fireEvent.click(save);
   await screen.findByText(/배치를 저장하지 못했습니다/);
   fireEvent.click(back);
@@ -105,6 +105,7 @@ it("설정 저장에 실패한 뒤 이탈을 취소하면 초안을 유지하고
   await screen.findByText("배치를 저장했습니다.");
   expect(JSON.parse(localStorage.getItem(key)!)).toMatchObject({ hidden: ["summary"] });
   fireEvent.click(screen.getByRole("button", { name: "기본 배치" }));
+  fireEvent.click(screen.getByRole("button", { name: "기본 배치 적용" }));
   expect(toggle.getAttribute("aria-checked")).toBe("true");
   expect(JSON.parse(localStorage.getItem(key)!)).toMatchObject({ hidden: ["summary"] });
 });
