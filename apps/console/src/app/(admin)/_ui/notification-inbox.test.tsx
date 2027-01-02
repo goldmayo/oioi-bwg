@@ -13,6 +13,7 @@ import {
 
 import { createQueryClientFixture } from "../../../../tests/query-client";
 
+import { NotificationBell } from "./notification-bell";
 import { NotificationInbox } from "./notification-inbox";
 import { NotificationProvider } from "./notification-provider";
 
@@ -30,6 +31,7 @@ const mocks = vi.hoisted(() => ({
   replace: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({
+  usePathname: () => location.pathname,
   useRouter: () => ({ push: mocks.push, replace: mocks.replace }),
 }));
 const accountId = "019a0170-0000-7000-8000-000000000001";
@@ -40,7 +42,7 @@ const item = {
   resourceId: accountId,
   createdAt: "2026-10-27T00:00:00.000Z",
   readAt: null,
-  title: "파형 생성을 완료했습니다.",
+  title: "고민중독 · 파형 생성을 완료했습니다.",
   href: `/admin/waveform-jobs/${accountId}`,
 };
 let client: QueryClient;
@@ -78,6 +80,47 @@ function mount(selectedId?: string) {
     </queryFixture.wrapper>,
   );
 }
+function mountBell(blocker: ((proceed: () => void) => void) | null = null) {
+  function DirtyForm() {
+    useNavigationBlocker(blocker);
+    return null;
+  }
+  render(
+    <queryFixture.wrapper>
+      <NavigationConfirmationProvider>
+        <DirtyForm />
+        <NotificationProvider accountId={accountId} config={null}>
+          <NotificationBell />
+        </NotificationProvider>
+      </NavigationConfirmationProvider>
+    </queryFixture.wrapper>,
+  );
+}
+it("시트에서 곡명과 한국 시각을 표시하며 이탈 승인 후에만 읽음 없이 전체 내역으로 이동한다", async () => {
+  const block = vi.fn();
+  mountBell(block);
+  fireEvent.click(await screen.findByRole("button", { name: "알림, 읽지 않은 알림 1개" }));
+  await screen.findByRole("button", { name: /고민중독.*2026\.10\.27 09:00.*읽지 않음/ });
+  fireEvent.click(screen.getByRole("button", { name: "전체 내역" }));
+  expect(block).toHaveBeenCalledOnce();
+  expect(mocks.push).not.toHaveBeenCalled();
+  expect(screen.getByRole("dialog", { name: "알림" })).toBeTruthy();
+  await act(() => block.mock.calls[0][0]());
+  expect(mocks.push).toHaveBeenCalledWith("/admin/notifications");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(http.patch).not.toHaveBeenCalled();
+  expect(http.postVoid).not.toHaveBeenCalled();
+});
+it("현재 보고 있는 내역 화면으로 다시 이동해 필터를 지우지 않는다", async () => {
+  history.replaceState(null, "", "/admin/notifications?view=unread");
+  mountBell();
+  fireEvent.click(await screen.findByRole("button", { name: "알림, 읽지 않은 알림 1개" }));
+  expect(screen.queryByRole("button", { name: "전체 내역" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "알림 닫기" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(mocks.push).not.toHaveBeenCalled();
+  expect(location.search).toBe("?view=unread");
+});
 it("푸시를 사용할 수 없어도 내역을 표시하며 열기만 해서는 읽지 않는다", async () => {
   mount();
   await screen.findByRole("button", { name: /파형 생성을 완료했습니다/ });
@@ -102,6 +145,25 @@ it("모두 읽음의 204 응답을 수용하고 내역을 갱신한다", async (
       vi.mocked(http.get).mock.calls.filter(([url]) => url.includes("?")).length,
     ).toBeGreaterThan(1),
   );
+});
+it("모두 읽음 직후의 갱신 실패만 처리 성공으로 안내하고 재조회 뒤에는 해제한다", async () => {
+  mount();
+  await screen.findByText(item.title);
+  const failOnce = () =>
+    server.use(
+      handlers.get("*/api/admin/notifications", () => HttpResponse.error(), { once: true }),
+    );
+  failOnce();
+  fireEvent.click(screen.getByRole("button", { name: "모두 읽음" }));
+  await screen.findByText(/모두 읽음은 적용됐지만/);
+  fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  failOnce();
+  await act(async () => {
+    await client.invalidateQueries();
+  });
+  await screen.findByText(/이전 결과를 표시합니다/);
+  expect(http.postVoid).toHaveBeenCalledOnce();
 });
 it("OS 알림의 읽음 결과가 불확실하면 내역만 재조회하고 자동 재시도나 이동을 막는다", async () => {
   server.use(handlers.patch("*/api/admin/notifications/:id/read", () => HttpResponse.error()));

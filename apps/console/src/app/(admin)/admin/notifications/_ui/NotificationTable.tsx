@@ -15,7 +15,7 @@ import {
   useAppTable,
 } from "@/shared/ui/data-table";
 
-import { formatNotificationTime } from "../_lib/notification-time";
+import { formatNotificationTime } from "../../../_lib/notification-time";
 
 const column = createAppColumnHelper<Notification>();
 export function NotificationTable({
@@ -80,14 +80,14 @@ export function NotificationTable({
                 />
                 <span className="min-w-0">
                   <span
-                    className={`block text-sm [overflow-wrap:anywhere] break-keep whitespace-normal ${item.readAt ? "text-muted-foreground" : "text-foreground font-semibold"}`}
+                    className={`block text-sm leading-5 [overflow-wrap:anywhere] break-keep whitespace-normal ${item.readAt ? "text-muted-foreground" : "text-foreground font-semibold"}`}
                   >
                     {item.title}
                   </span>
                   {!wide && (
                     <time
                       dateTime={item.createdAt}
-                      className="text-muted-foreground mt-0.5 block text-xs"
+                      className="text-muted-foreground mt-1 block text-xs whitespace-normal tabular-nums"
                     >
                       {formatNotificationTime(item.createdAt)}
                     </time>

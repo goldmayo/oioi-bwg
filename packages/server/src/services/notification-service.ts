@@ -29,6 +29,8 @@ function owner(ctx: RequestContext) {
   return ctx.user.id;
 }
 function project(row: Row): Notification {
+  const target = row.songTitle === null ? "작업 정보 없음" : row.songTitle.trim() || "제목 없는 곡";
+  const outcome = row.type === "WAVEFORM_SUCCEEDED" ? "파형 생성 완료" : "파형 생성 실패";
   return {
     id: row.id,
     type: row.type,
@@ -36,10 +38,7 @@ function project(row: Row): Notification {
     resourceId: row.resourceId,
     createdAt: new Date(row.createdAt).toISOString(),
     readAt: row.readAt ? new Date(row.readAt).toISOString() : null,
-    title:
-      row.type === "WAVEFORM_SUCCEEDED"
-        ? "파형 생성을 완료했습니다."
-        : "파형을 생성하지 못했습니다.",
+    title: `${target} · ${outcome}`,
     href: `/admin/waveform-jobs/${row.resourceId}`,
   };
 }

@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { useMutationState, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import type { OnChangeFn, PaginationState } from "@tanstack/react-table";
 import { parseAsInteger, parseAsStringEnum, useQueryStates } from "nuqs";
 
-import { notificationQueries, notificationQueryKeys } from "@/entities/notification";
+import { notificationQueries } from "@/entities/notification";
 
 import { useNotificationActions } from "../../../_model/use-notification-actions";
 
@@ -28,10 +28,7 @@ export function useNotificationHistory(accountId: string, selectedId?: string) {
   const query = useQuery(notificationQueries.history(accountId, input));
   const actions = useNotificationActions(accountId, { selectedId });
   // 상단 알림함에서 처리한 경우에도 현재 내역만 첫 페이지로 보낸다.
-  const latestReadAll = useMutationState({
-    filters: { mutationKey: notificationQueryKeys.readAll(accountId), status: "success" },
-    select: (mutation) => mutation.state.submittedAt,
-  }).at(-1);
+  const { latestReadAll } = actions;
   const applied = useRef(latestReadAll);
   useEffect(() => {
     if (!latestReadAll || latestReadAll === applied.current) return;

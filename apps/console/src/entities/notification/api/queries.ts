@@ -14,6 +14,7 @@ export const notificationQueries = {
       queryKey: [...notificationQueryKeys.all(accountId), "history", input],
       queryFn: ({ signal }) => getNotificationHistory(input, signal),
       staleTime: 30_000,
+      refetchOnMount: "always",
       refetchOnWindowFocus: "always",
       refetchOnReconnect: "always",
     }),

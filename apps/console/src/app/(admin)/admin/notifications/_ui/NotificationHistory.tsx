@@ -230,7 +230,7 @@ export function NotificationHistory({ selectedId }: { selectedId?: string }) {
             {query.isError && (
               <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
                 <p>
-                  {actions.readAll
+                  {actions.latestReadAll && actions.latestReadAll > query.dataUpdatedAt
                     ? "모두 읽음은 적용됐지만 내역을 갱신하지 못했습니다."
                     : query.data
                       ? "알림을 갱신하지 못했습니다. 이전 결과를 표시합니다."
