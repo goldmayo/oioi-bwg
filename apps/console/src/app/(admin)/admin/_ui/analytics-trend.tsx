@@ -200,7 +200,7 @@ export function AnalyticsTrend({
       </p>
     );
   return (
-    <figure aria-label="날짜별 이용 추세" className="space-y-3 tabular-nums">
+    <figure aria-label="날짜별 이용 추세" className="flex flex-1 flex-col gap-3 tabular-nums">
       <figcaption
         className="flex flex-wrap items-baseline gap-x-3 text-sm"
         aria-live="polite"
@@ -216,7 +216,7 @@ export function AnalyticsTrend({
       </figcaption>
       <ChartContainer
         config={{ value: { label: title, color: `var(--dashboard-${metric})` } }}
-        className="focus-within:ring-ring aspect-auto h-44 w-full rounded-sm focus-within:ring-2 md:h-56"
+        className="focus-within:ring-ring aspect-auto h-44 w-full rounded-sm focus-within:ring-2 md:h-54"
       >
         <ComposedChart
           accessibilityLayer
@@ -231,6 +231,7 @@ export function AnalyticsTrend({
           </defs>
           <CartesianGrid vertical={false} stroke="var(--border)" />
           <XAxis
+            tick={{ fill: "var(--muted-foreground)" }}
             dataKey="date"
             axisLine={false}
             tickLine={false}
@@ -240,6 +241,7 @@ export function AnalyticsTrend({
             tickFormatter={(date: string) => date.slice(5).replace("-", ".")}
           />
           <YAxis
+            tick={{ fill: "var(--muted-foreground)" }}
             width="auto"
             allowDecimals={false}
             axisLine={false}
@@ -295,7 +297,7 @@ export function AnalyticsTrend({
           집계가 있는 날짜끼리 연결했습니다. 집계가 없는 날짜는 일별 수치에서 —로 표시합니다.
         </p>
       )}
-      <details className="text-muted-foreground border-t text-[13px]">
+      <details className="text-muted-foreground mt-auto border-t text-[13px]">
         <summary className="focus-visible:outline-ring flex min-h-11 cursor-pointer items-center justify-between outline-offset-2 after:me-2 after:size-2 after:rotate-45 after:border-r after:border-b focus-visible:outline-2 in-open:after:rotate-225">
           일별 수치 보기
         </summary>

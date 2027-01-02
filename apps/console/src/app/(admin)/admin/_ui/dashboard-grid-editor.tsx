@@ -46,7 +46,7 @@ export function DashboardGridEditor({
           dragConfig={dragConfig}
           onDragStop={onChange}
           onResizeStop={onChange}
-          className="[&_.react-grid-placeholder]:bg-chart-1! [&_.react-resizable-handle]:after:border-foreground/60 motion-reduce:transition-none! motion-reduce:[&_.react-grid-item]:transition-none! [&_.react-grid-placeholder]:rounded-xl"
+          className="[&_.react-grid-placeholder]:bg-chart-1! [&_.react-resizable-handle]:after:border-foreground/60! motion-reduce:transition-none! motion-reduce:[&_.react-grid-item]:transition-none! [&_.react-grid-placeholder]:rounded-xl [&_.react-resizable-handle]:size-6! [&_.react-resizable-handle]:bg-none! [&_.react-resizable-handle]:opacity-100! [&_.react-resizable-handle]:after:right-1.5! [&_.react-resizable-handle]:after:bottom-1.5! [&_.react-resizable-handle]:after:size-2!"
         >
           {children}
         </GridLayout>

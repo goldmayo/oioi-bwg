@@ -4,6 +4,7 @@ import { type CSSProperties, lazy, type ReactNode, Suspense } from "react";
 import type { Layout } from "react-grid-layout/core";
 import { GripHorizontal } from "lucide-react";
 
+import { cn } from "@/shared/lib/utils";
 import { useMediaQuery } from "@/shared/model/useMediaQuery";
 
 import {
@@ -54,61 +55,57 @@ export function DashboardWidgets({
       );
     });
 
-  function renderWidget(id: WidgetId, draggable = false, inOverview = false) {
-    const compact = !editing && (id === "summary" || id === "content" || id === "jobs");
-    return (
-      <div
-        className={
-          inOverview
-            ? "flex h-full min-w-0 flex-col justify-center px-4 py-3 lg:py-0 xl:px-6"
-            : "border-border bg-card flex h-full min-w-0 flex-col rounded-xl border"
-        }
-      >
-        <header
-          className={
-            compact
-              ? id === "summary"
-                ? "sr-only"
-                : inOverview
-                  ? "mb-1"
-                  : "px-4 pt-3"
-              : draggable
-                ? "border-border flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-4 py-2"
-                : "flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 pt-4 pb-2"
-          }
+  function renderWidget(id: WidgetId, draggable = false) {
+    const overview = id === "summary" || id === "content" || id === "jobs";
+    if (overview && !editing) {
+      return (
+        <div
+          className={cn(
+            "flex h-full min-w-0 flex-col justify-center gap-1 px-4 py-3",
+            grouped ? "lg:py-0 xl:px-6" : "bg-card rounded-xl border",
+          )}
         >
-          <div
-            data-widget-grip={draggable ? "" : undefined}
+          <h2
+            id={"dashboard-widget-" + id}
             className={
-              draggable
-                ? "flex min-w-0 flex-1 cursor-grab items-center gap-2 py-1 active:cursor-grabbing"
-                : undefined
+              id === "summary"
+                ? "sr-only"
+                : "text-muted-foreground text-[13px] font-medium sm:text-sm"
             }
           >
+            {id === "content" ? "공개 중인 응원법" : widgetLabels[id]}
+          </h2>
+          {widgets[id]}
+        </div>
+      );
+    }
+    return (
+      <div className="border-border bg-card flex h-full min-w-0 flex-col rounded-xl border">
+        <header
+          className={cn(
+            "flex shrink-0 flex-wrap items-center justify-between gap-2 px-4",
+            draggable ? "border-b py-1.5" : "pt-4 pb-2",
+          )}
+        >
+          <h2
+            id={"dashboard-widget-" + id}
+            data-widget-grip={draggable ? "" : undefined}
+            className={cn(
+              "min-w-0 text-base font-semibold break-keep",
+              draggable &&
+                "flex flex-1 cursor-grab items-center gap-2 py-1 text-sm active:cursor-grabbing",
+            )}
+          >
             {draggable && <GripHorizontal className="size-4 shrink-0" aria-hidden="true" />}
-            <h2
-              id={"dashboard-widget-" + id}
-              className={
-                compact
-                  ? "text-muted-foreground text-[13px] font-medium sm:text-sm"
-                  : "min-w-0 text-base font-semibold break-keep"
-              }
-            >
-              {compact && id === "content" ? "공개 중인 응원법" : widgetLabels[id]}
-            </h2>
-          </div>
+            {widgetLabels[id]}
+          </h2>
           {actions[id]}
         </header>
         <div
-          className={
-            inOverview
-              ? "min-w-0"
-              : draggable
-                ? "min-h-0 min-w-0 flex-1 overflow-auto px-4 pt-1 pb-4"
-                : id === "summary"
-                  ? "my-auto min-w-0 p-4"
-                  : "min-w-0 px-4 pt-1 pb-4"
-          }
+          className={cn(
+            "min-w-0 flex-1 px-4 pt-1",
+            draggable ? "min-h-0 overflow-auto pb-2" : "flex flex-col pb-3",
+          )}
           tabIndex={draggable ? 0 : undefined}
         >
           {widgets[id]}
@@ -138,7 +135,7 @@ export function DashboardWidgets({
               role="region"
               aria-labelledby={"dashboard-widget-" + i}
             >
-              {renderWidget(i, false, true)}
+              {renderWidget(i)}
             </div>
           ))}
         </div>

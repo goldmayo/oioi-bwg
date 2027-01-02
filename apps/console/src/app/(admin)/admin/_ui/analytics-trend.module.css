@@ -34,6 +34,7 @@
 
 .spark {
   width: min(100%, 6.25rem);
+  margin-inline-end: 0.5rem;
   flex: 1 1 4rem;
   max-width: 6.25rem;
 }
@@ -47,5 +48,24 @@
   .spark {
     flex: none;
     max-width: 4.75rem;
+    margin-inline-end: 0;
+  }
+}
+
+/* 한 행의 높이를 고정하는 배치 편집 중에는 숫자와 그래프를 나란히 둔다. */
+@media (min-width: 64rem) {
+  [data-widget="summary"]:has([data-widget-grip]) .metrics dd {
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+    margin-top: 2px;
+  }
+  [data-widget="summary"]:has([data-widget-grip]) .metrics strong {
+    font-size: clamp(1rem, 5cqi, 1.5rem);
+  }
+  [data-widget="summary"]:has([data-widget-grip]) .spark {
+    margin: 0;
+    flex: 1 1 42px;
+    max-width: 76px;
   }
 }
