@@ -4,7 +4,7 @@ import { type ReactNode, useCallback, useRef, useState } from "react";
 import type { Layout } from "react-grid-layout";
 
 import { useFormLeaveConfirmation } from "@/shared/model/use-form-leave-confirmation";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
+import { Button } from "@/shared/ui/button";
 import { UnsavedChangesDialog } from "@/shared/ui/unsaved-changes-dialog";
 
 import {
@@ -140,7 +140,6 @@ export function DashboardAnalytics({
     pages: (
       <AnalyticsRankedReport
         title="페이지별 조회수"
-        description="조회수 상위 페이지"
         query={pages}
         metric="views"
         summaryTotal={summaryTotals?.views}
@@ -149,43 +148,17 @@ export function DashboardAnalytics({
     traffic: (
       <AnalyticsRankedReport
         title="유입 경로"
-        description={state.traffic === "channels" ? "채널별 세션 수" : "소스/매체별 세션 수"}
+        description="세션 수"
         query={traffic}
         metric="sessions"
         summaryTotal={summaryTotals?.sessions}
-        action={
-          <Select
-            value={state.traffic}
-            onValueChange={(value) => state.setTraffic(value as "channels" | "sources")}
-          >
-            <SelectTrigger aria-label="유입 경로 구분" size="sm">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="sources">소스/매체별</SelectItem>
-              <SelectItem value="channels">채널별</SelectItem>
-            </SelectContent>
-          </Select>
-        }
       />
     ),
     devices: (
-      <AnalyticsRankedReport
-        title="기기별 활성 사용자"
-        description="표시된 항목의 활성 사용자 집계"
-        query={devices}
-        metric="users"
-        share
-      />
+      <AnalyticsRankedReport title="기기별 활성 사용자" query={devices} metric="users" share />
     ),
     browsers: (
-      <AnalyticsRankedReport
-        title="브라우저별 활성 사용자"
-        description="표시된 항목의 활성 사용자 집계"
-        query={browsers}
-        metric="users"
-        share
-      />
+      <AnalyticsRankedReport title="브라우저별 활성 사용자" query={browsers} metric="users" share />
     ),
   };
 
@@ -205,9 +178,29 @@ export function DashboardAnalytics({
       )}
       <UnsavedChangesDialog open={leave.open} onStay={leave.stay} onLeave={leave.leave} />
       <TrendCursorProvider key={JSON.stringify([accountId, state.range.from, state.range.to])}>
-        {" "}
         <DashboardWidgets
           actions={{
+            traffic: (
+              <div
+                role="group"
+                aria-label="유입 경로 구분"
+                className="bg-muted flex rounded-[10px] p-1"
+              >
+                {(["sources", "channels"] as const).map((value) => (
+                  <Button
+                    key={value}
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground min-h-10 px-2 text-xs active:opacity-75 aria-pressed:font-semibold md:min-h-8 md:px-3 md:text-[13px]"
+                    aria-pressed={state.traffic === value}
+                    onClick={() => state.setTraffic(value)}
+                  >
+                    {value === "sources" ? "소스/매체" : "채널"}
+                  </Button>
+                ))}
+              </div>
+            ),
             trend: <AnalyticsMetricPicker metric={state.metric} onChange={state.setMetric} />,
           }}
           layout={layout}
