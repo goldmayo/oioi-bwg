@@ -3,6 +3,7 @@
 import { type ReactNode, useCallback, useRef, useState } from "react";
 import type { Layout } from "react-grid-layout";
 
+import { adminPaths } from "@/shared/config/admin-routes";
 import { useFormLeaveConfirmation } from "@/shared/model/use-form-leave-confirmation";
 import { Button } from "@/shared/ui/button";
 import { UnsavedChangesDialog } from "@/shared/ui/unsaved-changes-dialog";
@@ -167,6 +168,8 @@ export function DashboardAnalytics({
       <DashboardHeader editing={editing} state={state} />
       {editing && (
         <DashboardLayoutControls
+          returnHref={adminPaths.dashboard + state.rangeSearch}
+          onDesktopChange={updateDesktop}
           layout={layout}
           dirty={!!draft}
           notice={notice}
