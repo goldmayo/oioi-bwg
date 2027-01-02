@@ -5,6 +5,7 @@ import {
   type QueryClient,
   useIsMutating,
   useMutation,
+  useMutationState,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
@@ -59,6 +60,11 @@ export function useNotificationActions(
   const common = notificationReadOptions(client, accountId);
   const { mutationKey } = common;
   const pending = useIsMutating({ mutationKey }) > 0;
+  // 시트와 내역 어느 쪽에서 실행했든 같은 계정의 마지막 성공만 공유한다.
+  const latestReadAll = useMutationState({
+    filters: { mutationKey: notificationQueryKeys.readAll(accountId), status: "success" },
+    select: (mutation) => mutation.state.submittedAt,
+  }).at(-1);
   const read = useMutation(common);
   const all = useMutation({
     ...common,
@@ -115,5 +121,13 @@ export function useNotificationActions(
         ? "알림을 찾을 수 없습니다. 아래 내역을 확인해 주세요."
         : "선택한 알림을 불러오지 못했습니다. 아래 내역을 확인해 주세요."
       : null;
-  return { pending, open, markAll, message, read: read.isSuccess, readAll: all.isSuccess };
+  return {
+    pending,
+    open,
+    markAll,
+    message,
+    read: read.isSuccess,
+    readAll: all.isSuccess,
+    latestReadAll,
+  };
 }

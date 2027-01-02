@@ -103,7 +103,7 @@ async function fixture(count = 1) {
 
 type ScheduleRetry = Parameters<typeof deliverNotification>[3];
 function deliver(id: string, send: PushSender, scheduleRetry: ScheduleRetry = vi.fn()) {
-  return deliverNotification(id, send, new AbortController().signal, scheduleRetry);
+  return deliverNotification(id, send, new AbortController().signal, scheduleRetry, null);
 }
 
 test("두 워커가 같은 시도를 동시에 준비해도 한 번만 제출하고 늦은 결과는 반영하지 않는다", async () => {
@@ -139,7 +139,7 @@ test.each(["before", "preparing", "submitted"] as const)(
       if (await begin()) controller.abort(stopped);
       signal.throwIfAborted();
     });
-    const run = deliverNotification(id, send, controller.signal, schedule);
+    const run = deliverNotification(id, send, controller.signal, schedule, null);
     if (phase === "submitted") await expect(run).resolves.toBe("OUTCOME_UNKNOWN");
     else await expect(run).rejects.toBe(stopped);
     expect(send).toHaveBeenCalledTimes(phase === "before" ? 0 : 1);
@@ -159,7 +159,7 @@ test("직전 시도의 늦은 접수 응답은 다음 시도 결과를 덮어쓰
   const { rows } = await fixture();
   const id = rows[0]!.id;
   const { beginNotificationSubmission, finishNotificationDelivery } = deliveryRepository;
-  expect(await beginNotificationSubmission(db, id, 0)).toBe(true);
+  expect(await beginNotificationSubmission(db, id, 0, null)).toBe(true);
   expect(
     await finishNotificationDelivery(db, id, 0, "OUTCOME_UNKNOWN", {
       status: "PENDING",
@@ -167,8 +167,8 @@ test("직전 시도의 늦은 접수 응답은 다음 시도 결과를 덮어쓰
       lastErrorCode: "QUOTA",
     }),
   ).toBe(true);
-  expect(await beginNotificationSubmission(db, id, 0)).toBe(false);
-  expect(await beginNotificationSubmission(db, id, 1)).toBe(true);
+  expect(await beginNotificationSubmission(db, id, 0, null)).toBe(false);
+  expect(await beginNotificationSubmission(db, id, 1, null)).toBe(true);
   expect(
     await finishNotificationDelivery(db, id, 0, "OUTCOME_UNKNOWN", {
       status: "ACCEPTED",
@@ -262,8 +262,8 @@ async function readDelivery(id: string) {
 test("FCM 접수 직후 중단되면 재시작해도 다시 보내지 않는다", async () => {
   const { notification, rows } = await fixture();
   const id = rows[0]!.id;
-  expect(await deliveryRepository.beginNotificationSubmission(db, id, 0)).toBe(true);
-  expect(await deliveryRepository.beginNotificationSubmission(db, id, 0)).toBe(false);
+  expect(await deliveryRepository.beginNotificationSubmission(db, id, 0, null)).toBe(true);
+  expect(await deliveryRepository.beginNotificationSubmission(db, id, 0, null)).toBe(false);
   const sender = vi.fn().mockResolvedValue(undefined);
   await sender();
   await deliver(id, afterSubmission(sender));
@@ -533,14 +533,14 @@ describe("pg-boss 워커와 구 발송기 인계", () => {
     expect((await readDelivery(ids[6]!)).status).toBe("DISCARDED");
     expect((await readDelivery(ids[7]!)).stoppedAt).toBeNull();
     expect((await readDelivery(ids[8]!)).status).toBe("ACCEPTED");
-    await Promise.all([startPushWorker(send, report), startPushWorker(send, report)]);
+    await Promise.all([startPushWorker(send, report, null), startPushWorker(send, report, null)]);
     await expect.poll(async () => (await readDelivery(ids[0]!)).status).toBe("ACCEPTED");
     await stopPushWorker();
     vi.stubEnv("CONSOLE_PUSH_ENABLED", "false");
-    await startPushWorker(send, report);
+    await startPushWorker(send, report, null);
     expect(await live(ids[1]!)).toHaveLength(1);
     vi.stubEnv("CONSOLE_PUSH_ENABLED", "true");
-    await startPushWorker(send, report);
+    await startPushWorker(send, report, null);
     expect(await live(ids[1]!)).toHaveLength(1);
     expect(sender).toHaveBeenCalledOnce();
     expect(report).not.toHaveBeenCalled();
@@ -563,7 +563,7 @@ describe("pg-boss 워커와 구 발송기 인계", () => {
     const id = await boss.send(pushQueue, { deliveryId, extra: "unexpected" }, { retryLimit: 3 });
     if (!id) throw new Error("Expected a synthetic job");
     const read = vi.spyOn(deliveryRepository, "findPendingDelivery");
-    await startPushWorker(send, report);
+    await startPushWorker(send, report, null);
     await expect.poll(async () => (await boss.getJobById(pushQueue, id))?.state).toBe("failed");
     expect((await boss.getJobById(pushQueue, id))?.output).toEqual({ code: "INVALID_INPUT" });
     expect(read).not.toHaveBeenCalled();
@@ -578,14 +578,14 @@ describe("pg-boss 워커와 구 발송기 인계", () => {
     const write = vi
       .spyOn(deliveryRepository, "finishNotificationDelivery")
       .mockRejectedValue(new Error("private-result"));
-    await startPushWorker(send, report);
+    await startPushWorker(send, report, null);
     await expect.poll(async () => (await boss.getJobById(pushQueue, id))?.state).toBe("retry");
     await stopPushWorker();
     expect(write).toHaveBeenCalledTimes(2);
     write.mockRestore();
     expect((await boss.getJobById(pushQueue, id))?.output).toEqual({ code: "PROCESSING_FAILED" });
     await boss.update(pushQueue, undefined, { id, startAfter: new Date(Date.now() - 1000) });
-    await startPushWorker(send, report);
+    await startPushWorker(send, report, null);
     await expect.poll(async () => (await boss.getJobById(pushQueue, id))?.state).toBe("completed");
     expect(await readDelivery(id)).toMatchObject({
       status: "OUTCOME_UNKNOWN",
@@ -606,7 +606,7 @@ describe("pg-boss 워커와 구 발송기 인계", () => {
     expect((await readDelivery(rows[2]!.id)).status).toBe("PENDING");
     await boss.send(pushQueue, { deliveryId: id });
     await boss.send(pushQueue, { deliveryId: id });
-    await expect(startPushWorker(send, report)).rejects.toThrow("startup failed");
+    await expect(startPushWorker(send, report, null)).rejects.toThrow("startup failed");
     expect(sender).not.toHaveBeenCalled();
     expect((await readDelivery(rows[2]!.id)).status).toBe("PENDING");
   });
@@ -616,7 +616,7 @@ describe("pg-boss 워커와 구 발송기 인계", () => {
     const id = rows[0]!.id;
     await db.transaction((tx) => enqueuePushDeliveries(tx, [{ deliveryId: id }]));
     sender.mockRejectedValueOnce(new PushDeliveryError("QUOTA", 60_000));
-    await startPushWorker(send, report);
+    await startPushWorker(send, report, null);
     await expect.poll(async () => (await boss.getJobById(pushQueue, id))?.state).toBe("completed");
     await stopPushWorker();
     const row = await readDelivery(id);
@@ -624,7 +624,7 @@ describe("pg-boss 워커와 구 발송기 인계", () => {
     expect(await live(id)).toMatchObject([
       { state: "created", start_ms: Date.parse(row.nextAttemptAt) },
     ]);
-    await startPushWorker(send, report);
+    await startPushWorker(send, report, null);
     expect(await live(id)).toHaveLength(1);
     expect(sender).toHaveBeenCalledOnce();
     expect(report.mock.calls).toEqual([["QUOTA"]]);
@@ -635,7 +635,7 @@ describe("pg-boss 워커와 구 발송기 인계", () => {
     const id = rows[0]!.id;
     await db.transaction((tx) => enqueuePushDeliveries(tx, [{ deliveryId: id }]));
     const failure = vi.fn().mockRejectedValue(new Error("private@example.test"));
-    await startPushWorker(failure, report);
+    await startPushWorker(failure, report, null);
     await expect.poll(async () => (await boss.getJobById(pushQueue, id))?.state).toBe("retry");
     await stopPushWorker();
     expect((await boss.getJobById(pushQueue, id))?.output).toEqual({ code: "PROCESSING_FAILED" });
@@ -645,7 +645,7 @@ describe("pg-boss 워커와 구 발송기 인계", () => {
       .set({ bindingVersion: 2 })
       .where(eq(schema.pushInstallation.id, rows[0]!.installationId));
     await boss.update(pushQueue, undefined, { id, startAfter: new Date(Date.now() - 1000) });
-    await startPushWorker(send, report);
+    await startPushWorker(send, report, null);
     await expect.poll(async () => (await readDelivery(id)).status).toBe("DISCARDED");
     expect(sender).not.toHaveBeenCalled();
   });
@@ -664,7 +664,7 @@ describe("pg-boss 워커와 구 발송기 인계", () => {
     await boss.supervise();
     expect(await live(id)).toMatchObject([{ state: "retry" }]);
     await boss.update(pushQueue, undefined, { id, startAfter: new Date(Date.now() - 1000) });
-    await startPushWorker(send, report);
+    await startPushWorker(send, report, null);
     await expect.poll(async () => (await readDelivery(id)).status).toBe("ACCEPTED");
     expect(sender).toHaveBeenCalledOnce();
   });

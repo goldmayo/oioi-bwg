@@ -6,6 +6,22 @@ type Handlers = {
   onRegistered: (fid: string) => Promise<void>;
   onError: (error: unknown) => void;
 };
+
+async function loadMessaging(config: PushConfig) {
+  const [{ initializeApp, getApps, deleteApp }, sdk] = await Promise.all([
+    import("firebase/app"),
+    import("firebase/messaging"),
+  ]);
+  if (!(await sdk.isSupported())) throw new Error("PUSH_UNSUPPORTED");
+  const name = "oioi-console-push";
+  let app = getApps().find((item) => item.name === name);
+  if (app && app.options.projectId !== config.projectId) {
+    await deleteApp(app);
+    app = undefined;
+  }
+  return { sdk, messaging: sdk.getMessaging(app ?? initializeApp(config, name)) };
+}
+
 /** 권한 요청은 사용자 클릭 경계가 맡는다. 이 함수는 허용된 브라우저만 등록한다. */
 export async function connectPush(
   config: PushConfig,
@@ -13,18 +29,8 @@ export async function connectPush(
   signal: AbortSignal,
 ): Promise<() => void> {
   if (Notification.permission !== "granted") throw new Error("PUSH_PERMISSION_REQUIRED");
-  const [{ initializeApp, getApps, deleteApp }, sdk] = await Promise.all([
-    import("firebase/app"),
-    import("firebase/messaging"),
-  ]);
+  const { sdk, messaging } = await loadMessaging(config);
   if (signal.aborted) return () => {};
-  if (!(await sdk.isSupported())) throw new Error("PUSH_UNSUPPORTED");
-  let app = getApps().find((item) => item.name === "oioi-console-push");
-  if (app && app.options.projectId !== config.projectId) {
-    await deleteApp(app);
-    app = undefined;
-  }
-  const messaging = sdk.getMessaging(app ?? initializeApp(config, "oioi-console-push"));
   const registration = await navigator.serviceWorker.register("/firebase-messaging-sw.js", {
     scope: "/",
     updateViaCache: "none",
@@ -64,11 +70,8 @@ export async function connectPush(
     throw error;
   }
 }
-export async function disconnectPush() {
-  const [{ getApps }, sdk] = await Promise.all([
-    import("firebase/app"),
-    import("firebase/messaging"),
-  ]);
-  const app = getApps().find((item) => item.name === "oioi-console-push");
-  if (app) await sdk.unregister(sdk.getMessaging(app));
+export async function disconnectPush(config: PushConfig, signal: AbortSignal) {
+  // 새 탭에서 권한이 초기화되면 이 창에서는 아직 앱이 생성되지 않았을 수 있다.
+  const { sdk, messaging } = await loadMessaging(config);
+  if (!signal.aborted) await sdk.unregister(messaging);
 }

@@ -1,13 +1,12 @@
 import "server-only";
-import { and, eq, exists, gt, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import { and, eq, exists, gt, isNull, lte, sql } from "drizzle-orm";
 import type { DbExecutor } from "../db";
 import {
-  account,
-  adminMfa,
   notification,
   notificationDelivery as delivery,
   pushInstallation as installation,
 } from "../db/schema";
+import { notificationRecipients } from "./notification-recipient";
 
 function pendingDelivery(id: string) {
   return and(
@@ -25,7 +24,8 @@ export async function findPendingDelivery(db: DbExecutor, id: string) {
     .where(pendingDelivery(id));
   return row;
 }
-function eligibleTarget(db: DbExecutor, id: string) {
+function eligibleTarget(db: DbExecutor, id: string, organizationId: string | null) {
+  const recipient = notificationRecipients(db, organizationId);
   return db
     .select({
       fid: installation.fid,
@@ -44,10 +44,9 @@ function eligibleTarget(db: DbExecutor, id: string) {
         eq(installation.accountId, notification.recipientAccountId),
       ),
     )
-    .innerJoin(account, eq(account.id, installation.accountId))
     .innerJoin(
-      adminMfa,
-      and(eq(adminMfa.accountId, account.id), eq(adminMfa.version, installation.mfaVersion)),
+      recipient,
+      and(eq(recipient.id, installation.accountId), eq(recipient.version, installation.mfaVersion)),
     )
     .where(
       and(
@@ -55,15 +54,16 @@ function eligibleTarget(db: DbExecutor, id: string) {
         gt(delivery.expiresAt, sql`now()`),
         gt(installation.expiresAt, sql`now()`),
         eq(installation.enabled, true),
-        eq(account.status, "ACTIVE"),
-        eq(account.role, "ADMIN"),
-        isNotNull(adminMfa.enabledAt),
       ),
     );
 }
 
-export async function findDeliveryTarget(db: DbExecutor, id: string) {
-  const [row] = await eligibleTarget(db, id);
+export async function findDeliveryTarget(
+  db: DbExecutor,
+  id: string,
+  organizationId: string | null,
+) {
+  const [row] = await eligibleTarget(db, id, organizationId);
   return row;
 }
 
@@ -72,6 +72,7 @@ export async function beginNotificationSubmission(
   db: DbExecutor,
   id: string,
   attemptCount: number,
+  organizationId: string | null,
 ) {
   const rows = await db
     .update(delivery)
@@ -85,7 +86,7 @@ export async function beginNotificationSubmission(
       and(
         pendingDelivery(id),
         eq(delivery.attemptCount, attemptCount),
-        exists(eligibleTarget(db, id)),
+        exists(eligibleTarget(db, id, organizationId)),
       ),
     )
     .returning({ id: delivery.id });

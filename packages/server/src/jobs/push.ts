@@ -108,7 +108,11 @@ export async function reconcilePushDeliveries(boss: PgBoss) {
   });
 }
 
-async function registerWorker(send: PushSender, report: (code: string) => void) {
+async function registerWorker(
+  send: PushSender,
+  report: (code: string) => void,
+  organizationId: string | null,
+) {
   setPushQueueErrorReporter(() => report("QUEUE"));
   const boss = await startClient(true);
   try {
@@ -125,12 +129,18 @@ async function registerWorker(send: PushSender, report: (code: string) => void) 
         }
         const { deliveryId } = input.data;
         try {
-          const code = await deliverNotification(deliveryId, send, job.signal, async (tx, at) => {
-            // 중단 시 이전 active 작업과 다음 예약이 함께 남지 않게 같은 시도를 완료한다.
-            const done = await boss.complete(pushQueue, job, null, { db: fromDrizzle(tx, sql) });
-            if (done.affected !== 1) throw new Error("Push attempt is no longer active");
-            await schedulePush(boss, tx, deliveryId, at);
-          });
+          const code = await deliverNotification(
+            deliveryId,
+            send,
+            job.signal,
+            async (tx, at) => {
+              // 중단 시 이전 active 작업과 다음 예약이 함께 남지 않게 같은 시도를 완료한다.
+              const done = await boss.complete(pushQueue, job, null, { db: fromDrizzle(tx, sql) });
+              if (done.affected !== 1) throw new Error("Push attempt is no longer active");
+              await schedulePush(boss, tx, deliveryId, at);
+            },
+            organizationId,
+          );
           if (code) report(code);
           return [{ id: job.id, status: "completed" }];
         } catch {
@@ -146,10 +156,14 @@ async function registerWorker(send: PushSender, report: (code: string) => void) 
   }
 }
 
-export async function startPushWorker(send: PushSender, report: (code: string) => void) {
+export async function startPushWorker(
+  send: PushSender,
+  report: (code: string) => void,
+  organizationId: string | null,
+) {
   if (process.env.CONSOLE_PUSH_ENABLED !== "true" || process.env.OIOI_EPHEMERAL_BUILD === "true")
     return;
-  const worker = (runtime.__oioiPushWorker ??= registerWorker(send, report));
+  const worker = (runtime.__oioiPushWorker ??= registerWorker(send, report, organizationId));
   try {
     await worker;
   } catch {

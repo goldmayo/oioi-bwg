@@ -5,11 +5,35 @@ import type {
   NotificationListInput,
 } from "@oioi-bwg/contracts/notification";
 import type { DbExecutor } from "../db";
-import { notification, notificationDelivery, pushInstallation } from "../db/schema";
+import {
+  notification,
+  notificationDelivery,
+  pushInstallation,
+  song,
+  waveformJob,
+} from "../db/schema";
+
+// 삭제·개명 전 곡명을 따로 보존하지 않는다. 읽음 RETURNING도 같은 한 문장으로 조회한다.
+function notificationFields(db: DbExecutor) {
+  const title = db
+    .select({ title: sql<string>`coalesce(${song.title}, '')` })
+    .from(waveformJob)
+    .innerJoin(song, eq(song.id, waveformJob.songId))
+    .where(eq(waveformJob.id, notification.resourceId));
+  return {
+    id: notification.id,
+    type: notification.type,
+    resourceId: notification.resourceId,
+    resourceType: notification.resourceType,
+    createdAt: notification.createdAt,
+    readAt: notification.readAt,
+    songTitle: sql<string | null>`${title}`,
+  };
+}
 
 export function findNotifications(db: DbExecutor, accountId: string, input: NotificationListInput) {
   return db
-    .select()
+    .select(notificationFields(db))
     .from(notification)
     .where(
       and(
@@ -42,7 +66,7 @@ export function findNotificationHistory(
   input: NotificationHistoryInput,
 ) {
   return db
-    .select()
+    .select(notificationFields(db))
     .from(notification)
     .where(historyFilter(accountId, input))
     .orderBy(desc(notification.createdAt), desc(notification.id))
@@ -62,7 +86,7 @@ export async function countNotificationHistory(
 }
 export async function findNotification(db: DbExecutor, accountId: string, id: string) {
   const [row] = await db
-    .select()
+    .select(notificationFields(db))
     .from(notification)
     .where(and(eq(notification.id, id), eq(notification.recipientAccountId, accountId)));
   return row;
@@ -72,7 +96,7 @@ export function setNotificationRead(db: DbExecutor, accountId: string, id: strin
     .update(notification)
     .set({ readAt: sql`coalesce(${notification.readAt}, now())` })
     .where(and(eq(notification.recipientAccountId, accountId), eq(notification.id, id)))
-    .returning();
+    .returning(notificationFields(db));
 }
 export function setAllNotificationsRead(db: DbExecutor, accountId: string) {
   return db

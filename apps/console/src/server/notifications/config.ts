@@ -3,6 +3,15 @@ import "server-only";
 import { pushConfigSchema } from "@oioi-bwg/contracts/notification";
 import { z } from "zod";
 
+import { getConsoleAuthMode } from "@/shared/config/console-runtime";
+
+/** 세션이 없는 작업도 서버의 인증 경계를 따른다. null은 Auth.js, undefined는 인증 중단이다. */
+export function getNotificationOrganizationId() {
+  const auth = getConsoleAuthMode();
+  if (auth.mode === "disabled") return undefined;
+  return auth.mode === "better-auth" ? auth.config.organizationId : null;
+}
+
 export function getPushConfig() {
   if (process.env.CONSOLE_PUSH_ENABLED !== "true") return null;
   const result = pushConfigSchema.safeParse({

@@ -1,13 +1,14 @@
 "use client";
 import { useEffect, useRef } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { Bell, CheckCheck, ChevronRight, CircleCheck, Loader2, OctagonX } from "lucide-react";
+import { Bell, CheckCheck, ChevronRight, CircleCheckBig, CircleX, Loader2 } from "lucide-react";
 
 import { notificationQueries } from "@/entities/notification";
 
 import { getHttpErrorStatus } from "@/shared/api/http-errors";
 import { Button } from "@/shared/ui/button";
 
+import { formatNotificationTime } from "../_lib/notification-time";
 import { useNotificationActions } from "../_model/use-notification-actions";
 
 import { InboxPushControl } from "./inbox-push-control";
@@ -22,7 +23,7 @@ export function NotificationInbox({
 }) {
   const { accountId } = useNotificationContext();
   const list = useInfiniteQuery(notificationQueries.list(accountId));
-  const { open, markAll, message, pending, readAll } = useNotificationActions(accountId, {
+  const { open, markAll, message, pending, latestReadAll } = useNotificationActions(accountId, {
     selectedId,
     onNavigate,
   });
@@ -35,8 +36,8 @@ export function NotificationInbox({
   }, [message]);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="border-border flex flex-wrap items-center justify-between gap-2 border-b px-5 py-4">
-        <span className="text-foreground text-sm font-medium">
+      <div className="border-border flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b px-5 pb-3">
+        <span className="text-foreground text-sm font-medium tabular-nums">
           {count == null ? "알림 내역" : `읽지 않은 알림 ${count}개`}
         </span>
         <Button
@@ -69,7 +70,7 @@ export function NotificationInbox({
       {list.isError && !denied && !list.isFetchNextPageError && (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-2 p-4 text-sm">
           <p>
-            {readAll
+            {latestReadAll && latestReadAll > list.dataUpdatedAt
               ? "모두 읽음은 적용됐지만 내역을 갱신하지 못했습니다."
               : list.data
                 ? "알림을 갱신하지 못했습니다. 이전 결과를 표시합니다."
@@ -107,44 +108,40 @@ export function NotificationInbox({
                 <li key={item.id}>
                   <button
                     type="button"
-                    className="hover:bg-accent/40 focus-visible:ring-ring flex w-full items-start gap-3 px-5 py-5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset disabled:opacity-60"
+                    className="hover:bg-accent/50 active:bg-accent focus-visible:ring-ring flex w-full items-start gap-3 px-5 py-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset disabled:opacity-60"
                     disabled={pending}
                     onClick={() => open(item.id)}
                   >
                     <span
-                      className={`bg-muted flex size-10 shrink-0 items-center justify-center rounded-lg ${item.type === "WAVEFORM_FAILED" ? "text-destructive" : "text-success"}`}
+                      className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${item.type === "WAVEFORM_FAILED" ? "bg-destructive/10 text-destructive" : "bg-success/10 text-success"}`}
                       aria-hidden="true"
                     >
                       {item.type === "WAVEFORM_FAILED" ? (
-                        <OctagonX size={18} />
+                        <CircleX size={18} />
                       ) : (
-                        <CircleCheck size={18} />
+                        <CircleCheckBig size={18} />
                       )}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span
-                        className={`block text-sm leading-6 [overflow-wrap:anywhere] ${item.readAt ? "text-muted-foreground" : "text-foreground font-semibold"}`}
+                        className={`block text-sm leading-5 [overflow-wrap:anywhere] break-keep ${item.readAt ? "text-muted-foreground" : "text-foreground font-semibold"}`}
                       >
                         {item.title}
                       </span>
                       <time
                         dateTime={item.createdAt}
-                        className="text-muted-foreground mt-1.5 block text-xs"
+                        className="text-muted-foreground mt-1 block text-xs tabular-nums"
                       >
-                        {new Intl.DateTimeFormat("ko-KR", {
-                          month: "short",
-                          day: "numeric",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        }).format(new Date(item.createdAt))}
+                        {formatNotificationTime(item.createdAt)}
                       </time>
                     </span>
+                    <span className="sr-only">{item.readAt ? "읽음" : "읽지 않음"}</span>
                     <span
-                      className={`mt-2 size-2 shrink-0 rounded-full ${item.readAt ? "bg-transparent" : "bg-primary"}`}
-                      aria-label={item.readAt ? "읽음" : "읽지 않음"}
+                      className={`mt-1.5 size-2 shrink-0 rounded-full ${item.readAt ? "bg-transparent" : "bg-primary"}`}
+                      aria-hidden="true"
                     />
                     <ChevronRight
-                      className="text-muted-foreground mt-1 size-4 shrink-0"
+                      className="text-muted-foreground mt-0.5 size-4 shrink-0"
                       aria-hidden="true"
                     />
                   </button>
@@ -161,7 +158,7 @@ export function NotificationInbox({
             )}
             <Button
               variant="outline"
-              className="w-full"
+              className="w-full max-md:min-h-11"
               disabled={list.isFetching || pending}
               onClick={() => {
                 void list.fetchNextPage();
@@ -176,7 +173,7 @@ export function NotificationInbox({
           </div>
         ) : null}
       </div>
-      <div className="border-border bg-muted/30 border-t px-5 py-4">
+      <div className="border-border bg-muted/30 border-t px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <InboxPushControl />
       </div>
     </div>

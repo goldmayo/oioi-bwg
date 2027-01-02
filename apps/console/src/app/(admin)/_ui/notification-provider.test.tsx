@@ -6,8 +6,13 @@ import { beforeEach as beforeHttp } from "vitest";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { http } from "@/shared/api/http-client";
+import {
+  NavigationConfirmationProvider,
+  useNavigationBlocker,
+} from "@/shared/model/navigation-confirmation";
 
 import { createQueryClientFixture } from "../../../../tests/query-client";
+import { openNotification } from "../_lib/notification-click";
 
 import { InboxPushControl } from "./inbox-push-control";
 import { NotificationBell } from "./notification-bell";
@@ -25,7 +30,7 @@ const mocks = vi.hoisted(() => ({
   connect: vi.fn(),
   disconnect: vi.fn(),
   router: { push: vi.fn() },
-  toast: { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() },
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), dismiss: vi.fn() },
 }));
 vi.mock("../_lib/push-client", () => ({
   connectPush: mocks.connect,
@@ -51,7 +56,10 @@ beforeEach(() => {
   client = queryFixture.client;
   vi.stubGlobal("Notification", { permission: "granted" });
   vi.stubGlobal("PushManager", class {});
-  Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: {} });
+  Object.defineProperty(navigator, "serviceWorker", {
+    configurable: true,
+    value: Object.assign(new EventTarget(), { controller: new EventTarget() }),
+  });
   server.use(handlers.put("*/api/admin/push-installations", () => HttpResponse.json({ id })));
   mocks.disconnect.mockResolvedValue(undefined);
   mocks.connect.mockImplementation(async (_config, handlers) => {
@@ -154,6 +162,166 @@ function mount() {
     </queryFixture.wrapper>,
   );
 }
+
+it.each([
+  ["default", false],
+  ["denied", false],
+  ["default", true],
+  ["denied", true],
+] as const)(
+  "허용에서 %s로 돌아가면 기존 등록을 해제하고 재등록하지 않는다 (저장 차단 %s)",
+  async (permission, blocked) => {
+    if (blocked)
+      vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+        throw new DOMException("Storage disabled", "SecurityError");
+      });
+    server.use(
+      handlers.delete(
+        "*/api/admin/push-installations",
+        () => new HttpResponse(null, { status: 204 }),
+      ),
+    );
+    mount();
+    await screen.findByText("브라우저 알림 끄기");
+    expect(localStorage.getItem("oioi:push-registered:v1")).toBe(blocked ? null : "true");
+    vi.stubGlobal("Notification", { permission });
+    fireEvent(window, new Event("focus"));
+    await screen.findByText(permission === "denied" ? /차단했습니다/ : "브라우저 알림 켜기");
+    expect(http.delete).toHaveBeenCalledOnce();
+    expect(mocks.disconnect).toHaveBeenCalledWith(config, expect.any(AbortSignal));
+    expect(localStorage.getItem("oioi:push-registered:v1")).toBeNull();
+    fireEvent(window, new Event("online"));
+    expect(mocks.disconnect).toHaveBeenCalledOnce();
+    expect(mocks.connect).toHaveBeenCalledOnce();
+  },
+);
+
+function tab(origin = location.origin, source: unknown = navigator.serviceWorker.controller) {
+  return {
+    url: location.origin + "/admin/edit/song",
+    focus: vi.fn(async () => {}),
+    postMessage(data: string, ports: MessagePort[]) {
+      const message = Object.assign(new Event("message"), { origin, source, data, ports });
+      navigator.serviceWorker.dispatchEvent(message);
+    },
+  };
+}
+
+it("탭 복귀로 세션을 재확인해도 OS 클릭을 한 번 처리하고 미저장 확인을 거쳐 이동한다", async () => {
+  const href = `/admin/waveform-jobs/${id}`;
+  server.use(
+    handlers.patch("*/api/admin/notifications/:id/read", () =>
+      HttpResponse.json({
+        id,
+        resourceId: id,
+        resourceType: "WAVEFORM_JOB",
+        type: "WAVEFORM_FAILED",
+        title: "작업 실패",
+        createdAt: "2026-12-01T00:00:00.000Z",
+        readAt: "2026-12-01T00:00:05.000Z",
+        href,
+      }),
+    ),
+  );
+  const mark = vi.spyOn(http, "patch");
+  const confirm = vi.fn<(next: () => void) => void>();
+  function Editor() {
+    useNavigationBlocker(confirm);
+    return null;
+  }
+  const tree = () => (
+    <queryFixture.wrapper>
+      <NavigationConfirmationProvider>
+        <NotificationProvider accountId={id} config={config}>
+          <Editor />
+        </NotificationProvider>
+      </NavigationConfirmationProvider>
+    </queryFixture.wrapper>
+  );
+  const view = render(tree());
+  const existing = tab();
+  existing.focus.mockImplementation(async () => {
+    mocks.status = "background";
+    view.rerender(tree());
+    fireEvent(window, new Event("focus"));
+  });
+  const openWindow = vi.fn();
+  await openNotification(id, location.origin, {
+    matchAll: async () => [existing, tab()],
+    openWindow,
+  });
+  await waitFor(() => expect(confirm).toHaveBeenCalledOnce());
+  expect(existing.focus).toHaveBeenCalledOnce();
+  expect(mark).toHaveBeenCalledExactlyOnceWith(`/api/admin/notifications/${id}/read`);
+  expect(openWindow).not.toHaveBeenCalled();
+  expect(mocks.router.push).not.toHaveBeenCalled();
+  confirm.mock.calls[0]![0]();
+  expect(mocks.router.push).toHaveBeenCalledExactlyOnceWith(href);
+});
+
+it("읽음 처리 중 같은 알림의 OS 클릭은 무시하고 다른 알림은 다시 확인할 곳을 안내한다", async () => {
+  const pending = Promise.withResolvers<void>();
+  server.use(
+    handlers.patch("*/api/admin/notifications/:id/read", async () => {
+      await pending.promise;
+      return HttpResponse.error();
+    }),
+  );
+  const mark = vi.spyOn(http, "patch");
+  const clients = { matchAll: async () => [tab()], openWindow: vi.fn() };
+  mount();
+  try {
+    await openNotification(id, location.origin, clients);
+    await waitFor(() => expect(mark).toHaveBeenCalledOnce());
+    await openNotification(id, location.origin, clients);
+    await openNotification("019a0170-0000-7000-8000-000000000002", location.origin, clients);
+    await waitFor(() =>
+      expect(mocks.toast.info).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("알림함")),
+    );
+    expect(mark).toHaveBeenCalledOnce();
+    expect(mocks.router.push).not.toHaveBeenCalled();
+  } finally {
+    pending.resolve();
+  }
+  await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledOnce());
+});
+
+it("다른 계정의 OS 알림은 서버 거절 시 이동하지 않는다", async () => {
+  server.use(
+    handlers.patch("*/api/admin/notifications/:id/read", () =>
+      HttpResponse.json(
+        { code: "NOTIFICATION_NOT_FOUND", message: "찾을 수 없습니다." },
+        { status: 404 },
+      ),
+    ),
+  );
+  mount();
+  await openNotification(id, location.origin, {
+    matchAll: async () => [tab()],
+    openWindow: vi.fn(),
+  });
+  await waitFor(() =>
+    expect(mocks.toast.error).toHaveBeenCalledWith(
+      expect.stringContaining("알림을 찾을 수 없습니다"),
+    ),
+  );
+  expect(mocks.router.push).not.toHaveBeenCalled();
+});
+
+it("출처나 현재 워커가 다른 메시지는 탭이 받지 않고 늦은 응답 없이 새 창 경로로 처리한다", async () => {
+  const mark = vi.spyOn(http, "patch");
+  mount();
+  const openWindow = vi.fn();
+  const tabs = [tab("https://other.invalid"), tab(location.origin, new EventTarget())];
+  await Promise.all(
+    tabs.map((other) =>
+      openNotification(id, location.origin, { matchAll: async () => [other], openWindow }),
+    ),
+  );
+  expect(openWindow).toHaveBeenCalledTimes(2);
+  expect(mark).not.toHaveBeenCalled();
+  expect(mocks.router.push).not.toHaveBeenCalled();
+});
 it("알림함에서 등록 실패와 해제 불명을 꺼짐과 구별하고 해당 단계만 다시 실행한다", async () => {
   server.use(
     handlers.put("*/api/admin/push-installations", () => HttpResponse.error(), { once: true }),

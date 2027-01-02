@@ -69,13 +69,14 @@ export async function deliverNotification(
   send: PushSender,
   signal: AbortSignal,
   scheduleRetry: (tx: Transaction, nextAttemptAt: string) => Promise<void>,
+  organizationId: string | null,
 ) {
   const db = getDatabase();
   signal.throwIfAborted();
   const pending = await findPendingDelivery(db, id);
   if (!pending) return;
   const { attemptCount } = pending;
-  const target = await findDeliveryTarget(db, id);
+  const target = await findDeliveryTarget(db, id, organizationId);
   if (!target) {
     await finishNotificationDelivery(db, id, attemptCount, "PENDING", {
       status: "DISCARDED",
@@ -91,7 +92,7 @@ export async function deliverNotification(
       async () => {
         if (submitted) return false;
         signal.throwIfAborted();
-        submitted = await beginNotificationSubmission(db, id, attemptCount);
+        submitted = await beginNotificationSubmission(db, id, attemptCount, organizationId);
         return submitted;
       },
       signal,

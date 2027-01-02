@@ -74,11 +74,13 @@ export function NotificationProvider({
   const [pushState, setPushState] = useState<PushState>(config ? "loading" : "unavailable");
   const controller = useRef<AbortController | null>(null);
   const registration = useRef<Promise<void> | null>(null);
+  // 저장소 쓰기가 차단되어도 이 탭에서 등록한 기기는 권한 회수 시 해제한다.
+  const registered = useRef(false);
   const busy = useRef(false);
   const removePending = useRef(false);
 
   const remove = useCallback(
-    async (signal: AbortSignal) => {
+    async (settings: PushConfig, signal: AbortSignal) => {
       removePending.current = true;
       await registration.current?.catch(() => {});
       if (signal.aborted) return;
@@ -86,10 +88,11 @@ export function NotificationProvider({
       try {
         await unbind();
       } finally {
-        if (!signal.aborted) await disconnectPush();
+        if (!signal.aborted) await disconnectPush(settings, signal);
       }
       if (signal.aborted) return;
       removePending.current = false;
+      registered.current = false;
       save(registeredKey);
     },
     [unbind],
@@ -105,6 +108,7 @@ export function NotificationProvider({
           },
           onRegistered: async (fid) => {
             if (signal.aborted) return;
+            registered.current = true;
             registration.current = bind(fid);
             try {
               await registration.current;
@@ -157,20 +161,18 @@ export function NotificationProvider({
         const disabled =
           action === "disable" ||
           (action === "refresh" && (removePending.current || stored(preference) === "true"));
-        if (denied || disabled) {
+        if (permission !== "granted" || disabled) {
           if (
             action === "disable" ||
             removePending.current ||
-            registration.current ||
+            registered.current ||
             stored(registeredKey) === "true"
           ) {
-            await remove(signal);
+            await remove(config, signal);
           }
           if (!signal.aborted) setPushState(denied ? "denied" : "disabled");
-        } else if (permission === "granted") {
-          await start(config, signal);
         } else {
-          setPushState("disabled");
+          await start(config, signal);
         }
       } catch (error) {
         if (signal.aborted) return;

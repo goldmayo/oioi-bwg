@@ -178,3 +178,45 @@ test("전체 내역에서 상태·작업 결과를 함께 필터링하고 계정
   ).toBe(0);
   expect((await listNotificationHistory(ctx(), input)).unreadCount).toBe(1);
 });
+
+test("알림함·내역·상세·읽음은 현재 곡명만 표시하고 곡 삭제 후에도 결과를 보존한다", async () => {
+  const albumId = createEntityId();
+  const songId = createEntityId();
+  const jobId = createEntityId();
+  await db.insert(schema.album).values({
+    id: albumId,
+    name: "알림 검수",
+    slug: albumId,
+    imgUrl: "https://example.test/album.png",
+    color: "#000000",
+  });
+  try {
+    await db.insert(schema.song).values({ id: songId, albumId, title: "첫 곡" });
+    await db.insert(schema.waveformJob).values({ id: jobId, songId, videoId: "abcdefghijk" });
+    await db.transaction((tx) =>
+      recordWaveformNotification(tx, {
+        accountId: owners[0]!,
+        jobId,
+        type: "WAVEFORM_SUCCEEDED",
+      }),
+    );
+    const item = (await listNotifications(ctx(), { limit: 20 })).items.find(
+      (row) => row.resourceId === jobId,
+    )!;
+    expect(item.title).toBe("첫 곡 · 파형 생성 완료");
+    expect(
+      (await listNotificationHistory(ctx(), { limit: 20, offset: 0, status: "all" })).items,
+    ).toContainEqual(item);
+    await db.update(schema.song).set({ title: "새 곡명" }).where(eq(schema.song.id, songId));
+    expect((await getNotification(ctx(), item.id)).title).toBe("새 곡명 · 파형 생성 완료");
+    expect((await readNotification(ctx(), item.id)).title).toBe("새 곡명 · 파형 생성 완료");
+    await db.delete(schema.song).where(eq(schema.song.id, songId));
+    expect(await getNotification(ctx(), item.id)).toMatchObject({
+      title: "작업 정보 없음 · 파형 생성 완료",
+      href: item.href,
+      readAt: expect.any(String),
+    });
+  } finally {
+    await db.delete(schema.album).where(eq(schema.album.id, albumId));
+  }
+});

@@ -19,7 +19,7 @@ import {
   findMatchingWaveformJob,
   findSongWaveform,
   findWaveformJob,
-  findWaveformRequesters,
+  findWaveformRecipients,
   insertWaveformJob,
   insertWaveformRequester,
   lockWaveformJob,
@@ -122,7 +122,7 @@ export async function importSongWaveform(
       finishedAt: new Date().toISOString(),
     });
     await registerWaveform(tx, finished, result, scope);
-    await notifyWaveformRequesters(tx, job.id, "SUCCEEDED");
+    await notifyWaveformRequesters(tx, job.id, "SUCCEEDED", scope.organizationId);
     return project(ctx, { job: finished, slug: song.slug });
   });
 }
@@ -130,8 +130,9 @@ async function notifyWaveformRequesters(
   tx: Transaction,
   jobId: string,
   status: "SUCCEEDED" | "FAILED",
+  organizationId: string | null,
 ) {
-  for (const requester of await findWaveformRequesters(tx, jobId))
+  for (const requester of await findWaveformRecipients(tx, jobId, organizationId))
     await recordWaveformNotification(tx, {
       accountId: requester.accountId,
       jobId,
@@ -218,7 +219,10 @@ export async function startWaveformJob(input: WaveformStartInput) {
   });
 }
 /** 검증된 내부 결과만 받는다. 결과·terminal·요청자별 알림·기기 발송 대기를 함께 commit한다. */
-export async function completeWaveformJob(input: WaveformTerminal) {
+export async function completeWaveformJob(
+  input: WaveformTerminal,
+  organizationId: string | null | undefined,
+) {
   const found = await findWaveformJob(getDatabase(), input.jobId);
   if (!found) throw new AppError("WAVEFORM_JOB_NOT_FOUND");
   return getDatabase().transaction(async (tx) => {
@@ -260,7 +264,9 @@ export async function completeWaveformJob(input: WaveformTerminal) {
         actor: { channel: "worker" },
       });
     }
-    await notifyWaveformRequesters(tx, job.id, status);
+    // 인증이 중단된 동안에도 작업 결과는 보존하고 Auth.js로 대체하지 않는다.
+    if (organizationId !== undefined)
+      await notifyWaveformRequesters(tx, job.id, status, organizationId);
     return { ...ack(true), status };
   });
 }

@@ -21,6 +21,9 @@ Console은 운영자가 [공개 Web](../web/PRODUCT.md)에 표시할 콘텐츠�
 
 합성 자료로 본 [대시보드](../screenshots/console-dashboard.png)에서 기간 변경과 새로고침은 표시 중인 방문 통계에 적용된다. 공개 중인 응원법 수는 현재 상태를 가리킨다. [위젯 설정](../screenshots/console-dashboard-settings.png)에서 표시 여부는 모든 화면에 함께 적용하고, 데스크톱의 위치·크기와 모바일의 순서는 따로 지정한다. 저장한 배치는 해당 브라우저에서 계정별로 유지된다.
 
+상단 벨로 [알림함](../screenshots/console-notification-inbox.png)을 열면 현재 곡명과 파형 작업 결과, 한국 시각을 확인할 수 있다. **전체 내역**에서 [읽음 상태와 결과](../screenshots/console-table-notifications.png)를 함께 거를 수 있다. 두 화면은 합성 자료로 검수한 예시다.
+알림함을 열거나 전체 내역으로 이동해도 읽음 상태는 유지된다. 항목을 선택하면 읽음 처리 후 작업으로 이동하며, 편집 중 이탈을 취소하면 편집 화면에 남는다. **모두 읽음**은 필터 밖과 다른 페이지를 포함해 본인 계정 전체에 적용된다. 브라우저 알림을 꺼도 내역은 남는다. [수신 대상과 보존 기준](../domain/DOMAIN_SPECIFICATION.md#15-notification)
+
 합성 자료로 본 감사 이력의 [데스크톱 목록](../screenshots/console-audit-list.png)과 [모바일 상세](../screenshots/console-audit-detail.png)에서 업무별로 기록을 찾는 방법과 행을 펼쳤을 때 보이는 식별자를 확인할 수 있다. 파형 작업 종료 기록만으로는 등록자를 알 수 없으므로 같은 작업의 등록 기록을 확인한다.
 
 ## 범위와 미결 사항

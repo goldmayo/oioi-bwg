@@ -1,6 +1,8 @@
 import { resolveOperatorSongs } from "../../src/services/operator-song-service";
 import { readFileSync } from "node:fs";
-import { waveformDataSchema } from "@oioi-bwg/contracts/waveform";
+import { SYSTEM_ROLE } from "@oioi-bwg/contracts/authorization";
+import { auditQuerySchema } from "@oioi-bwg/contracts/console-audit";
+import { waveformDataSchema, type WaveformTerminal } from "@oioi-bwg/contracts/waveform";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import postgres from "postgres";
@@ -21,9 +23,10 @@ import * as audit from "../../src/repositories/console-audit-repository";
 import * as notificationRepository from "../../src/repositories/notification-repository";
 import { listConsoleAudit } from "../../src/services/console-audit-query";
 import * as notifications from "../../src/services/notification-service";
+import { deliverNotification } from "../../src/services/notification-delivery-service";
 import { deleteSong } from "../../src/services/song-service";
 import {
-  completeWaveformJob,
+  completeWaveformJob as completeForOrganization,
   getSongWaveform,
   importSongWaveform,
   getWaveformJob,
@@ -45,7 +48,18 @@ const db = drizzle(client, { schema });
 const accounts = [createEntityId(), createEntityId()];
 const multiDevice = createEntityId();
 const noDevice = createEntityId();
-const allAccounts = [...accounts, multiDevice, noDevice];
+const organizationId = createEntityId();
+const firstSuper = createEntityId();
+const delegated = createEntityId();
+const members = [firstSuper, delegated];
+const allAccounts = [...accounts, multiDevice, noDevice, ...members];
+const auth = schema.consoleAuthSchema;
+const superContext = {
+  user: { id: firstSuper },
+  organizationId,
+  ability: buildSuperAdminAbility(),
+};
+const completeWaveformJob = (input: WaveformTerminal) => completeForOrganization(input, null);
 const albumId = createEntityId();
 const ctx = (id = accounts[0]!, role: "ADMIN" | "USER" = "ADMIN") => ({
   user: { id },
@@ -73,6 +87,43 @@ beforeAll(async () => {
   await db
     .insert(schema.account)
     .values(allAccounts.map((id) => ({ id, role: "ADMIN" as const, status: "ACTIVE" as const })));
+  await db.insert(schema.adminMfa).values(
+    allAccounts.map((accountId) => ({
+      accountId,
+      encryptedSecret: "fixture",
+      enabledAt: new Date().toISOString(),
+      lastUsedStep: 1,
+      version: 1,
+    })),
+  );
+  await db
+    .insert(auth.organization)
+    .values({ id: organizationId, name: "fixture", slug: organizationId });
+  await db.insert(auth.user).values(
+    members.map((id) => ({
+      id,
+      name: "fixture",
+      email: id + "@example.invalid",
+      emailVerified: true,
+      twoFactorEnabled: true,
+    })),
+  );
+  await db.insert(auth.twoFactor).values(
+    members.map((userId) => ({
+      userId,
+      secret: "fixture",
+      backupCodes: "[]",
+      verified: true,
+    })),
+  );
+  await db.insert(auth.member).values([
+    { organizationId, userId: firstSuper, role: SYSTEM_ROLE.SUPER_ADMIN },
+    { organizationId, userId: delegated, role: "editor" },
+  ]);
+  await db.insert(schema.consoleAdminRegistration).values([
+    { organizationId, accountId: firstSuper },
+    { organizationId, accountId: delegated, invitationId: createEntityId() },
+  ]);
   await db.insert(schema.album).values({
     id: albumId,
     name: "waveform fixture",
@@ -90,6 +141,7 @@ beforeAll(async () => {
     .insert(schema.pushInstallation)
     .values([
       ...accounts.map(installation),
+      ...members.map(installation),
       installation(multiDevice),
       installation(multiDevice),
       { ...installation(noDevice), enabled: false },
@@ -126,6 +178,10 @@ afterAll(async () => {
     .where(inArray(schema.pushInstallation.accountId, allAccounts));
   await db.delete(schema.song).where(eq(schema.song.albumId, albumId));
   await db.delete(schema.album).where(eq(schema.album.id, albumId));
+  // 최초 등록 원장은 추가만 허용한다. 합성 등록 기록은 격리된 테스트 DB와 함께 폐기한다.
+  await db.delete(auth.organization).where(eq(auth.organization.id, organizationId));
+  await db.delete(auth.user).where(inArray(auth.user.id, members));
+  await db.delete(schema.adminMfa).where(inArray(schema.adminMfa.accountId, allAccounts));
   await db.delete(schema.account).where(inArray(schema.account.id, allAccounts));
   await client.end();
 });
@@ -202,19 +258,10 @@ async function start(id: string) {
 test("파형 한 건의 두 기기 중 접수된 건만 감사에 남고 응답 유실 뒤 재기동해도 다시 제출하지 않는다", async () => {
   vi.stubEnv("OIOI_EPHEMERAL_BUILD", undefined);
   const track = await song();
-  const organizationId = createEntityId();
-  const viewer = { user: { id: multiDevice }, organizationId, ability: buildSuperAdminAbility() };
   const submitted: string[] = [];
   const report = vi.fn();
-  await db.insert(schema.adminMfa).values({
-    accountId: multiDevice,
-    encryptedSecret: "fixture",
-    enabledAt: new Date().toISOString(),
-    lastUsedStep: 1,
-    version: 1,
-  });
   try {
-    const job = await importSongWaveform(viewer, track.id, result);
+    const job = await importSongWaveform(ctx(multiDevice), track.id, result);
     await expectPushJobs(job.id, 2);
     const [notice] = await events(job.id);
     const deliveries = () =>
@@ -229,11 +276,16 @@ test("파형 한 건의 두 기기 중 접수된 건만 감사에 남고 응답 
       select data, state, output from pgboss.job_common
       where name = ${pushQueue} and data->>'deliveryId' = any(${ids}::text[]) order by id`;
     const startWorker = () =>
-      startPushWorker(async (target, begin) => {
-        if (!(await begin())) return;
-        submitted.push(target.installationId);
-        if (target.installationId === rows[1]!.installationId) throw new Error("private-response");
-      }, report);
+      startPushWorker(
+        async (target, begin) => {
+          if (!(await begin())) return;
+          submitted.push(target.installationId);
+          if (target.installationId === rows[1]!.installationId)
+            throw new Error("private-response");
+        },
+        report,
+        null,
+      );
     await startWorker();
     const completed = ids.map((deliveryId) => ({
       data: { deliveryId },
@@ -243,7 +295,7 @@ test("파형 한 건의 두 기기 중 접수된 건만 감사에 남고 응답 
     await expect.poll(jobs, { timeout: 8000 }).toEqual(completed);
     await stopPushWorker();
     await startWorker();
-    expect((await importSongWaveform(viewer, track.id, result)).id).toBe(job.id);
+    expect((await importSongWaveform(ctx(multiDevice), track.id, result)).id).toBe(job.id);
     await stopPushWorker();
     expect(await jobs()).toEqual(completed);
     expect(submitted.sort()).toEqual(rows.map((row) => row.installationId).sort());
@@ -254,14 +306,13 @@ test("파형 한 건의 두 기기 중 접수된 건만 감사에 남고 응답 
     ]);
     expect(await events(job.id)).toMatchObject([{ id: notice!.id, readAt: null }]);
     expect(await registrations(job.id)).toHaveLength(1);
-    expect(await getSongWaveform(viewer, track.id)).toEqual(result);
-    const { items } = await listConsoleAudit(viewer, { scope: "operator" }, "direct");
+    expect(await getSongWaveform(superContext, track.id)).toEqual(result);
+    const { items } = await listConsoleAudit(superContext, { scope: "operator" }, "direct");
     expect(
       items.filter((item) => item.action === "notification.delivery" && item.target.id === job.id),
     ).toMatchObject([{ id: ids[0], outcome: "submitted" }]);
   } finally {
     await stopPushWorker();
-    await db.delete(schema.adminMfa).where(eq(schema.adminMfa.accountId, multiDevice));
   }
 }, 20000);
 
@@ -749,7 +800,7 @@ test("동일 JSON이면 활성 Job과 알림만 완료하고 파형과 등록 �
   const track = await song();
   const first = await importSongWaveform(ctx(), track.id, result);
   const before = await saved(track.id);
-  const operator = createOperatorContext(accounts[1]!, createEntityId());
+  const operator = createOperatorContext(accounts[1]!, null);
   expect((await importSongWaveform(operator, track.id, result)).id).toBe(first.id);
   const { job } = await requestWaveformJob(ctx(), track.id);
   expect((await importSongWaveform(operator, track.id, result)).id).toBe(job.id);
@@ -777,10 +828,9 @@ test("동일 JSON이면 활성 Job과 알림만 완료하고 파형과 등록 �
 
 test("Operator 교체 감사에 실패하면 작업·요청자·파형을 복원하고 곡 삭제 뒤에는 감사와 알림만 남긴다", async () => {
   const track = await song();
-  await importSongWaveform(ctx(), track.id, result);
-  const { job } = await requestWaveformJob(ctx(), track.id);
-  const organizationId = createEntityId();
-  const operator = createOperatorContext(accounts[1]!, organizationId);
+  await importSongWaveform(superContext, track.id, result);
+  const { job } = await requestApprovedWaveformJob(superContext, track.id, [videoId]);
+  const operator = createOperatorContext(delegated, organizationId);
   const changed = { ...result, peaks: { ...result.peaks, data: [-7, 7, -2, 2] } };
   const requesters = () =>
     db
@@ -796,17 +846,16 @@ test("Operator 교체 감사에 실패하면 작업·요청자·파형을 복원
     write.mockRestore();
   }
   expect(await getRunnerWaveformJob(job.id)).toMatchObject({ status: "QUEUED", attemptId: null });
-  expect(await requesters()).toEqual([{ jobId: job.id, accountId: accounts[0] }]);
+  expect(await requesters()).toEqual([{ jobId: job.id, accountId: firstSuper }]);
   expect(await getSongWaveform(ctx(), track.id)).toEqual(result);
   expect(await events(job.id)).toHaveLength(0);
   expect(await registrations(job.id)).toEqual([]);
   expect((await importSongWaveform(operator, track.id, changed)).id).toBe(job.id);
   expect(await requesters()).toHaveLength(2);
   const notices = await events(job.id);
-  expect(notices).toHaveLength(2);
-  await expectPushJobs(job.id, 2);
-  // 두 수신자 중 하나만 제공자가 접수했다. 나머지는 전송 대기 상태다.
-  const recipient = notices.find((n) => n.recipientAccountId === accounts[0])!;
+  expect(notices).toMatchObject([{ recipientAccountId: firstSuper }]);
+  await expectPushJobs(job.id, 1);
+  const recipient = notices[0]!;
   const [accepted] = await db
     .update(schema.notificationDelivery)
     .set({
@@ -816,7 +865,7 @@ test("Operator 교체 감사에 실패하면 작업·요청자·파형을 복원
     })
     .where(eq(schema.notificationDelivery.notificationId, recipient.id))
     .returning();
-  const viewer = { user: { id: accounts[0]! }, organizationId, ability: buildSuperAdminAbility() };
+  const viewer = superContext;
   async function jobEvidence() {
     const { items } = await listConsoleAudit(viewer, { scope: "operator" }, "direct");
     return items.filter((row) => row.id === job.id || row.target.id === job.id);
@@ -834,7 +883,7 @@ test("Operator 교체 감사에 실패하면 작업·요청자·파형을 복원
       }),
       expect.objectContaining({
         action: auditAction.waveformRegistered,
-        actor: { kind: "operator", accountId: accounts[1] },
+        actor: { kind: "operator", accountId: delegated },
         target: { kind: "job", id: job.id },
         evidence: { replaced: true },
       }),
@@ -849,7 +898,7 @@ test("Operator 교체 감사에 실패하면 작업·요청자·파형을 복원
   );
   const response = JSON.stringify(before);
   for (const value of [
-    accounts[0]!,
+    firstSuper,
     recipient.id,
     accepted!.installationId,
     "private-error",
@@ -861,7 +910,17 @@ test("Operator 교체 감사에 실패하면 작업·요청자·파형을 복원
 
   await deleteSong(viewer, track.id);
   expect(await jobEvidence()).toEqual(before.filter((row) => row.id !== job.id));
-  const content = await listConsoleAudit(viewer, { scope: "content" }, "direct");
+  // 공용 응원법 이력과 섞이므로 이 곡의 삭제 기록이 첫 페이지에 있다고 가정하지 않는다.
+  let content = await listConsoleAudit(viewer, { scope: "content" }, "direct");
+  while (
+    content.nextCursor &&
+    !content.items.some(
+      (row) => row.action === auditAction.songDeleted && row.target.id === track.id,
+    )
+  ) {
+    const query = auditQuerySchema.parse({ scope: "content", cursor: content.nextCursor });
+    content = await listConsoleAudit(viewer, query, "direct");
+  }
   expect(content.items).toContainEqual(
     expect.objectContaining({
       action: auditAction.songDeleted,
@@ -874,7 +933,7 @@ test("Operator 교체 감사에 실패하면 작업·요청자·파형을 복원
   });
   expect(await requesters()).toEqual([]);
   expect(await saved(track.id)).toEqual([]);
-  expect(await events(job.id)).toHaveLength(2);
+  expect(await events(job.id)).toHaveLength(1);
   expect(
     await db.$count(
       schema.notificationDelivery,
@@ -883,15 +942,86 @@ test("Operator 교체 감사에 실패하면 작업·요청자·파형을 복원
         notices.map((n) => n.id),
       ),
     ),
-  ).toBe(2);
+  ).toBe(1);
   expect(await registrations(job.id)).toEqual([
     {
       organizationId,
       channel: "operator",
-      actorId: accounts[1],
+      actorId: delegated,
       details: { jobId: job.id, replaced: true },
     },
   ]);
+});
+
+test("최초 슈퍼가 Operator로 등록하면 알림을 받지만 제출 직전 역할이 바뀌면 보류 건은 폐기한다", async () => {
+  const track = await song();
+  const job = await importSongWaveform(
+    createOperatorContext(firstSuper, organizationId),
+    track.id,
+    result,
+  );
+  const notices = await events(job.id);
+  expect(notices).toMatchObject([{ recipientAccountId: firstSuper }]);
+  const [pending] = await db
+    .select()
+    .from(schema.notificationDelivery)
+    .where(eq(schema.notificationDelivery.notificationId, notices[0]!.id));
+  const next = await song();
+  const { job: queued } = await requestApprovedWaveformJob(superContext, next.id, [videoId]);
+  const own = eq(auth.member.userId, firstSuper);
+  const revoke = vi.fn(async () => {
+    await db.update(auth.member).set({ role: "editor" }).where(own);
+  });
+  try {
+    await deliverNotification(
+      pending!.id,
+      async (_target, begin) => {
+        await revoke();
+        expect(await begin()).toBe(false);
+      },
+      new AbortController().signal,
+      vi.fn(),
+      organizationId,
+    );
+    expect(revoke).toHaveBeenCalledOnce();
+    const [after] = await db
+      .select()
+      .from(schema.notificationDelivery)
+      .where(eq(schema.notificationDelivery.id, pending!.id));
+    expect(after).toMatchObject({
+      status: "DISCARDED",
+      lastErrorCode: "INELIGIBLE",
+      acceptedAt: null,
+    });
+    expect(await events(job.id)).toEqual(notices);
+    await completeForOrganization(
+      {
+        jobId: queued.id,
+        attemptId: null,
+        status: "FAILED",
+        errorCode: "ENQUEUE_FAILED",
+      },
+      organizationId,
+    );
+    expect(await events(queued.id)).toEqual([]);
+  } finally {
+    await db.update(auth.member).set({ role: SYSTEM_ROLE.SUPER_ADMIN }).where(own);
+  }
+});
+
+test("다른 조직과 Auth.js는 전환된 슈퍼를 수신자로 선택할 수 없다", async () => {
+  for (const scope of [createEntityId(), null, undefined]) {
+    const track = await song();
+    const { job } = await requestApprovedWaveformJob(superContext, track.id, [videoId]);
+    const input = {
+      jobId: job.id,
+      attemptId: null,
+      status: "FAILED",
+      errorCode: "ENQUEUE_FAILED",
+    } as const;
+    await expect(completeForOrganization(input, scope)).resolves.toMatchObject({ applied: true });
+    expect(await events(job.id)).toEqual([]);
+  }
 });
 
 const localJsonPath = process.env.P08_TEST_WAVEFORM_JSON;
@@ -925,8 +1055,7 @@ test.skipIf(!localJsonPath)("실제 로컬 생성 JSON을 그대로 저장하고
 });
 
 test("Operator는 곡 식별과 파형 등록 결과에서 관리 화면 링크를 받지 않는다", async () => {
-  const organizationId = createEntityId();
-  const operator = createOperatorContext(accounts[0]!, organizationId);
+  const operator = createOperatorContext(delegated, organizationId);
   const source = "op-link0001";
   const track = await song(source);
   const waveform = { ...result, source: { ...result.source, id: source } };
@@ -936,6 +1065,8 @@ test("Operator는 곡 식별과 파형 등록 결과에서 관리 화면 링크�
   ]);
   const job = await importSongWaveform(operator, track.id, waveform);
   expect(job.editorHref).toBeNull();
+  expect(await events(job.id)).toEqual([]);
+  await expectPushJobs(job.id, 0);
   await expect(importSongWaveform(operator, track.id, waveform)).resolves.toEqual(job);
   await expect(getWaveformJob(operator, job.id)).rejects.toMatchObject({ code: "FORBIDDEN" });
   await expect(getWaveformJob(ctx(), job.id)).resolves.toMatchObject({
@@ -945,7 +1076,7 @@ test("Operator는 곡 식별과 파형 등록 결과에서 관리 화면 링크�
     {
       organizationId,
       channel: "operator",
-      actorId: accounts[0],
+      actorId: delegated,
       details: { jobId: job.id, replaced: false },
     },
   ]);

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { connectPush } from "./push-client";
+import { connectPush, disconnectPush } from "./push-client";
 const sdk = vi.hoisted(() => {
   let registered: (fid: string) => void = () => {};
   const offRegistered = vi.fn();
@@ -11,6 +11,7 @@ const sdk = vi.hoisted(() => {
     app: vi.fn(() => ({ name: "oioi-console-push" })),
     apps: vi.fn(() => []),
     getMessaging: vi.fn(() => ({})),
+    unregister: vi.fn(async () => {}),
     isSupported: vi.fn(async () => true),
     onMessage: vi.fn(() => offMessage),
     onRegistered: vi.fn((_messaging: unknown, callback: (fid: string) => void) => {
@@ -42,6 +43,14 @@ beforeEach(() => {
   });
 });
 afterEach(() => vi.unstubAllGlobals());
+test("새 창에서 기존 등록을 해제할 때 권한을 다시 요청하거나 기기를 등록하지 않는다", async () => {
+  vi.stubGlobal("Notification", { permission: "default" });
+  await disconnectPush(config, new AbortController().signal);
+  expect(sdk.app).toHaveBeenCalledWith(config, "oioi-console-push");
+  expect(sdk.unregister).toHaveBeenCalledOnce();
+  expect(sdk.register).not.toHaveBeenCalled();
+  expect(worker).not.toHaveBeenCalled();
+});
 test("사용자 권한을 얻은 뒤 FID 등록을 기다리고 abort 시 listener를 한 번만 정리한다", async () => {
   const onRegistered = vi.fn(async () => {});
   const controller = new AbortController();
