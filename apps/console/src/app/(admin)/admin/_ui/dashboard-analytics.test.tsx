@@ -134,3 +134,13 @@ it("통계를 모두 숨기면 저장한 운영 위젯 순서만 표시하고 �
   expect(screen.queryByRole("button", { name: "통계 새로고침" })).toBeNull();
   expect(requests).toEqual([]);
 });
+
+it("추세가 숨겨지면 요약을 위해 별도로 일별 데이터를 조회하지 않는다", async () => {
+  localStorage.setItem(key, JSON.stringify({ ...defaultDashboardLayout, hidden: ["trend"] }));
+  const { requests } = show();
+  await screen.findByText("121");
+  await waitFor(() => expect(requests).toHaveLength(5));
+  expect(requests).not.toContain("trend");
+  expect(screen.queryByRole("group", { name: "추세 지표" })).toBeNull();
+  expect(screen.getByRole("region", { name: "방문 요약" }).querySelector("svg")).toBeNull();
+});

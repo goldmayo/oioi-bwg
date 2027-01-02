@@ -151,11 +151,15 @@ export function DashboardHeader({ editing, state }: { editing: boolean; state: H
         )}
         {showsAnalytics && (
           <p aria-live="polite" className="text-muted-foreground text-xs tabular-nums">
-            {editing && <span>집계 기간 {periodLabel(range)} · </span>}
+            {editing && (
+              <span className="block sm:inline">
+                집계 기간 {periodLabel(range)} <span className="max-sm:hidden">· </span>
+              </span>
+            )}
             {latestRefresh ? (
               <>
                 최근 통계 갱신{" "}
-                <time dateTime={latestRefresh}>
+                <time className="whitespace-nowrap" dateTime={latestRefresh}>
                   {analyticsTime.format(new Date(latestRefresh))} KST
                 </time>
               </>

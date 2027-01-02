@@ -130,7 +130,7 @@ export function DashboardAnalytics({
       </>
     ),
     trend: (
-      <div className="space-y-3">
+      <div className="flex flex-1 flex-col gap-2 [&>:empty]:hidden">
         {!trend.data && trend.isPending && <DashboardSkeleton variant="chart" />}
         {trend.data && (
           <AnalyticsTrend report={trend.data} metric={state.metric} onCurveReady={revealTrend} />
@@ -180,7 +180,7 @@ export function DashboardAnalytics({
         />
       )}
       <UnsavedChangesDialog open={leave.open} onStay={leave.stay} onLeave={leave.leave} />
-      <TrendCursorProvider key={JSON.stringify([accountId, state.range.from, state.range.to])}>
+      <TrendCursorProvider key={state.range.from + "/" + state.range.to}>
         <DashboardWidgets
           actions={{
             traffic: (

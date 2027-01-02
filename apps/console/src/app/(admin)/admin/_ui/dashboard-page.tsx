@@ -18,6 +18,7 @@ export async function DashboardPage({ editing = false }: { editing?: boolean }) 
   return (
     <NuqsAdapter>
       <DashboardAnalytics
+        key={ctx.user!.id}
         editing={editing}
         accountId={ctx.user!.id}
         content={<DashboardContent publishedGuideCount={publishedGuideCount} />}
